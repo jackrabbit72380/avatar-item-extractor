@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v214"
-BUILD = "the arm sleeves ride the arm bone where its own joint is nearer than any torso joint, instead of blending into the chest across the shoulder"
+VERSION = "v215"
+BUILD = "shoulder pads ride the arm whole"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2816,6 +2816,10 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
         far = {}
         count = {}
         far_plate = {}
+        loose = [0.0, None, None, None, None]
+        mesh_v = object_data.data.vertices
+        group_names = {group.index: group.name
+                       for group in object_data.vertex_groups}
         for index, point in enumerate(points):
             mine = rides.get(index)
             if mine:
@@ -2835,6 +2839,18 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
             count[mine] = count.get(mine, 0) + 1
             if rides.get(index):
                 far_plate[mine] = max(far_plate.get(mine, 0.0), away)
+                if away > loose[0]:
+                    loose[:] = [away, index, mine,
+                                dict((group_names[entry.group], entry.weight)
+                                     for entry in mesh_v[index].groups
+                                     if entry.group in group_names),
+                                tuple(point)]
+        if loose[1] is not None and loose[0] > 0.05:
+            log("%s: arm %s, the loosest plate point sits %.2f from the arm's "
+                "turn, on %s at %s, weights %s"
+                % (object_data.name, side, loose[0], loose[2],
+                   ", ".join("%.2f" % value for value in loose[4]),
+                   ", ".join("%s %.2f" % pair for pair in sorted(loose[3].items()))))
         if far_plate and max(far_plate.values()) > 0.05:
             log("%s: arm %s plates off the arm's rigid turn - %s"
                 % (object_data.name, side,
@@ -6061,6 +6077,21 @@ def skin_point_graph(weights, mesh, armature, world, names):
     return where, rest, field, ring, moves
 
 
+def splits_the_shoulder(first, second):
+    """Is this pair the clavicle and its own upper arm?
+
+    Those two are jointed, so every other rule in this file lets a point be
+    shared between them - and that share is a pad that comes loose. Measured on
+    the shipped model: a plate point at the shoulder weighed clavicle 0.45 and
+    upper arm 0.55, and sat 2.61 units off the arm's own rigid turn, because
+    half of it turned forty degrees with the shoulder and half stayed with the
+    chest. Halo's clavicle never carries the shoulder, so nothing on this
+    armour is allowed to straddle the two.
+    """
+    return (("clavicle" in first and "upperarm" in second)
+            or ("clavicle" in second and "upperarm" in first))
+
+
 def settle_tears(weights, mesh, armature, world, names, family):
     """Average the ends of every edge the game would draw stretched.
 
@@ -6116,6 +6147,8 @@ def settle_tears(weights, mesh, armature, world, names, family):
             # between them is drawn as a blade.
             jointed = [pair for pair in ranked if pair[0] in kin]
             top = (jointed or ranked[:1])[:2]
+            if len(top) == 2 and splits_the_shoulder(top[0][0], top[1][0]):
+                top = [pair for pair in top if "upperarm" in pair[0]] or top[:1]
             total = sum(value for _, value in top) or 1.0
             settled[slot] = {name: value / total for name, value in top}
         for slot, own in settled.items():
@@ -6488,8 +6521,38 @@ def hold_the_shoulders(object_data, armature):
         if not owning:
             continue
         shoulder = max(owning, key=owning.get)
-        if shoulder in chain or shoulder in CLAVICLES:
+        if shoulder in chain:
+            # A pad already mostly on the arm that still carries the clavicle in
+            # its weights is split across the shoulder seam. Measured: a plate
+            # point there weighed clavicle 0.45 against upperarm 0.55 and sat
+            # 2.61 units off the arm's own rigid turn - the pad sliding off the
+            # shoulder as the arm swings. The clavicle turns a few degrees where
+            # the shoulder turns forty, so the two halves part company. A plate
+            # cannot bend across that seam, so the shell goes to its arm whole.
+            if any(name in CLAVICLES for name in owning):
+                group = (object_data.vertex_groups.get(shoulder)
+                         or object_data.vertex_groups.new(name=shoulder))
+                for other in object_data.vertex_groups:
+                    if other.name != shoulder:
+                        other.remove(indices)
+                group.add(indices, 1.0, "REPLACE")
+                log("%s: a shoulder pad split with %s rides %s whole - a plate "
+                    "does not bend across the shoulder"
+                    % (object_data.name,
+                       ", ".join(sorted(name for name in owning
+                                        if name in CLAVICLES)), shoulder))
+                settled += 1
             continue
+        # A pad the skin left on the clavicle is the pad that stays behind when
+        # the arm swings: the clavicle turns a few degrees and the shoulder
+        # forty. Measured on the shipped model, its plates sat 2.6 units off the
+        # arm's own rigid turn - the gap the eye reads as a pad come loose. Out
+        # here, past the clavicle's tail and inside the hood, a shell is the
+        # joint's own cap, so the clavicle does not save it from the arm.
+        if shoulder in CLAVICLES:
+            log("%s: a shoulder cap on %s rides the arm instead - the clavicle "
+                "leaves it behind when the shoulder turns"
+                % (object_data.name, shoulder))
         arm = min(chain, key=lambda name: point_segment_distance(
             centre, *segments[name]))
         group = (object_data.vertex_groups.get(arm)
@@ -6563,6 +6626,8 @@ def settle_gaps(weights, mesh, armature, world, names, family):
             # between them is drawn as a blade.
             jointed = [pair for pair in ranked if pair[0] in kin]
             top = (jointed or ranked[:1])[:2]
+            if len(top) == 2 and splits_the_shoulder(top[0][0], top[1][0]):
+                top = [pair for pair in top if "upperarm" in pair[0]] or top[:1]
             total = sum(value for _name, value in top) or 1.0
             settled[slot] = {name: value / total for name, value in top}
         for slot, own in settled.items():
@@ -6614,6 +6679,21 @@ def hold_the_plates(object_data, armature):
         one, two = rides[0][1], rides[1][1]
         if two not in (family.get(one) or ()) or one not in groups:
             continue
+        # The shoulder seam is the one joint where the band cannot keep a blend:
+        # a pad point there weighed the clavicle 0.45 against the upper arm 0.55
+        # and sat 2.61 units off the arm's own rigid turn - half of it turns with
+        # the shoulder and half stays with the chest, which is the pad coming
+        # loose. The clavicle never carries the shoulder in Halo, so the seam
+        # hands its points to the arm and the pad stays on it.
+        if one in CLAVICLES or two in CLAVICLES:
+            arm = two if one in CLAVICLES else one
+            if arm.endswith("upperarm") and arm in groups:
+                for other in object_data.vertex_groups:
+                    if other.name != arm:
+                        other.remove([vertex.index])
+                groups[arm].add([vertex.index], 1.0, "REPLACE")
+                snapped += 1
+                continue
         # The joint the two bones share: the closest pair of their ends.
         gap, joint = min(((first - second).length, (first + second) / 2.0)
                          for first in segments[one]
@@ -6742,7 +6822,48 @@ def repair_tears(object_data, armature):
     for name in names:
         groups[name] = (object_data.vertex_groups.get(name)
                         or object_data.vertex_groups.new(name=name))
+    seam = 0
+    armoved = 0
     for vertex, ride in zip(mesh.vertices, weights):
+        # Last word on the shoulder. Three passes above average weights across
+        # edges, and each of them can hand a point back to the clavicle: measured
+        # after all of them, the pad's seam still came out clavicle 0.45 against
+        # upper arm 0.55, 2.61 units off the arm's own turn. Nothing on this
+        # armour may straddle that pair, so it is settled here, once.
+        if any("clavicle" in name for name in ride) and any(
+                name.endswith("upperarm") for name in ride):
+            arm = max((name for name in ride if name.endswith("upperarm")),
+                      key=lambda name: ride[name])
+            ride = {arm: 1.0}
+            seam += 1
+        # An arm point rides the arm bone it stands nearest, whichever bone the
+        # copied weights gave it. Measured on the shipped model: the forearm
+        # carried 80 vertices while the hand carried 9,930 - the whole sleeve
+        # was riding the wrist, so the elbow had no geometry to bend and the arm
+        # swung from the hand. Distance is the measure, and only within one
+        # side's arm chain: nothing here can reach the chest or the other arm.
+        side = None
+        for name in ride:
+            for one in ("l", "r"):
+                if name == "bip01 %s %s" % (one, "upperarm") or \
+                        name.startswith("bip01 %s forearm" % one) or \
+                        name.startswith("bip01 %s hand" % one):
+                    side = one
+        if side:
+            bones = ["bip01 %s upperarm" % side, "bip01 %s forearm" % side,
+                     "bip01 %s hand" % side]
+            bones = [name for name in bones if name in segments]
+            if bones:
+                spot = world @ vertex.co
+                away = {name: point_segment_distance(spot, *segments[name])
+                        for name in bones}
+                nearest = min(away, key=away.get)
+                if nearest not in ride:
+                    here = min((away[name] for name in ride if name in away),
+                               default=None)
+                    if here is None or away[nearest] + 0.5 < here:
+                        ride = {nearest: 1.0}
+                        armoved += 1
         top = sorted(ride.items(), key=lambda pair: -pair[1])[:2]
         total = sum(value for _name, value in top) or 1.0
         keep = {name for name, _value in top}
@@ -6757,6 +6878,10 @@ def repair_tears(object_data, armature):
         log("%s: %d round(s) of the game's poses over the edges whose gap is "
             "over %.1f unit(s) - the waist seam was the last one"
             % (object_data.name, gapped, GAP_LIMIT))
+    if armoved:
+        log("%s: %d arm point(s) moved to the arm bone they stand nearest - the "
+            "sleeve was riding the hand, so the elbow had nothing to bend"
+            % (object_data.name, armoved))
     return settled + chosen
 
 
