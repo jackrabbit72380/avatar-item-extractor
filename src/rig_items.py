@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v209"
-BUILD = "one physics sphere per body piece, so a dead body has something to lie on"
+VERSION = "v210"
+BUILD = "three spheres again, and the reach pass off - both made the armour worse in game"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -7884,7 +7884,13 @@ def export_physics_jms(object_data, armature, path, material_name, boxes):
     # Chief's own, because the rig is Halo's cyborg skeleton (see
     # biped_spheres). The costume's width, height and hands have no say in a
     # biped's physics body.
-    spheres = biped_spheres(armature, index_of, boxes)
+    # v209 gave every piece of the body its own sphere, so a corpse would have
+    # something to lie on. In game the LIVING biped then stood with the terrain
+    # at his hips - worse than before - so the shipped body goes back to the
+    # three spheres measured off the rig: the pelvis and the two feet.
+    # biped_spheres still takes the boxes, so the per-piece body is ready to go
+    # back on the moment there is a measurement that says it belongs.
+    spheres = biped_spheres(armature, index_of)
     if not spheres:
         return []
     out.append("%d" % len(spheres))
@@ -7897,22 +7903,12 @@ def export_physics_jms(object_data, armature, path, material_name, boxes):
     out.append("0")                    # no vertices
     out.append("0")                    # no faces
     _jms_write(path, out)
-    lowest = None
-    for node, radius in spheres:
-        bone = next((name for name, number in index_of.items()
-                     if number == node), None)
-        if bone is None or armature.data.bones.get(bone) is None:
-            continue
-        bottom = ((armature.matrix_world
-                   @ armature.data.bones[bone].head_local).z - radius)
-        lowest = bottom if lowest is None else min(lowest, bottom)
     log("physics: %d sphere(s) - pelvis %.2f units (half the hip joints' "
         "separation), each foot %.2f (the foot node's height over the floor, "
-        "so its bottom lands on zero), and one on every other piece of the "
-        "body at its own node, because a corpse is moved by these points and "
-        "three of them were not a body. Lowest bottom %.2f units"
+        "so its bottom lands on zero). The per-piece body is not written: in "
+        "game it put the living biped's hips at the terrain"
         % (len(spheres), spheres[0][1], spheres[1][1] if len(spheres) > 1
-           else spheres[0][1], -1.0 if lowest is None else lowest))
+           else spheres[0][1]))
     log("wrote %s" % os.path.basename(path))
     return spheres
 
@@ -9188,21 +9184,15 @@ def main():
             # shape - until none is left. The audit below reports what remains,
             # so this cannot pass by looking fixed.
             #
-            # This runs AFTER the tear repair and not before it: put first, the
-            # same 241 points moved and the search then had to settle weights
-            # that had already been re-hung, and tearing over a centimetre went
-            # from x4.01 to x14.35 with 326 points past x1.6 instead of 162.
-            # Measured both orders; this is the one that holds the surface.
-            stood_joints = (stood or {}).get("joints") if standing else None
-            if stood_joints:
-                for _round in range(8):
-                    reached = hold_the_reach(merged, armature, stood_joints)
-                    if not reached:
-                        break
-                    log("%s: %d point(s) were riding a bone whose head they are "
-                        "behind and now ride the bone they are on - a plate "
-                        "turns about its own joint instead of one elsewhere"
-                        % (merged.name, reached))
+            # hold_the_reach is OFF. It moved whole plates onto the bone whose
+            # segment fitted them, which looked right in the numbers - 216
+            # points moved, the forearm's load up from 46 to 300 - and in game
+            # the armour came apart: plates stood off the shoulder and the hip
+            # as black shards. The segment it judges a plate by is the bone's
+            # head to its TAIL, and this rig's foot bone's tail is 8.75 units
+            # under the floor, so the segments the pass trusts are not Halo's
+            # nodes. Nothing is moved until those segments are measured against
+            # Halo's own before and after.
             # The last thing the weights get, and the reason the shape is safe:
             # one node per vertex, weight 1.0. A rig with two nodes on a vertex
             # is a rig the engine blends, and a blend of two rotations is a
