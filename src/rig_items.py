@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v212"
-BUILD = "physics\ holds one .jms at a time and never one from an earlier build"
+VERSION = "v213"
+BUILD = "the pose turns each bone about the joint its parent ends in, so the elbow and wrist stay joined; the skin is bound on the item's own joints before the pose"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2533,6 +2533,23 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
     # Fabric folds, but only where the skeleton has a joint to fold at: a blend
     # along the middle of a forearm would bend the mesh where no animation ever
     # expects it, and no weapon pose could look right.
+    # Bind while the mesh still sits on its own joints: after the pose the
+    # hand's joint stands 7.7 units from the forearm's tail, and measuring there
+    # put 778 vertices on an upper arm they were not on.
+    _rest_parent, _rest_kids = bone_tree(armature, list(by_bone))
+    rest_spans = {}
+    for name, entry in by_bone.items():
+        head = tuple(entry["source"])
+        kids = [child for child in (_rest_kids.get(name) or ()) if child in by_bone]
+        if kids:
+            near = min(kids, key=lambda child: fit_length(
+                fit_between(tuple(by_bone[child]["source"]), head)))
+            tail = tuple(by_bone[near]["source"])
+        else:
+            tail = (head[0], head[1], head[2] + 1.0)
+        rest_spans[name] = (head, tail)
+    if rest_spans:
+        rebind(object_data, armature, joints=rest_spans)
     weights = band_weights(object_data, armature)
 
     def turned_point(entry, point):
@@ -2594,16 +2611,77 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
                                for name, weight in mixed.items()}
         fabric = smoothed
 
+    # ---- forward kinematics ------------------------------------------------
+    # Each bone's turn is absolute: it takes this item's rest direction to
+    # Halo's. Applying that about each bone's own pivot, one bone at a time,
+    # separates the chain - measured on this armour, the hand's head landed 7.7
+    # units from the forearm's tail, so a wrist vertex turned about a point out
+    # in the air and the sleeve was drawn as a blade. Each bone now takes only
+    # the part of its turn its parent has not already done, about the joint that
+    # joins them, so the hand is carried by the forearm and the chain holds.
+    kin = {}
+    _kin_parent, _kin_kids = bone_tree(armature, list(by_bone))
+
+    def _solve(name):
+        if name in kin:
+            return kin[name]
+        entry = by_bone[name]
+        turn = entry["turn"]
+        up = _kin_parent.get(name)
+        if up in by_bone:
+            parent_turn, parent_shift = _solve(up)
+            joint = [sum(parent_turn[i][k] * entry["source"][k] for k in range(3))
+                     + parent_shift[i] for i in range(3)]
+            rel = [[sum(turn[i][k] * parent_turn[j][k] for k in range(3))
+                    for j in range(3)] for i in range(3)]
+            here = [sum(rel[i][k] * parent_shift[k] for k in range(3)) + joint[i]
+                    - sum(rel[i][k] * joint[k] for k in range(3)) for i in range(3)]
+            kin[name] = (turn, here)
+            return kin[name]
+        pivot = entry.get("pivot") or entry["source"]
+        shift = [pivot[i] - sum(turn[i][k] * pivot[k] for k in range(3))
+                 for i in range(3)]
+        kin[name] = (turn, shift)
+        return kin[name]
+
+    for _name in by_bone:
+        _solve(_name)
+
+    def placed_by(name, point):
+        turn, shift = kin[name]
+        return tuple(sum(turn[step][k] * point[k] for k in range(3)) + shift[step]
+                     for step in range(3))
+
+
     placed = []
     plate_verts = 0
     for index, point in enumerate(points):
         where = (plans.get(avatar_fit) or by_bone) if index in avatar else by_bone
         bone = rides.get(index)
+        if not bone:
+            carry = {name: weight
+                     for name, weight in (fabric.get(index) or {}).items()
+                     if name in kin}
+            if carry:
+                # Halo writes two nodes per vertex, and the two strongest are
+                # the two the game will use: the pose is baked from those two.
+                carry = dict(sorted(carry.items(), key=lambda pair: -pair[1])[:2])
+                total = sum(carry.values()) or 1.0
+                moved = [0.0, 0.0, 0.0]
+                for name, weight in carry.items():
+                    spot = placed_by(name, point)
+                    for step in range(3):
+                        moved[step] += (weight / total) * spot[step]
+                placed.append(tuple(moved))
+                continue
         if bone:
             # A plate: one bone, one rigid turn. Every edge inside it keeps its
             # length exactly - the plate cannot bend, tear or shear.
             entry = where.get(bone)
-            placed.append(turned_point(entry, point) if entry else point)
+            if bone in kin:
+                placed.append(placed_by(bone, point))
+            else:
+                placed.append(turned_point(entry, point) if entry else point)
             plate_verts += 1
             continue
         # Fabric: it folds, so it keeps its blend - the one place two bones
