@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v213"
-BUILD = "the pose turns each bone about the joint its parent ends in, so the elbow and wrist stay joined; the skin is bound on the item's own joints before the pose"
+VERSION = "v214"
+BUILD = "the arm sleeves ride the arm bone where its own joint is nearer than any torso joint, instead of blending into the chest across the shoulder"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2647,6 +2647,29 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
     for _name in by_bone:
         _solve(_name)
 
+    def _span_gap(point, span):
+        head, tail = Vector(span[0]), Vector(span[1])
+        axis = tail - head
+        length = axis.length_squared
+        if length < 1e-12:
+            return (Vector(point) - head).length
+        along = (Vector(point) - head).dot(axis) / length
+        along = max(0.0, min(1.0, along))
+        return (Vector(point) - (head + axis * along)).length
+
+    # The sleeves are thin ribbons lying against the torso, so by distance a
+    # good part of each one is nearer the chest or the clavicle than the arm and
+    # stayed behind when the arm came down - that is the x0.43 on the arm
+    # control, and the blend across a 77 degree gap that stretched 2750 edges.
+    # A sleeve is arm geometry: if the arm's own joint is nearer a point than
+    # any torso joint, the point rides that arm bone whole.
+    _arm_bones = [name for name in rest_spans
+                  if any(word in name for word in ("upperarm", "forearm", "hand"))]
+    _torso_bones = [name for name in rest_spans
+                    if any(word in name for word in ("spine", "pelvis",
+                                                     "clavicle", "neck", "head"))]
+    _onto_arm = 0
+
     def placed_by(name, point):
         turn, shift = kin[name]
         return tuple(sum(turn[step][k] * point[k] for k in range(3)) + shift[step]
@@ -2662,6 +2685,14 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
             carry = {name: weight
                      for name, weight in (fabric.get(index) or {}).items()
                      if name in kin}
+            if carry and _arm_bones and _torso_bones:
+                arm = min(_arm_bones, key=lambda name: _span_gap(point, rest_spans[name]))
+                torso = min(_torso_bones, key=lambda name: _span_gap(point, rest_spans[name]))
+                if (_span_gap(point, rest_spans[arm])
+                        < _span_gap(point, rest_spans[torso]) and arm in kin):
+                    placed.append(placed_by(arm, point))
+                    _onto_arm += 1
+                    continue
             if carry:
                 # Halo writes two nodes per vertex, and the two strongest are
                 # the two the game will use: the pose is baked from those two.
