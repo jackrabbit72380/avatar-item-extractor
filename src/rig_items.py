@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v208"
-BUILD = "joints measured against Halo's own bones, and a smaller suit refused"
+VERSION = "v209"
+BUILD = "one physics sphere per body piece, so a dead body has something to lie on"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -7791,7 +7791,7 @@ def ground_audit(object_data, armature, boxes, spheres, index_of=None):
     return line
 
 
-def biped_spheres(armature, index_of):
+def biped_spheres(armature, index_of, boxes=None):
     """The physics spheres a standing biped needs, measured off the RIG.
 
     A physics model belongs to the biped, not to the costume worn on it, and the
@@ -7806,10 +7806,15 @@ def biped_spheres(armature, index_of):
       the distance between the two hip joints - 4.219 of an 8.437-wide pelvis -
       which is the body the engine collides, not the width of a costume's arms.
 
-    Three spheres, because a biped stands on two feet and its mass sits at one
-    pelvis: the feet are the only nodes that touch the floor and the pelvis is
-    the only root. Nothing here is scaled by the item, so a costume cannot make
-    the biped taller, wider or heavier than the character it is worn on.
+    Those three are the standing numbers, and they are enough for a biped that
+    is on its feet: a live one is held up by its tag's physics pill. A DEAD one
+    is not - the corpse is a lump of these points dropped on the terrain, and
+    three pellets leave 2.5 m of body with nothing to rest on between the hips
+    and the boots, so it goes through the floor. ``boxes`` is the collision
+    body, one piece per node: every piece gets a sphere at the node it rides,
+    as thick as the piece is, so the body that falls is the body that stood.
+    Nothing here is scaled by the item, so a costume cannot make the biped
+    taller, wider or heavier than the character it is worn on.
     """
     matrix = armature.matrix_world
     pelvis = armature.data.bones.get("bip01 pelvis")
@@ -7828,6 +7833,24 @@ def biped_spheres(armature, index_of):
             continue
         height = (matrix @ foot.head_local).z        # the floor is the model's 0
         spheres.append((index_of[name], max(height, 1.0)))
+    if not boxes:
+        return spheres
+    seen = {node for node, _radius in spheres}
+    for node, low, high in boxes:
+        if node in seen:
+            continue
+        name = next((bone for bone, number in index_of.items()
+                     if number == node), None)
+        bone = armature.data.bones.get(name) if name else None
+        if bone is None:
+            continue
+        # The piece's own thickness, measured across it. The sphere cannot be
+        # thicker than the node is high, or its bottom would hang under the
+        # sole and the corpse would rest on something the model does not have.
+        thickness = max(high[axis] - low[axis] for axis in range(3)) / 2.0
+        height = (matrix @ bone.head_local).z
+        spheres.append((node, max(min(thickness, height), 1.0)))
+        seen.add(node)
     return spheres
 
 
@@ -7861,7 +7884,7 @@ def export_physics_jms(object_data, armature, path, material_name, boxes):
     # Chief's own, because the rig is Halo's cyborg skeleton (see
     # biped_spheres). The costume's width, height and hands have no say in a
     # biped's physics body.
-    spheres = biped_spheres(armature, index_of)
+    spheres = biped_spheres(armature, index_of, boxes)
     if not spheres:
         return []
     out.append("%d" % len(spheres))
@@ -7874,10 +7897,22 @@ def export_physics_jms(object_data, armature, path, material_name, boxes):
     out.append("0")                    # no vertices
     out.append("0")                    # no faces
     _jms_write(path, out)
-    log("physics: %d sphere(s) off the rig - pelvis %.2f units (half the hip "
-        "joints' separation), each foot %.2f (the foot node's height over the "
-        "floor, so its bottom lands on zero)"
-        % (len(spheres), spheres[0][1], spheres[-1][1]))
+    lowest = None
+    for node, radius in spheres:
+        bone = next((name for name, number in index_of.items()
+                     if number == node), None)
+        if bone is None or armature.data.bones.get(bone) is None:
+            continue
+        bottom = ((armature.matrix_world
+                   @ armature.data.bones[bone].head_local).z - radius)
+        lowest = bottom if lowest is None else min(lowest, bottom)
+    log("physics: %d sphere(s) - pelvis %.2f units (half the hip joints' "
+        "separation), each foot %.2f (the foot node's height over the floor, "
+        "so its bottom lands on zero), and one on every other piece of the "
+        "body at its own node, because a corpse is moved by these points and "
+        "three of them were not a body. Lowest bottom %.2f units"
+        % (len(spheres), spheres[0][1], spheres[1][1] if len(spheres) > 1
+           else spheres[0][1], -1.0 if lowest is None else lowest))
     log("wrote %s" % os.path.basename(path))
     return spheres
 
