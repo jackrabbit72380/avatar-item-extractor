@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v207"
-BUILD = "v207 - geometry that rode a bone it had not reached now rides the bone it is on"
+VERSION = "v208"
+BUILD = "joints measured against Halo's own bones, and a smaller suit refused"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -8894,6 +8894,58 @@ def main():
                         else:
                             grow = (fit * AUTHORED_BODY_HEIGHT / tall) if tall > 1e-6 else fit
                         body_grow = grow
+                        # Where the item's own joints land once the model takes
+                        # that factor, in Halo units, against the node each one
+                        # rides - the answer to "are his feet on Chief's level"
+                        # written into the file instead of argued about. The
+                        # ankle is the item's own foot joint scaled up, and
+                        # Halo's foot node is where the bone the boot follows
+                        # actually is; a joint that lands below its node is a
+                        # boot the animation bends about a point it does not
+                        # reach. Measured on the marine: ankle 6.39 against
+                        # 6.88, pelvis 40.38 against 39.44, head joint exact.
+                        # Matching the model's HEIGHT to Chief's instead (v150)
+                        # puts the same ankle at 4.96, the pelvis at 31.34 and
+                        # the head joint 13.63 units under its node - a smaller
+                        # suit on a full-size skeleton, which is why it is not
+                        # the fix for a sink.
+                        landed = []
+                        for label, joint, node in (
+                                ("pelvis", 0, "bip01 pelvis"),
+                                ("hip", 2, "bip01 l thigh"),
+                                ("knee", 6, "bip01 l calf"),
+                                ("ankle", 11, "bip01 l foot"),
+                                ("head", 19, "bip01 head")):
+                            bone = armature.data.bones.get(node)
+                            if bone is None:
+                                continue
+                            her = (NXE_JOINTS[joint][2] * grow
+                                   * HALO_UNITS_PER_METRE)
+                            his = (armature.matrix_world @ bone.head_local).z
+                            landed.append("%s %.2f vs %.2f (%+.2f)"
+                                          % (label, her, his, her - his))
+                        log("%s: joints in Halo units, the item's own against "
+                            "the node it rides: %s - each of these is a height "
+                            "the game drives, so a joint apart from its node is "
+                            "a limb bent about a point the mesh does not end at"
+                            % (merged.name, ", ".join(landed)))
+                        # The foot bone's own segment, because the pose passes
+                        # judge a boot against it: Halo's node is the head, and
+                        # a tail under the floor makes the segment a foot
+                        # pointing down - the line that shows past his boot.
+                        for side in ("l", "r"):
+                            bone = armature.data.bones.get("bip01 %s foot" % side)
+                            if bone is None:
+                                continue
+                            head = (armature.matrix_world @ bone.head_local).z
+                            tail = (armature.matrix_world @ bone.tail_local).z
+                            log("foot %s: the bone runs %.2f down to %.2f%s"
+                                % (side, head, tail,
+                                   ", and its tail is under the floor - a boot "
+                                   "judged against this segment is judged "
+                                   "against a foot pointing down, so only the "
+                                   "head is Halo's node"
+                                   if tail < 0.0 else ", both above the floor"))
                         for vertex in merged.data.vertices:
                             vertex.co = (vertex.co.x * grow, vertex.co.y * grow,
                                          vertex.co.z * grow)
