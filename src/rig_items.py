@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v215"
-BUILD = "shoulder pads ride the arm whole"
+VERSION = "v216"
+BUILD = "arm and chest own their own geometry"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -6769,6 +6769,114 @@ def settle_outliers(object_data, armature, rounds=4):
     return moved
 
 
+def nearest_along(spot, pieces):
+    """The nearest piece of a bone path, and how far away it is.
+
+    ``pieces`` are (name, head, tail) in the same space as ``spot``. A point is
+    judged by where it falls along the limb, not by which head is closest: a
+    shoulder point is nearest the shoulder joint but it is not on the arm.
+    """
+    best = None
+    gap = None
+    for name, head, tail in pieces:
+        if (tail - head).length < 1e-6:
+            near = head
+        else:
+            step = tail - head
+            along = max(0.0, min(1.0, (spot - head).dot(step) / step.dot(step)))
+            near = head + step * along
+        away = (spot - near).length
+        if gap is None or away < gap:
+            best, gap = name, away
+    return best, gap
+
+
+def arm_bone_for(spot, segments):
+    """Which arm bone a point out on the arm belongs to, by its stretch.
+
+    The arm is measured along shoulder joint -> elbow -> wrist -> fingertips,
+    so a point is placed by how far out it stands, not by proximity: a shoulder
+    pad sits beside the upper arm but close to nothing else, and a glove is past
+    the wrist. Returns None when this model has no arm chain to measure.
+    """
+    sides = []
+    for side in ("l", "r"):
+        names = ["bip01 %s %s" % (side, part)
+                 for part in ("upperarm", "forearm", "hand")]
+        if all(name in segments for name in names):
+            sides.append(names)
+    best = None
+    gap = None
+    for names in sides:
+        pieces = [(name, segments[name][0], segments[name][1]) for name in names]
+        _name, away = nearest_along(spot, pieces)
+        if gap is None or away < gap:
+            best, gap = names, away
+    if best is None:
+        return None
+    head = segments[best[0]][0]
+    tip = segments[best[2]][1]
+    axis = tip - head
+    if axis.length < 1e-6:
+        return best[0]
+    along = (spot - head).dot(axis) / axis.dot(axis)
+
+    def where(name):
+        return (segments[name][0] - head).dot(axis) / axis.dot(axis)
+
+    elbow = where(best[1])
+    wrist = where(best[2])
+    if along <= elbow:
+        return best[0]
+    if along <= wrist:
+        return best[1]
+    return best[2]
+
+
+def give_arm_and_torso_their_own(weights, mesh, armature, world, segments,
+                                group_names):
+    """Decide which bone each point rides, before the seams are smoothed.
+
+    Measured on a bone-coloured render of this model at a ninety degree
+    shoulder: the upper arm's colour ran across the top of the chest and a
+    patch of the hand's colour sat on a shoulder pad, so the chest plate was
+    turned by the arm and the pad by the wrist. A point belongs to the arm it
+    stands on or to the torso it sits on, and the nearer of the two wins.
+
+    Out along the arm the bone is the stretch of arm the point falls on -
+    shoulder to elbow is the upper arm, elbow to wrist the forearm, past the
+    wrist the hand - never the bone that happens to be closest: a pad hangs
+    beside the arm, so some part of it is always nearest whatever is beside it.
+
+    This runs first so the tear and gap searches can smooth the boundary it
+    draws; run last, it re-cuts that boundary and the cut is a spike.
+    """
+    moved = 0
+    taken = 0
+    for vertex, ride in zip(mesh.vertices, weights):
+        spot = world @ vertex.co
+        arms = [(name, segments[name][0], segments[name][1])
+                for name in segments
+                if name.endswith(("upperarm", "forearm", "hand"))]
+        torsos = [(name, segments[name][0], segments[name][1])
+                  for name in segments
+                  if any(word in name for word in ("clavicle", "spine", "chest",
+                                                   "pelvis", "neck"))]
+        _arm_name, arm_gap = nearest_along(spot, arms)
+        best_torso, torso_gap = nearest_along(spot, torsos)
+        if best_torso is not None and torso_gap + 0.5 < arm_gap:
+            if any(name.endswith(("upperarm", "forearm", "hand"))
+                   for name in ride):
+                weights[vertex.index] = {best_torso: 1.0}
+                taken += 1
+            continue
+        piece = arm_bone_for(spot, segments)
+        if piece and (piece not in ride or len(ride) > 1):
+            weights[vertex.index] = {piece: 1.0}
+            moved += 1
+    return weights, moved, taken
+
+
 def repair_tears(object_data, armature):
     """Run the game-pose tear search again, after the plates were re-hung.
 
@@ -6803,6 +6911,14 @@ def repair_tears(object_data, armature):
         weights.append(ride)
     if not any(weights):
         return 0
+    weights, given, taken = give_arm_and_torso_their_own(
+        weights, mesh, armature, world, segments, group_names)
+    if given or taken:
+        log("%s: %d point(s) settled on the arm they stand on and %d back on "
+            "the torso - a chest plate was being turned by the upper arm and a "
+            "shoulder pad by the hand. The tear search smooths the boundary "
+            "after this, so the seam is a crease and not a spike"
+            % (object_data.name, given, taken))
     weights, settled = settle_tears(weights, mesh, armature, world, names, family)
     weights, chosen = relax_tears(weights, mesh, armature, world, names)
     # The waist jumps from the pelvis to spine1 across three units of surface,
@@ -6823,7 +6939,6 @@ def repair_tears(object_data, armature):
         groups[name] = (object_data.vertex_groups.get(name)
                         or object_data.vertex_groups.new(name=name))
     seam = 0
-    armoved = 0
     for vertex, ride in zip(mesh.vertices, weights):
         # Last word on the shoulder. Three passes above average weights across
         # edges, and each of them can hand a point back to the clavicle: measured
@@ -6836,34 +6951,18 @@ def repair_tears(object_data, armature):
                       key=lambda name: ride[name])
             ride = {arm: 1.0}
             seam += 1
-        # An arm point rides the arm bone it stands nearest, whichever bone the
-        # copied weights gave it. Measured on the shipped model: the forearm
-        # carried 80 vertices while the hand carried 9,930 - the whole sleeve
-        # was riding the wrist, so the elbow had no geometry to bend and the arm
-        # swung from the hand. Distance is the measure, and only within one
-        # side's arm chain: nothing here can reach the chest or the other arm.
-        side = None
-        for name in ride:
-            for one in ("l", "r"):
-                if name == "bip01 %s %s" % (one, "upperarm") or \
-                        name.startswith("bip01 %s forearm" % one) or \
-                        name.startswith("bip01 %s hand" % one):
-                    side = one
-        if side:
-            bones = ["bip01 %s upperarm" % side, "bip01 %s forearm" % side,
-                     "bip01 %s hand" % side]
-            bones = [name for name in bones if name in segments]
-            if bones:
-                spot = world @ vertex.co
-                away = {name: point_segment_distance(spot, *segments[name])
-                        for name in bones}
-                nearest = min(away, key=away.get)
-                if nearest not in ride:
-                    here = min((away[name] for name in ride if name in away),
-                               default=None)
-                    if here is None or away[nearest] + 0.5 < here:
-                        ride = {nearest: 1.0}
-                        armoved += 1
+        # Which bone carries this point: the arm it stands on, or the torso it
+        # sits on. Measured from a bone-coloured render of this model at a
+        # ninety degree shoulder: the upper arm's colour ran across the top of
+        # the chest and a patch of the hand's colour sat on a shoulder pad, so
+        # the chest plate was being turned by the arm and stretched.
+        #
+        # The arm is judged by the piece it stands nearest along the arm's own
+        # path - shoulder joint, elbow, wrist, fingertips - so a point past the
+        # elbow can never be the upper arm's and one at the shoulder can never
+        # be the hand's. The torso is judged the same way, and the nearer of the
+        # two wins: an arm bone may not carry a point inboard of the shoulder,
+        # and a torso bone may not carry one out along the sleeve.
         top = sorted(ride.items(), key=lambda pair: -pair[1])[:2]
         total = sum(value for _name, value in top) or 1.0
         keep = {name for name, _value in top}
@@ -6878,10 +6977,6 @@ def repair_tears(object_data, armature):
         log("%s: %d round(s) of the game's poses over the edges whose gap is "
             "over %.1f unit(s) - the waist seam was the last one"
             % (object_data.name, gapped, GAP_LIMIT))
-    if armoved:
-        log("%s: %d arm point(s) moved to the arm bone they stand nearest - the "
-            "sleeve was riding the hand, so the elbow had nothing to bend"
-            % (object_data.name, armoved))
     return settled + chosen
 
 
