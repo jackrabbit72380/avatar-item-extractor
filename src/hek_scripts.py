@@ -203,6 +203,18 @@ if defined NEEDSHADER (
 )
 echo -- model "%BUILD%" >>"%LOG%"
 tool.exe model "%BUILD%" >>"%LOG%" 2>&1
+rem  tool.exe writes the shader tags it had to ask about before it gives up, so
+rem  a first pass over a kit that has none for this item ends in "failed to
+rem  import model" and a second pass over the same folder imports it. Measured
+rem  on this model: first pass failed to import, second pass wrote the
+rem  gbxmodel. So a failed import is retried once rather than reported as a
+rem  failed build. The tags that first pass wrote have no base map, which draws
+rem  white - the check above is what stops that happening on purpose, and this
+rem  retry is for the case where a tag went missing some other way.
+if errorlevel 1 (
+  echo   model import failed once - retrying, tool.exe writes the shader tags it asked for before it gives up >>"%LOG%"
+  tool.exe model "%BUILD%" >>"%LOG%" 2>&1
+)
 if errorlevel 1 echo   model compile reported an error for %BUILD% - if it asked for a shader, make that shader tag and run this again
 rem  The first-person arms are a second model, in their own folder, and H1 reads
 rem  them from the map's game globals ("first person hands"), not from the
