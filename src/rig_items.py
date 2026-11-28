@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v210"
-BUILD = "three spheres again, and the reach pass off - both made the armour worse in game"
+VERSION = "v211"
+BUILD = "no physics tag by default - every build that stood him right had none"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -260,7 +260,7 @@ def args():
     parsed = {"items": "extracted", "rig": None, "fp": None, "out": "rigged",
               "fbx": True, "jms": True, "name": None, "port": None,
               "keep_shape": False, "eyes_forward": True, "stand": True,
-              "limbs": False, "tag_prefix": True}
+              "limbs": False, "tag_prefix": True, "physics": False}
     index = 0
     while index < len(argv):
         word = argv[index]
@@ -278,6 +278,9 @@ def args():
             index += 1
         elif word == "--stand":
             parsed["stand"] = True
+            index += 1
+        elif word == "--physics":
+            parsed["physics"] = True
             index += 1
         elif word == "--t-pose":
             parsed["stand"] = False
@@ -9351,10 +9354,29 @@ def main():
                         merged, armature,
                         os.path.join(physics_dir, "%s collision.jms" % stem),
                         material)
-                    spheres = export_physics_jms(
-                        merged, armature,
-                        os.path.join(physics_dir, "%s physics.jms" % stem),
-                        material, boxes)
+                    # The physics tag is OFF by default - it is the one thing
+                    # that has moved his feet. Every build that stood him right
+                    # was made before a physics tag existed, and since then the
+                    # only number that changed his height in game is this one:
+                    # the sphere set at v206, and the nineteen-sphere body at
+                    # v209 that put his hips at the terrain. A costume build
+                    # cannot measure its way to Master Chief's mass points, so
+                    # no physics.jms is written at all, and the compile script
+                    # only runs `tool physics` when that file is there - which
+                    # leaves the biped standing on whatever it stood on when it
+                    # worked. --physics writes it again.
+                    spheres = []
+                    if options.get("physics"):
+                        spheres = export_physics_jms(
+                            merged, armature,
+                            os.path.join(physics_dir, "%s physics.jms" % stem),
+                            material, boxes)
+                    else:
+                        record["physics"] = ("not written - the biped keeps the "
+                                             "physics it already had")
+                        log("physics: not written - every build that stood him "
+                            "right had none, and the sphere set is the only "
+                            "number that has moved his feet since")
                     record["collision"] = len(boxes)
                     record["ground"] = ground_audit(
                         merged, armature, boxes, spheres,
