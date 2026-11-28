@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v211"
-BUILD = "no physics tag by default - every build that stood him right had none"
+VERSION = "v212"
+BUILD = "physics\ holds one .jms at a time and never one from an earlier build"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -9350,9 +9350,24 @@ def main():
                             and merged.material_slots[0].material
                             else "material")
                 try:
+                    # physics\ is a folder tool.exe SCANS: every .JMS in it is
+                    # imported, and this build folder is reused between runs,
+                    # so a file an earlier version wrote is compiled again - a
+                    # stale physics.JMS puts the old body back on the biped and
+                    # nothing on screen says so. The two sources live in
+                    # source\ and the compile script copies in one at a time;
+                    # this clears what previous builds left in physics\ so the
+                    # folder cannot keep a body of its own.
+                    for stale in sorted(os.listdir(physics_dir)):
+                        if stale.lower().endswith((".jms", ".keep")):
+                            os.remove(os.path.join(physics_dir, stale))
+                            log("physics: removed %s, left in physics\\ by an "
+                                "earlier build - a file there is compiled "
+                                "again whether it was meant to be or not"
+                                % stale)
                     boxes = export_collision_jms(
                         merged, armature,
-                        os.path.join(physics_dir, "%s collision.jms" % stem),
+                        os.path.join(source_dir, "%s collision.jms" % stem),
                         material)
                     # The physics tag is OFF by default - it is the one thing
                     # that has moved his feet. Every build that stood him right
@@ -9369,9 +9384,22 @@ def main():
                     if options.get("physics"):
                         spheres = export_physics_jms(
                             merged, armature,
-                            os.path.join(physics_dir, "%s physics.jms" % stem),
+                            os.path.join(source_dir, "%s physics.jms" % stem),
                             material, boxes)
                     else:
+                        # The source folder is read by the compile script, so a
+                        # physics.jms an earlier version left in it would be
+                        # compiled again - the same staleness as physics\, one
+                        # folder over. Remove it before saying anything about
+                        # what this build wrote.
+                        stale_body = os.path.join(source_dir,
+                                                  "%s physics.jms" % stem)
+                        if os.path.exists(stale_body):
+                            os.remove(stale_body)
+                            log("physics: removed %s - this build writes none, "
+                                "and the compile script compiles whatever .jms "
+                                "it finds in source\\"
+                                % os.path.basename(stale_body))
                         record["physics"] = ("not written - the biped keeps the "
                                              "physics it already had")
                         log("physics: not written - every build that stood him "

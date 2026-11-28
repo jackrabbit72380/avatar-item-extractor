@@ -223,30 +223,31 @@ rem  tags carry one node list checksum, and the collision model names the one
 rem  region the model names - the two checks tool.exe fails with "node list
 rem  checksum ... don't match" and "region counts don't match".
 rem
-rem  The two source files are parked as .keep while each verb runs, because
-rem  tool.exe reads the .JMS files it finds in physics\ and a second one sitting
-rem  there would be imported beside the real one. They are named back afterwards
-rem  so the folder still shows what the tags were built from.
+rem  physics\ is a folder tool.exe SCANS: every .JMS in it is imported, and a
+rem  build folder is reused between runs, so a file left behind by an earlier
+rem  version is compiled again - a stale physics.JMS silently puts the old body
+rem  back on the biped. So the two sources live in source\, physics\ is emptied
+rem  first, and only the one file being compiled is put in it, then removed.
 set "PHYS=%HEK%\data\%BUILD%\physics"
-if exist "%PHYS%\%BUILD% collision.jms" ren "%PHYS%\%BUILD% collision.jms" "%BUILD% collision.keep" >>"%LOG%" 2>&1
-if exist "%PHYS%\%BUILD% physics.jms" ren "%PHYS%\%BUILD% physics.jms" "%BUILD% physics.keep" >>"%LOG%" 2>&1
-if exist "%PHYS%\%BUILD%.jms" del /Q "%PHYS%\%BUILD%.jms" >>"%LOG%" 2>&1
-if exist "%PHYS%\%BUILD% collision.keep" (
-  copy /Y "%PHYS%\%BUILD% collision.keep" "%PHYS%\%BUILD%.jms" >>"%LOG%" 2>&1
+set "SRC=%HEK%\data\%BUILD%\source"
+if not exist "%PHYS%" mkdir "%PHYS%" >>"%LOG%" 2>&1
+del /Q "%PHYS%\*.jms" >>"%LOG%" 2>&1
+del /Q "%PHYS%\*.JMS" >>"%LOG%" 2>&1
+del /Q "%PHYS%\*.keep" >>"%LOG%" 2>&1
+if exist "%SRC%\%BUILD% collision.jms" (
+  copy /Y "%SRC%\%BUILD% collision.jms" "%PHYS%\%BUILD%.jms" >>"%LOG%" 2>&1
   echo -- collision geometry "%BUILD%" >>"%LOG%"
   tool.exe collision-geometry "%BUILD%" >>"%LOG%" 2>&1
   if errorlevel 1 echo   collision geometry reported an error for %BUILD% - see the log, and any .wrl beside it
   del /Q "%PHYS%\%BUILD%.jms" >>"%LOG%" 2>&1
 )
-if exist "%PHYS%\%BUILD% physics.keep" (
-  copy /Y "%PHYS%\%BUILD% physics.keep" "%PHYS%\%BUILD%.jms" >>"%LOG%" 2>&1
+if exist "%SRC%\%BUILD% physics.jms" (
+  copy /Y "%SRC%\%BUILD% physics.jms" "%PHYS%\%BUILD%.jms" >>"%LOG%" 2>&1
   echo -- physics "%BUILD%" >>"%LOG%"
   tool.exe physics "%BUILD%" >>"%LOG%" 2>&1
   if errorlevel 1 echo   physics reported an error for %BUILD% - see the log
   del /Q "%PHYS%\%BUILD%.jms" >>"%LOG%" 2>&1
 )
-if exist "%PHYS%\%BUILD% collision.keep" ren "%PHYS%\%BUILD% collision.keep" "%BUILD% collision.jms" >>"%LOG%" 2>&1
-if exist "%PHYS%\%BUILD% physics.keep" ren "%PHYS%\%BUILD% physics.keep" "%BUILD% physics.jms" >>"%LOG%" 2>&1
 
 if exist "%HEK%\data\%BUILD%\fp\models\*.jms" (
   echo -- fp arms model "%BUILD%\fp" >>"%LOG%"
