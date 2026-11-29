@@ -32,12 +32,14 @@ def arguments():
     elbow = float(argv[3]) if len(argv) > 3 else 0.0
     rest = argv[4:]
     close = "close" in rest
+    legs = "legs" in rest
+    hands = "hands" in rest
     colours = "colours" in rest
     hip = next((float(word.split("=")[1]) for word in rest
                 if word.startswith("hip=")), 0.0)
     knee = next((float(word.split("=")[1]) for word in rest
                  if word.startswith("knee=")), 0.0)
-    return path, out, shoulder, elbow, close, colours, hip, knee
+    return path, out, shoulder, elbow, close, colours, hip, knee, legs, hands
 
 
 def clear_pose(armature):
@@ -129,7 +131,7 @@ def bounds(objects):
     return low, high
 
 
-def camera(low, high, degrees, close):
+def camera(low, high, degrees, zoom, at):
     from math import cos, radians, sin
     middle = [(low[a] + high[a]) / 2.0 for a in range(3)]
     tall = max(high[2] - low[2], 0.5)
@@ -139,8 +141,8 @@ def camera(low, high, degrees, close):
         shot = bpy.data.objects.new("shot", data)
         bpy.context.scene.collection.objects.link(shot)
     shot.data.type = "ORTHO"
-    shot.data.ortho_scale = tall * (0.78 if close else 1.15)
-    spot = [middle[0], middle[1], low[2] + tall * (0.72 if close else 0.5)]
+    shot.data.ortho_scale = tall * zoom
+    spot = [middle[0], middle[1], low[2] + tall * at]
     reach = tall * 3.0
     angle = radians(degrees)
     shot.location = (spot[0] + reach * sin(angle),
@@ -161,7 +163,16 @@ def light():
 
 
 def main():
-    path, out, shoulder, elbow, close, colours, hip, knee = arguments()
+    args = arguments()
+    path, out, shoulder, elbow, close, colours, hip, knee, legs, hands = args
+    if hands:
+        zoom, at = 0.34, 0.38      # the gloves, where a wrist pinches
+    elif legs:
+        zoom, at = 0.52, 0.20      # hips, knees, boots
+    elif close:
+        zoom, at = 0.78, 0.72
+    else:
+        zoom, at = 1.15, 0.5
     bpy.ops.wm.open_mainfile(filepath=path)
     os.makedirs(out, exist_ok=True)
 
@@ -210,7 +221,7 @@ def main():
     low, high = bounds(list(bpy.data.objects))
     light()
     for degrees in (0, 90, 180, 270):
-        camera(low, high, degrees, close)
+        camera(low, high, degrees, zoom, at)
         scene.render.filepath = os.path.join(
             out, "view-%03d-%03d-%03d-%03d-%03d%s.png"
             % (degrees, int(shoulder), int(elbow), int(hip), int(knee),

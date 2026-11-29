@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v217"
-BUILD = "legs ride their own bones, never Halo's hand"
+VERSION = "v218"
+BUILD = "the pose is baked on the weights that ship"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2120,6 +2120,15 @@ FABRIC_SMOOTHING = 4
 # turns 64 degrees apart, and the average is a pose neither bone holds: the
 # sleeve shrinks toward the average pivot and the leftover shows as a fin at the
 # shoulder. A vertex that is overwhelmingly one bone's rides that bone.
+#
+# Zero - every vertex follows its strongest bone whole - was tried as the shape
+# guarantee and measured worse: standing the mesh in Halo's pose with it pulled
+# the shoulder seam to x8.15, where the blend below holds it at x6.49. A costume
+# authored in a T-pose has to travel seventy-nine degrees into Halo's arms-down
+# bind, and across that angle a hard boundary between the chest and the arm can
+# only open. The blend is the lesser evil at the one joint the source poses
+# farthest from its own, and the re-stand at the end of the build keeps the pose
+# consistent with the bones that ship.
 FABRIC_SNAP = 0.75
 
 # The joints whose geometry is a limb: an upper arm, a forearm, a hand, a
@@ -2471,7 +2480,7 @@ def shift_of(matrix, anchor, centre):
 
 
 def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
-                       avatar=None, avatar_fit=None):
+                       avatar=None, avatar_fit=None, reskin=True):
     """Stand a whole body in the pose Halo's own skeleton holds - HEK's bind.
 
     A Halo CE gbxmodel has no bind pose in it. ``tool.exe`` bakes every vertex
@@ -2548,7 +2557,6 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
     # Turning a plate whole means no edge inside it changes length: the mesh does
     # not change shape when the arms come down. Blending two bones here instead
     # (the old pass did, twice-smoothed) is what folded the elbows.
-    rides = single_bone_rides(object_data, armature)
     # Fabric folds, but only where the skeleton has a joint to fold at: a blend
     # along the middle of a forearm would bend the mesh where no animation ever
     # expects it, and no weapon pose could look right.
@@ -2567,8 +2575,18 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
         else:
             tail = (head[0], head[1], head[2] + 1.0)
         rest_spans[name] = (head, tail)
-    if rest_spans:
+    if rest_spans and reskin:
         rebind(object_data, armature, joints=rest_spans)
+    # Ownership, and the plates' bones, are read from the weights the item's own
+    # joints just gave it. Read before that re-bind they were still the body
+    # transfer's, which hands a hip point to Halo's hand: measured, the thigh
+    # pouches then rode the hand and were turned seventy-nine degrees about the
+    # shoulder - the plates standing out sideways at the hips in the render, and
+    # the wrist pinched where the glove's plate took the forearm's turn.
+    if reskin:
+        arms_leave_the_body_alone(object_data, armature, "before the pose",
+                                  legs_only=own_legs)
+    rides = single_bone_rides(object_data, armature)
     weights = band_weights(object_data, armature)
 
     def turned_point(entry, point):
@@ -9677,6 +9695,9 @@ def main():
                         "torso or a leg and now ride the upper arm of their side"
                         % (merged.name, shoulders))
             if standing:
+                # The authored shape in the space it will be posed in, so the
+                # pose can be run again at the end on the weights that ship.
+                before_pose = [tuple(vertex.co) for vertex in merged.data.vertices]
                 stood = stand_in_halo_pose(
                     merged, armature, body_grow, limbs=options.get("limbs", False),
                     avatar=pose_avatar, avatar_fit=pose_avatar_fit)
@@ -9763,6 +9784,29 @@ def main():
                 if single:
                     record["rig"] = (rig_audit(merged, armature) + " - " + single)
                     log("%s: plates ride one node - %s" % (merged.name, single))
+            if standing and stood:
+                # The pose was baked before any of the repairs above, so a point
+                # a later pass moved to another bone had already been turned by
+                # the old one. Measured on the shipped build: edges between
+                # vertices riding the SAME bone stretched x6.49 (upper arm),
+                # x2.79 (glove - the crushed wrist) and x4.40 (chest), which no
+                # animation can explain; and the thigh pouches, moved after the
+                # bake, stood out sideways from the trousers. So the authored
+                # shape is stood in Halo's pose once more, on the weights as they
+                # now ship, and every point is turned by the bone it rides.
+                for vertex, point in zip(merged.data.vertices, before_pose):
+                    vertex.co = point
+                merged.data.update()
+                again = stand_in_halo_pose(
+                    merged, armature, body_grow,
+                    limbs=options.get("limbs", False),
+                    avatar=pose_avatar, avatar_fit=pose_avatar_fit,
+                    reskin=False)
+                if again:
+                    record["stand"] = again["lines"][0]
+                    log("%s stood again on the weights that ship: worst edge "
+                        "x%.2f over the whole body" % (merged.name,
+                                                       again["worst"]))
             # What the binding ended up as, in the one number that shows a flung
             # plate: a vertex behind its own bone's head is turned about a joint
             # it is nowhere near.
