@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v220"
-BUILD = "the pads ride the shoulder, the chest rides the chest"
+VERSION = "v222"
+BUILD = "the pads ride the arm they are strapped to, whole"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2129,10 +2129,28 @@ FABRIC_SMOOTHING = 4
 # only open. The blend is the lesser evil at the one joint the source poses
 # farthest from its own, and the re-stand at the end of the build keeps the pose
 # consistent with the bones that ship.
-# A pauldron rides the shoulder, not the arm that hangs under it: on the arm it
-# is swung through the whole seventy-nine degrees of the bind, and a pad shaped
-# for an arms-out pose arrives as a wedge standing off the deltoid.
-PADS_ON_THE_SHOULDER = True
+# A pauldron is strapped to the arm, not to the girdle: it travels with the arm
+# and never changes shape. The reference is explicit about it, and an earlier
+# build that hung the pads on the collar bone left them behind on the shoulder
+# while the arm came down - a different model from the one the user points at.
+# What must not happen on the arm is a pad half on the clavicle and half on the
+# arm, or blended between them: a blend bends a metal shell. So the whole shell
+# goes to one arm bone at weight 1.0.
+PADS_ON_THE_ARM = True
+
+# How near a shoulder joint a small closed plate has to stand to be a pauldron.
+# The pads' own middles sit about 3 units from the joint; a bracer is 15 out, so
+# this reaches the pad and nothing further down the sleeve.
+SHOULDER_PAD_REACH = 8.0
+
+# How far down the sleeve the shoulder's own turn is shared out. The reference
+# draws the seam between the chest plate and the sleeve and says that is where
+# the arm bends. The chest plate and the collar are rigid and the sleeve rides
+# one arm bone whole, so the whole seventy-nine degrees of Halo's arms-down bind
+# lands on the one ring of edges that crosses that seam - measured x6.13 the
+# length it was authored at, which is a sheet, not a fold. Shared down this band
+# instead, the bend is spread over several rings of the sleeve.
+SHOULDER_SEAM = 3.5
 
 FABRIC_SNAP = 0.0
 
@@ -2484,17 +2502,23 @@ def shift_of(matrix, anchor, centre):
                                    for column in range(3)) for row in range(3))
 
 
-def pads_ride_the_shoulder(object_data, points, spans, when):
-    """A pauldron rides the shoulder, not the arm that hangs under it.
+def pads_ride_the_arm(object_data, points, spans, when):
+    """A pauldron rides the arm it is strapped to, as one rigid shell.
 
-    Measured on the built mesh: the shoulder pads are two small shells of their
-    own, 36 points each, 6.4 by 4.6 by 5.6 units, standing at the top of the arm
-    at z 50.8, and the skinning had put them on ``bip01 r/l upperarm``. Halo's
-    bind is arms-down, so they were swung through seventy-nine degrees with the
-    arm and left the shoulder - the wedges standing off the deltoid. A small
-    shell that sits at the shoulder and rides an upper arm is a pauldron: the
-    whole shell goes to the collar bone nearest it, so no half of it stays
-    behind while the other half swings away, and at rest it does not move at all.
+    Measured on the built mesh: the shoulder pads are two small closed shells
+    of their own, 36 points each, 6.4 by 4.6 by 5.6 units, standing at the top
+    of the arm at z 50.8. The reference has them bolted to the sleeve - they
+    move with the arm and never change shape - so every point of such a shell
+    is put on the one upper arm bone nearest the shell's own middle, at weight
+    1.0. One node on every point of a closed plate leaves the engine nothing to
+    blend, so no animation Halo plays can bend, shear or twist a pad.
+
+    What this rules out is the half-and-half case: a pad whose points straddle
+    the clavicle and the upper arm, or a pad blended between them, is a pad that
+    comes apart and is smeared, because those two bones turn eighty degrees
+    apart. It is also the pass that stops a plate being handed to the girdle by
+    the nearest-bone rule above: the collar bone barely turns, so a pad left on
+    it stays on the shoulder while the arm swings away underneath.
     """
     mesh = object_data.data
     parent = list(range(len(mesh.vertices)))
@@ -2513,11 +2537,11 @@ def pads_ride_the_shoulder(object_data, points, spans, when):
     for index in range(len(mesh.vertices)):
         shells.setdefault(root(index), []).append(index)
     weights = vertex_weights(object_data)
-    collars = [(name, spans[name][0], spans[name][1])
-               for name in spans if name.endswith("clavicle")]
-    if not collars:
+    arms = [(name, spans[name][0]) for name in spans if name.endswith("upperarm")]
+    if not arms:
         return 0
-    upper = {name for name in spans if name.endswith(ARM_CHAIN)}
+    shoulder = {name for name in spans
+                if name.endswith("upperarm") or name.endswith("clavicle")}
     moved = 0
     for shell in shells.values():
         # A body, a sleeve or a trouser is hundreds of points; a pauldron is a
@@ -2529,26 +2553,28 @@ def pads_ride_the_shoulder(object_data, points, spans, when):
             held = weights.get(index) or {}
             if held:
                 bones.add(max(held.items(), key=lambda pair: pair[1])[0])
-        if not bones or not bones <= upper:
+        if not bones or not bones <= shoulder:
             continue
-        middle = [sum(points[index][step] for index in shell) / len(shell)
-                  for step in range(3)]
-        collar, gap = min(((name, fit_gap(tuple(middle), head, tail))
-                           for name, head, tail in collars),
-                          key=lambda pair: pair[1])
+        middle = tuple(sum(points[index][step] for index in shell) / len(shell)
+                       for step in range(3))
+        arm, gap = min(((name, fit_gap(middle, head, head)) for name, head in arms),
+                       key=lambda pair: pair[1])
+        # A plate right at the shoulder joint; anything further out is a bracer
+        # or a glove, and those are on the arm already.
+        if gap > SHOULDER_PAD_REACH:
+            continue
         for index in shell:
             for group in object_data.vertex_groups:
-                if group.name != collar:
+                if group.name != arm:
                     group.remove([index])
-            group = object_data.vertex_groups.get(collar)
+            group = object_data.vertex_groups.get(arm)
             if group is None:
-                group = object_data.vertex_groups.new(name=collar)
+                group = object_data.vertex_groups.new(name=arm)
             group.add([index], 1.0, "REPLACE")
         moved += len(shell)
     if moved:
-        log("%s: %d point(s) of the shoulder pads were riding an upper arm and "
-            "now ride the collar bone beside them (%s) - an arm's swing was "
-            "carrying the pads off the shoulder" % (object_data.name, moved, when))
+        log("%s: %d point(s) of the shoulder pads ride one upper arm whole, at "
+            "full weight, and move with it (%s)" % (object_data.name, moved, when))
     return moved
 
 
@@ -2595,6 +2621,60 @@ def the_chest_is_not_the_collar(object_data, points, spans, when):
             "and now ride the chest itself (%s) - a collar bone turning is the "
             "chest being smeared" % (object_data.name, moved, when))
     return moved
+
+
+def the_seam_folds_at_the_shoulder(object_data, points, spans, when):
+    """Share the shoulder's turn down the sleeve, so the seam folds.
+
+    The chest plate and the collar ride one bone each and cannot change shape,
+    and the sleeve rides an arm bone whole - so the seventy-nine degrees between
+    the authored arms-out pose and Halo's arms-down bind land on the single ring
+    of edges that crosses the seam. Measured on the built mesh, that ring was
+    drawn out to x6.13 its authored length: a flat sheet across the armpit.
+
+    The seam the reference marks is exactly where an arm bends, so the ring of
+    sleeve points nearest the shoulder joint takes the collar bone's share - the
+    collar bone barely turns, so those points stay with the chest - and the
+    share falls to nothing SHOULDER_SEAM units down the arm. The bend becomes a
+    fold over several rings of sleeve instead of one edge drawn apart.
+
+    Weights only: no point moves, and no plate gains a second bone. The pauldron
+    is re-hung whole immediately after this, so a pad can never pick the share
+    up, and the chest plate is not touched at all.
+    """
+    arms = [name for name in spans if name.endswith("upperarm")]
+    collars = [(name, spans[name][0]) for name in spans if name.endswith("clavicle")]
+    if not arms or not collars:
+        return 0
+    weights = vertex_weights(object_data)
+    folded = 0
+    for index, ride in weights.items():
+        if len(ride) != 1:
+            continue
+        arm = next(iter(ride))
+        if arm not in arms:
+            continue
+        head = spans[arm][0]
+        gap = fit_length(fit_between(head, points[index]))
+        if gap >= SHOULDER_SEAM:
+            continue
+        collar = min(collars, key=lambda pair: fit_length(
+            fit_between(pair[1], head)))[0]
+        share = min(0.95, 1.0 - gap / SHOULDER_SEAM)
+        for group in object_data.vertex_groups:
+            if group.name not in (arm, collar):
+                group.remove([index])
+        for name, weight in ((arm, 1.0 - share), (collar, share)):
+            group = object_data.vertex_groups.get(name)
+            if group is None:
+                group = object_data.vertex_groups.new(name=name)
+            group.add([index], weight, "REPLACE")
+        folded += 1
+    if folded:
+        log("%s: %d sleeve point(s) near the shoulder joint share the collar "
+            "bone's turn, so the arm bends along the seam as a fold instead of "
+            "tearing one ring of edges (%s)" % (object_data.name, folded, when))
+    return folded
 
 
 def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
@@ -2710,7 +2790,9 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
     # after the pose hand them back to the arm, and the stand at the end of the
     # build re-reads whatever the weights say - so it has to be enforced there
     # too, or the shoulder the user keeps pointing at never arrives.
-    pads_ride_the_shoulder(object_data, points, rest_spans, "before the pose")
+    the_seam_folds_at_the_shoulder(object_data, points, rest_spans,
+                                  "before the pose")
+    pads_ride_the_arm(object_data, points, rest_spans, "before the pose")
     rides = single_bone_rides(object_data, armature)
     weights = band_weights(object_data, armature)
 
@@ -4736,7 +4818,15 @@ def band_weights(object_data, armature, band=None):
             joint, gap = shared(ranked[0][0], name)
             if gap > 1e-3:
                 continue                  # the bones do not meet at all
-            if (point - joint).length <= band:
+            # The shoulder seam is a deliberate fold over SHOULDER_SEAM units
+            # of sleeve, so the collar bone keeps its share there; every other
+            # joint keeps the one band.
+            reach = band
+            pair = (ranked[0][0], name)
+            if (any("clavicle" in one for one in pair)
+                    and any(one.endswith("upperarm") for one in pair)):
+                reach = max(band, SHOULDER_SEAM)
+            if (point - joint).length <= reach:
                 mine[name] = weight
         total = sum(mine.values()) or 1.0
         kept[index] = {name: weight / total for name, weight in mine.items()}
@@ -4777,25 +4867,7 @@ def plate_bone(object_data, segments, children, indexes, tally):
         head, tail = segments[name]
         return point_segment_distance(middle, head, tail)
 
-    if PADS_ON_THE_SHOULDER:
-        held = max(sorted(tally.items()), key=lambda pair: pair[1])[0]
-        if held.endswith("clavicle"):
-            # The plate's own points were put on the collar bone by the
-            # invariant, and a pad on the collar bone does not move at all in an
-            # arms-down bind, which is the reference: pads square on the
-            # shoulders. The chain walk below would hand it back to the arm.
-            return held
     ridden = min(sorted(candidates), key=gap)
-    if PADS_ON_THE_SHOULDER and ridden.endswith("clavicle"):
-        # The pad stays on the shoulder it was authored on. The walk below was
-        # added to stop a pad being left behind while the arm came down, and it
-        # is wrong the other way: it swings the pad seventy-nine degrees with the
-        # arm, and because the pad was shaped for an arms-out pose it arrives as
-        # a wedge standing off the deltoid - the shoulder moved off the reference
-        # the user keeps pointing at, where the pads sit square on the shoulders.
-        # Measured: the pads are two closed shells of 36 points each at the top of
-        # the arm, and on the collar bone they do not move at all.
-        return ridden
     # A shoulder pad wraps *around* the joint, so its middle is about as near the
     # clavicle as it is the upper arm - and the clavicle barely turns, so the pad
     # is left standing out sideways while the arm comes down under it. A plate
@@ -7510,6 +7582,7 @@ def shape_audit(object_data, authored, scale=1.0):
     if not authored or len(authored) != len(mesh.vertices):
         return None
     ratios = []
+    pairs = []
     for edge in mesh.edges:
         first, second = edge.vertices
         was = fit_length(fit_between(authored[first], authored[second]))
@@ -7520,6 +7593,7 @@ def shape_audit(object_data, authored, scale=1.0):
         if now <= 1e-9:
             continue
         ratios.append(now / was)
+        pairs.append((first, second))
     if not ratios:
         return None
     # One uniform resize is the only change allowed, so the common factor is the
@@ -7528,16 +7602,40 @@ def shape_audit(object_data, authored, scale=1.0):
     ordered = sorted(ratios)
     resize = ordered[len(ordered) // 2]
     moved, worst = 0, 1.0
-    for ratio in ratios:
+    stretched = []
+    for ratio, pair in zip(ratios, pairs):
         off = max(ratio / resize, resize / ratio) if ratio > 0.0 else 1e9
         if off > 1.001:
             moved += 1
         worst = max(worst, off)
+        stretched.append((off,) + pair)
+    # Which edges they are, so the number is a place on the body: the parts the
+    # pose draws apart are named, with the bones their ends ride.
+    stretched.sort(reverse=True)
+    names = {group.index: group.name for group in object_data.vertex_groups}
+
+    def rides(index):
+        held = [names.get(entry.group, "?") for entry in
+                mesh.vertices[index].groups if entry.weight > 1e-4]
+        if not held:
+            return "?"
+        best = max(((names.get(entry.group, "?"), entry.weight)
+                    for entry in mesh.vertices[index].groups),
+                   key=lambda pair: pair[1])[0]
+        return best.replace("bip01 ", "") + ("+" if len(held) > 1 else "")
+
+    worst_edges = []
+    for off, first, second in stretched[:4]:
+        spot = mesh.vertices[first].co
+        worst_edges.append(
+            "x%.2f  #%d[%s] at (%.1f, %.1f, %.1f) -- #%d[%s]"
+            % (off, first, rides(first), spot.x, spot.y, spot.z,
+               second, rides(second)))
     line = ("shape check: %d edge(s), resize x%.4f, worst edge x%.5f of that, "
             "%d edge(s) stretched by more than 0.1%%"
             % (len(ratios), resize, worst, moved))
     return {"worst": worst, "moved": moved, "counted": len(ratios),
-            "resize": resize, "line": line}
+            "resize": resize, "line": line, "edges": worst_edges}
 
 
 def face_the_world(object_data):
@@ -9988,6 +10086,8 @@ def main():
             if shape:
                 record["shape"] = shape["line"]
                 log("%s: %s" % (merged.name, shape["line"]))
+                for stretched in shape.get("edges") or ():
+                    log("%s:   worst edge %s" % (merged.name, stretched))
             merged_materials = 0
             if merged_materials:
                 log("%s: %d material(s) with almost no faces folded into the "
