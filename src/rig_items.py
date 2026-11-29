@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v227"
-BUILD = "no sleeve point rides the chest, so the arms cannot twist round a fixed ring"
+VERSION = "v229"
+BUILD = "v226's chest, and nothing detached"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2716,22 +2716,23 @@ def the_pads_face_outward(object_data, armature, limit=75.0):
     return moved
 
 
-def the_chest_plate_is_one_piece(object_data, spans, bone="spine1"):
-    """Hand the chest and its straps to the chest bone, and never the sleeve.
+def the_chest_plate_is_one_piece(object_data, spans, below=50.0, near=11.0,
+                                 front=-9.0, back=6.0, bone="spine1",
+                                 off_the_arm=5.0):
+    """Hand the chest, its flank and the straps to the chest bone, whole.
 
-    The file hands a band of the chest to Halo's collar bone, and an arms-down
-    bind turns that bone away from the chest: measured, edges inside spine1 came
-    out x8.11 their own length and the collar arrived at bare fabric while the
-    plate beside it stayed put. Those points ride the chest.
+    The file weights the plate's flank to the arms: measured in the box the
+    plate occupies, 99 of its points ride an upper arm and 28 a collar bone, and
+    the arm travels seventy-nine degrees to Halo's bind. Carried that way the
+    flank swings out and up, the plate spreads across the chest and over the
+    shoulder, and the pads that sit outboard of it are lost behind it - the
+    chest blowing up, and the pads reading wrong.
 
-    What this pass must NOT do, and did, is take the sleeve with them. A sleeve
-    is a tube on the arm, and a ring of it riding the chest is a ring that stays
-    still while the arm turns: in game that is the arm twisting round a fixed
-    collar of itself, which is exactly what it looked like. So a point an arm
-    bone carries is left alone, whole, on the arm it belongs to - and the price
-    is that the plate's own flank, which the file weights to the arm, comes out
-    with the arm and spreads the plate a little over the shoulder at rest. Better
-    a plate a little wide at rest than an arm that mangles the moment it moves.
+    A plate is one piece of armour: what the box holds of the plate, the straps
+    and the armpit rides the chest bone and nothing else, so all of it turns by
+    one bone and none of it can spread. The pads are handled immediately after
+    this and are handed back to the arm they sit on, and the head, the neck and
+    the waist are not in the box's bones, so they are left alone.
 
     Weights only; no point moves here.
     """
@@ -2740,17 +2741,37 @@ def the_chest_plate_is_one_piece(object_data, spans, bone="spine1"):
                   if bone in group.name), None)
     if chest is None:
         return 0
-    stays = ("clavicle", "spine1", "spine2")
+    armour = ("upperarm", "clavicle", "spine1", "spine2")
+    pads = set(object_data.get("pad_points") or ())
+    arms = {name for name in spans if name.endswith("upperarm")}
     held = []
     for vertex in object_data.data.vertices:
+        if vertex.index in pads:
+            continue
+        x, y, z = vertex.co
+        if z < below or abs(y) > near or x < front or x > back:
+            continue
         best, weight = None, -1.0
         for group in vertex.groups:
             if group.weight > weight:
                 best, weight = group.group, group.weight
-        if best is None or not any(word in names.get(best, "") for word in stays):
+        if best is None or not any(word in names.get(best, "") for word in armour):
             continue
-        if vertex.co.z < 50.0 or abs(vertex.co.y) > 11.0:
-            continue
+        # The sleeve is the tube round the arm; the plate is the armour outside
+        # it. Taking the tube with the plate freezes the shoulder end of the
+        # sleeve and leaves the pad hanging off it - measured x11.8 of tear and a
+        # wing standing off each shoulder. So a point the arm carries is only
+        # taken when it stands clear of the arm's own bone, which is the plate.
+        carried = names.get(best, "")
+        if carried in arms and carried in spans:
+            head, tail = spans[carried]
+            spine = Vector(tail) - Vector(head)
+            if spine.length > 1e-9:
+                corner = Vector((x, y, z)) - Vector(head)
+                along = max(0.0, min(1.0, corner.dot(spine) / spine.length_squared))
+                gap = (corner - spine * along).length
+                if gap <= off_the_arm:
+                    continue
         held.append(vertex.index)
     for index in held:
         for group in object_data.vertex_groups:
