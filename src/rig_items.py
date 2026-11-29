@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v223"
-BUILD = "the pads ride the arm they are strapped to, whole"
+VERSION = "v224"
+BUILD = "the chest plate rides the chest bone whole"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2543,6 +2543,7 @@ def pads_ride_the_arm(object_data, points, spans, when):
     shoulder = {name for name in spans
                 if name.endswith("upperarm") or name.endswith("clavicle")}
     moved = 0
+    pads = set()
     for shell in shells.values():
         # A body, a sleeve or a trouser is hundreds of points; a pauldron is a
         # closed plate of a few dozen. Only those are re-hung.
@@ -2572,6 +2573,8 @@ def pads_ride_the_arm(object_data, points, spans, when):
                 group = object_data.vertex_groups.new(name=arm)
             group.add([index], 1.0, "REPLACE")
         moved += len(shell)
+        pads.update(shell)
+    object_data["pad_points"] = sorted(pads)
     if moved:
         log("%s: %d point(s) of the shoulder pads ride one upper arm whole, at "
             "full weight, and move with it (%s)" % (object_data.name, moved, when))
@@ -2621,6 +2624,55 @@ def the_chest_is_not_the_collar(object_data, points, spans, when):
             "and now ride the chest itself (%s) - a collar bone turning is the "
             "chest being smeared" % (object_data.name, moved, when))
     return moved
+
+
+def the_chest_plate_is_one_piece(object_data, below=50.0, near=11.0,
+                                 front=-9.0, back=6.0, bone="spine1"):
+    """Hand the chest, its flank and the straps to the chest bone, whole.
+
+    The file weights the plate's flank to the arms: measured in the box the
+    plate occupies, 99 of its points ride an upper arm and 28 a collar bone, and
+    the arm travels seventy-nine degrees to Halo's bind. Carried that way the
+    flank swings out and up, the plate spreads across the chest and over the
+    shoulder, and the pads that sit outboard of it are lost behind it - the
+    chest blowing up, and the pads reading wrong.
+
+    A plate is one piece of armour: what the box holds of the plate, the straps
+    and the armpit rides the chest bone and nothing else, so all of it turns by
+    one bone and none of it can spread. The pads are handled immediately after
+    this and are handed back to the arm they sit on, and the head, the neck and
+    the waist are not in the box's bones, so they are left alone.
+
+    Weights only; no point moves here.
+    """
+    names = {group.index: group.name for group in object_data.vertex_groups}
+    chest = next((group for group in object_data.vertex_groups
+                  if bone in group.name), None)
+    if chest is None:
+        return 0
+    armour = ("upperarm", "clavicle", "spine1", "spine2")
+    pads = set(object_data.get("pad_points") or ())
+    held = []
+    for vertex in object_data.data.vertices:
+        if vertex.index in pads:
+            continue
+        x, y, z = vertex.co
+        if z < below or abs(y) > near or x < front or x > back:
+            continue
+        best, weight = None, -1.0
+        for group in vertex.groups:
+            if group.weight > weight:
+                best, weight = group.group, group.weight
+        if best is None or not any(word in names.get(best, "") for word in armour):
+            continue
+        held.append(vertex.index)
+    for index in held:
+        for group in object_data.vertex_groups:
+            if group.index == chest.index:
+                continue
+            group.remove([index])
+        chest.add([index], 1.0, "REPLACE")
+    return len(held)
 
 
 def the_seam_folds_at_the_shoulder(object_data, points, spans, when):
@@ -2792,7 +2844,19 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
     # too, or the shoulder the user keeps pointing at never arrives.
     the_seam_folds_at_the_shoulder(object_data, points, rest_spans,
                                   "before the pose")
+    # The plate's flank is arm-weighted in the file, and the arm swings
+    # seventy-nine degrees: measured in the box the plate occupies, 99 of its
+    # points ride an upper arm and 28 a collar bone. Carried by the arm they
+    # flare the plate outward and bring it up over the shoulder, which is the
+    # chest blowing up and the pads disappearing behind it. The chest is one
+    # piece of armour, so the box the plate occupies is taken onto the chest
+    # bone whole. The pads are re-hung on the arm first and are skipped here, so
+    # they keep travelling with it.
     pads_ride_the_arm(object_data, points, rest_spans, "before the pose")
+    held = the_chest_plate_is_one_piece(object_data)
+    if held:
+        log("    %d point(s) of the chest plate, the straps and the "
+            "armpit ride the chest bone" % held)
     rides = single_bone_rides(object_data, armature)
     weights = band_weights(object_data, armature)
 
