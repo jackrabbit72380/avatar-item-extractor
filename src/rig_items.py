@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v228"
-BUILD = "the shoulder band between the plate and the sleeve is cut away"
+VERSION = "v227"
+BUILD = "no sleeve point rides the chest, so the arms cannot twist round a fixed ring"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2716,76 +2716,22 @@ def the_pads_face_outward(object_data, armature, limit=75.0):
     return moved
 
 
-def the_shoulder_is_not_one_piece(object_data):
-    """Cut the faces that bridge the chest plate and the sleeve.
+def the_chest_plate_is_one_piece(object_data, spans, bone="spine1"):
+    """Hand the chest and its straps to the chest bone, and never the sleeve.
 
-    The chest plate and the sleeve are one welded surface in this item. The chest
-    is carried by the chest bone and the sleeve by the arm, and Halo's bind turns
-    the arm seventy-nine degrees from the pose the item was drawn in - so the
-    strip of faces that joins them is drawn out across the shoulder however the
-    weights are set. That strip is the smear down the side of the plate and the
-    reason the arm reads low and long.
+    The file hands a band of the chest to Halo's collar bone, and an arms-down
+    bind turns that bone away from the chest: measured, edges inside spine1 came
+    out x8.11 their own length and the collar arrived at bare fabric while the
+    plate beside it stayed put. Those points ride the chest.
 
-    Both sides are already right: the plate keeps the chest's turn, the sleeve
-    keeps the arm's. It is the faces between them that have nowhere to go, so
-    they are removed and the two surfaces part where the sleeve's own crease runs
-    round the shoulder - which is where an arm bends anyway.
-
-    Which side a vertex is on is read from the weights the vertex SHIPS with, not
-    from how near a bone it stands: a belt point beside a hand is no part of the
-    shoulder, and a distance test put it there once already. Faces only - no
-    vertex and no edge is deleted, so every index in the mesh keeps its meaning
-    for the passes that follow.
-    """
-    mesh = object_data.data
-    names = {group.index: group.name for group in object_data.vertex_groups}
-    sides = []
-    for vertex in mesh.vertices:
-        side = ""
-        for group in sorted(vertex.groups, key=lambda entry: -entry.weight):
-            name = names.get(group.group, "")
-            if "spine" in name or "clavicle" in name:
-                side = "chest"
-                break
-            if "upperarm" in name or "forearm" in name or "hand" in name:
-                side = "arm"
-                break
-        sides.append(side)
-    bm = bmesh.new()
-    bm.from_mesh(mesh)
-    bm.verts.ensure_lookup_table()
-    bridging = []
-    for face in bm.faces:
-        kinds = {sides[vert.index] for vert in face.verts}
-        if "chest" in kinds and "arm" in kinds:
-            bridging.append(face)
-    if not bridging:
-        bm.free()
-        return 0
-    bmesh.ops.delete(bm, geom=bridging, context="FACES_ONLY")
-    bm.to_mesh(mesh)
-    bm.free()
-    mesh.update()
-    return len(bridging)
-
-
-def the_chest_plate_is_one_piece(object_data, spans, below=50.0, near=11.0,
-                                 front=-9.0, back=6.0, bone="spine1",
-                                 off_the_arm=5.0):
-    """Hand the chest, its flank and the straps to the chest bone, whole.
-
-    The file weights the plate's flank to the arms: measured in the box the
-    plate occupies, 99 of its points ride an upper arm and 28 a collar bone, and
-    the arm travels seventy-nine degrees to Halo's bind. Carried that way the
-    flank swings out and up, the plate spreads across the chest and over the
-    shoulder, and the pads that sit outboard of it are lost behind it - the
-    chest blowing up, and the pads reading wrong.
-
-    A plate is one piece of armour: what the box holds of the plate, the straps
-    and the armpit rides the chest bone and nothing else, so all of it turns by
-    one bone and none of it can spread. The pads are handled immediately after
-    this and are handed back to the arm they sit on, and the head, the neck and
-    the waist are not in the box's bones, so they are left alone.
+    What this pass must NOT do, and did, is take the sleeve with them. A sleeve
+    is a tube on the arm, and a ring of it riding the chest is a ring that stays
+    still while the arm turns: in game that is the arm twisting round a fixed
+    collar of itself, which is exactly what it looked like. So a point an arm
+    bone carries is left alone, whole, on the arm it belongs to - and the price
+    is that the plate's own flank, which the file weights to the arm, comes out
+    with the arm and spreads the plate a little over the shoulder at rest. Better
+    a plate a little wide at rest than an arm that mangles the moment it moves.
 
     Weights only; no point moves here.
     """
@@ -2794,37 +2740,17 @@ def the_chest_plate_is_one_piece(object_data, spans, below=50.0, near=11.0,
                   if bone in group.name), None)
     if chest is None:
         return 0
-    armour = ("upperarm", "clavicle", "spine1", "spine2")
-    pads = set(object_data.get("pad_points") or ())
-    arms = {name for name in spans if name.endswith("upperarm")}
+    stays = ("clavicle", "spine1", "spine2")
     held = []
     for vertex in object_data.data.vertices:
-        if vertex.index in pads:
-            continue
-        x, y, z = vertex.co
-        if z < below or abs(y) > near or x < front or x > back:
-            continue
         best, weight = None, -1.0
         for group in vertex.groups:
             if group.weight > weight:
                 best, weight = group.group, group.weight
-        if best is None or not any(word in names.get(best, "") for word in armour):
+        if best is None or not any(word in names.get(best, "") for word in stays):
             continue
-        # The sleeve is the tube round the arm; the plate is the armour outside
-        # it. Taking the tube with the plate freezes the shoulder end of the
-        # sleeve and leaves the pad hanging off it - measured x11.8 of tear and a
-        # wing standing off each shoulder. So a point the arm carries is only
-        # taken when it stands clear of the arm's own bone, which is the plate.
-        carried = names.get(best, "")
-        if carried in arms and carried in spans:
-            head, tail = spans[carried]
-            spine = Vector(tail) - Vector(head)
-            if spine.length > 1e-9:
-                corner = Vector((x, y, z)) - Vector(head)
-                along = max(0.0, min(1.0, corner.dot(spine) / spine.length_squared))
-                gap = (corner - spine * along).length
-                if gap <= off_the_arm:
-                    continue
+        if vertex.co.z < 50.0 or abs(vertex.co.y) > 11.0:
+            continue
         held.append(vertex.index)
     for index in held:
         for group in object_data.vertex_groups:
@@ -10196,18 +10122,6 @@ def main():
                         "torso or a leg and now ride the upper arm of their side"
                         % (merged.name, shoulders))
             if standing:
-                # The authored shape in the space it will be posed in, so the
-                # pose can be run again at the end on the weights that ship.
-                # The plate and the sleeve are one surface: cut the faces that
-                # bridge them BEFORE the authored shape is taken, so what the
-                # pose carries is already two pieces that each keep their shape.
-                if body:
-                    freed = the_shoulder_is_not_one_piece(merged)
-                    if freed:
-                        log("%s: %d face(s) bridging the chest plate and the "
-                            "sleeve are cut away, so neither is drawn out across "
-                            "the shoulder - the plate keeps its shape and the "
-                            "sleeve keeps its own" % (merged.name, freed))
                 # The authored shape in the space it will be posed in, so the
                 # pose can be run again at the end on the weights that ship.
                 before_pose = [tuple(vertex.co) for vertex in merged.data.vertices]
