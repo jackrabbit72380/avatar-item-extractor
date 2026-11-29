@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v216"
-BUILD = "arm and chest own their own geometry"
+VERSION = "v217"
+BUILD = "legs ride their own bones, never Halo's hand"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2524,6 +2524,25 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
         if theirs:
             plans[avatar_fit] = {entry["bone"]: entry for entry in theirs}
     by_bone = plans[fit]
+    # Which points the item's OWN skeleton stands on a leg, measured here while
+    # it is still in the T-pose its rig authored - hand out at the side, thigh
+    # under the trouser, no ambiguity to resolve. Once the mesh is stood in
+    # Halo's pose the hand hangs beside the hip, and no distance in that pose can
+    # tell a glove from the outer trouser again: this set is what tells them
+    # apart later, when the re-skin hands the whole leg to the hand.
+    leg_joints = set(NXE_LEG_JOINTS)
+    own_legs = set()
+    nearest_joint = []
+    for index, point in enumerate(points):
+        where = (plans.get(avatar_fit)
+                 if index in avatar and avatar_fit in plans else None)
+        entries = (where or by_bone).values()
+        nearest = min(entries, key=lambda entry: fit_length(
+            fit_between(entry["source"], point)))
+        nearest_joint.append(int(nearest["joint"]))
+        if nearest["joint"] in leg_joints:
+            own_legs.add(index)
+    object_data["nearest_joint"] = nearest_joint
     # One bone per vertex - the same rides the shipped weights will carry, so the
     # pose this pass bakes is exactly the pose the game will stand the model in.
     # Turning a plate whole means no edge inside it changes length: the mesh does
@@ -2665,9 +2684,13 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
     # any torso joint, the point rides that arm bone whole.
     _arm_bones = [name for name in rest_spans
                   if any(word in name for word in ("upperarm", "forearm", "hand"))]
+    # The legs are support too: a trouser point is nearer this arm's joint than
+    # any torso joint in the hung pose, so without them the suit's legs were
+    # handed to the arm here and the shoulder flung them out.
     _torso_bones = [name for name in rest_spans
                     if any(word in name for word in ("spine", "pelvis",
-                                                     "clavicle", "neck", "head"))]
+                                                     "clavicle", "neck", "head",
+                                                     "thigh", "calf", "foot"))]
     _onto_arm = 0
 
     def placed_by(name, point):
@@ -3004,7 +3027,8 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
     return {"worst": worst, "worst_plate": worst_plate,
             "height": tallest / HALO_UNITS_PER_METRE,
             "arms_before": span_before, "arms_after": span_after,
-            "joints": posture, "lines": ["biped pose : " + line]}
+            "joints": posture, "legs": own_legs,
+            "lines": ["biped pose : " + line]}
 
 
 def retarget_body(object_data, armature, fit=1.0):
@@ -6858,10 +6882,17 @@ def give_arm_and_torso_their_own(weights, mesh, armature, world, segments,
         arms = [(name, segments[name][0], segments[name][1])
                 for name in segments
                 if name.endswith(("upperarm", "forearm", "hand"))]
+        # The support is the body the point sits on: the torso, and the leg.
+        # Halo's hand bone hangs beside the hip, so a leg point measured only
+        # against the torso was nearer the arm than anything in this list and
+        # was handed to the hand - measured on the shipped build, 1,060 points
+        # on each hand down to the ankle, which is the trousers turned by the
+        # shoulder and the sheet drawn across the hips the moment an arm moved.
         torsos = [(name, segments[name][0], segments[name][1])
                   for name in segments
                   if any(word in name for word in ("clavicle", "spine", "chest",
-                                                   "pelvis", "neck"))]
+                                                   "pelvis", "neck", "thigh",
+                                                   "calf", "foot"))]
         _arm_name, arm_gap = nearest_along(spot, arms)
         best_torso, torso_gap = nearest_along(spot, torsos)
         if best_torso is not None and torso_gap + 0.5 < arm_gap:
@@ -6875,6 +6906,184 @@ def give_arm_and_torso_their_own(weights, mesh, armature, world, segments,
             weights[vertex.index] = {piece: 1.0}
             moved += 1
     return weights, moved, taken
+
+
+def legs_ride_the_legs(object_data, armature, when):
+    """How many points below the hip ride an arm bone. Measured, not assumed.
+
+    Halo's hand bone hangs beside the hip, so every distance pass is one round
+    away from handing a thigh to a hand. On the shipped v216 build 1,060 points
+    per side rode ``bip01 l/r hand`` down to the ankle, and the arm's turn about
+    the shoulder drew the trousers into one sheet across the hips: the legs
+    splaying and tearing that the renders show. A point below the hip carries
+    its own leg or the pelvis, never an arm.
+    """
+    pelvis = armature.data.bones.get("bip01 pelvis")
+    if pelvis is None:
+        return 0
+    floor = (object_data.matrix_world @
+             (armature.matrix_world @ pelvis.head_local)).z
+    names = {group.index: group.name for group in object_data.vertex_groups}
+    counted = 0
+    per_bone = {}
+    stray = []
+    nearest = object_data.get("nearest_joint")
+    for vertex in object_data.data.vertices:
+        if not vertex.groups:
+            continue
+        spot = object_data.matrix_world @ vertex.co
+        if spot.z >= floor:
+            continue
+        best = max(vertex.groups, key=lambda entry: entry.weight)
+        name = names.get(best.group, "")
+        if name.endswith(("upperarm", "forearm", "hand")):
+            counted += 1
+            per_bone[name] = per_bone.get(name, 0) + 1
+            stray.append(vertex.index)
+    # Points below the hip on an arm bone are not all wrong: Halo's arms hang
+    # there, so the sleeves and gloves are below the hip and belong on the arm.
+    # The defect is a point the item's OWN rig stands on a leg that is riding an
+    # arm - that is a leg the shoulder turns. The build prints both numbers, and
+    # the second must be zero.
+    on_a_leg = 0
+    if nearest and len(nearest) == len(object_data.data.vertices):
+        leg_joints = set(NXE_LEG_JOINTS)
+        on_a_leg = sum(1 for index in stray if nearest[index] in leg_joints)
+    log("%s: %s - %d point(s) below the hip ride an arm bone%s, and %d of them "
+        "the item's own rig stands on a leg"
+        % (object_data.name, when, counted,
+           ": " + ", ".join("%s %d" % pair for pair in sorted(per_bone.items()))
+           if per_bone else "", on_a_leg))
+    return counted
+
+
+LEG_CHAIN = ("thigh", "calf", "foot")
+
+
+def leg_bone_for(spot, segments):
+    """Which leg bone a point stands on, by its stretch down the leg.
+
+    Halo's hand bone hangs beside the hip, so the nearest bone to a thigh point
+    is very often a finger - the reason a whole leg can end up riding a hand.
+    The leg is measured hip -> knee -> ankle and the point takes the stretch it
+    stands on, which is the same rule the arm uses.
+
+    Returns (bone, how far off the leg the point sits), or (None, None).
+    """
+    best = None
+    gap = None
+    for side in ("l", "r"):
+        names = ["bip01 %s %s" % (side, part) for part in LEG_CHAIN]
+        if not all(name in segments for name in names):
+            continue
+        pieces = [(name, segments[name][0], segments[name][1])
+                  for name in names]
+        _name, away = nearest_along(spot, pieces)
+        if gap is None or away < gap:
+            best, gap = names, away
+    if best is None:
+        return None, None
+    head = segments[best[0]][0]
+    tip = segments[best[2]][1]
+    axis = tip - head
+    if axis.length < 1e-6:
+        return best[0], gap
+    along = (spot - head).dot(axis) / axis.dot(axis)
+
+    def where(name):
+        return (segments[name][0] - head).dot(axis) / axis.dot(axis)
+
+    knee = where(best[1])
+    ankle = where(best[2])
+    if along <= knee:
+        return best[0], gap
+    if along <= ankle:
+        return best[1], gap
+    return best[2], gap
+
+
+NXE_LEG_JOINTS = (2, 3, 6, 8, 11, 13, 15, 17)
+
+
+def arms_leave_the_body_alone(object_data, armature, when, legs_only=None):
+    """A point below the hip may not ride an arm bone, wherever it was skinned.
+
+    Halo's hand bone hangs beside the hip, so every distance-based pass in this
+    file is one rounding away from handing a thigh to a hand. Measured on the
+    shipped v216 build: 1,060 points per side rode ``bip01 l/r hand`` from the
+    hip down to the ankle, so an arm's swing turned the trousers about the
+    shoulder and drew the sheet across the hips - the splayed, torn legs in the
+    renders. Adding the legs to each pass's candidate list was not enough:
+    the tear search that runs afterwards optimises every edge against the game's
+    poses, so it kept re-hanging the legs on the hand its neighbours rode.
+
+    This is the invariant no pass may undo, applied wherever weights are written.
+    Which points are legs is not decided here: ``legs_only`` is the item's own
+    skeleton's answer, taken before the pose. Height alone cannot decide it (a
+    glove hangs below the hip too) and neither can distance (Halo's hand hangs
+    beside the outer thigh, nearer than the thigh itself): with a height gate and
+    no set, the gloves were taken off the hands and given to the thighs.
+    """
+    segments = bone_segments(armature)
+    if not segments:
+        return 0
+    arm_names = {name for name in segments if name.endswith(ARM_CHAIN)}
+    pelvis = armature.data.bones.get("bip01 pelvis")
+    head = armature.data.bones.get("bip01 head")
+    if pelvis is None or head is None or not arm_names:
+        return 0
+    matrix = armature.matrix_world
+    hip = matrix @ pelvis.head_local
+    up = (matrix @ head.head_local) - hip
+    if up.length < 1e-6:
+        return 0
+    up.normalize()
+    world = object_data.matrix_world
+    arm_pieces = [(name, segments[name][0], segments[name][1])
+                  for name in arm_names]
+    torso_pieces = [(name, segments[name][0], segments[name][1])
+                    for name in segments
+                    if any(word in name for word in ("pelvis", "spine", "chest",
+                                                     "clavicle", "neck"))]
+    weights = vertex_weights(object_data)
+    moved = 0
+    for index, ride in weights.items():
+        if not any(name in arm_names for name in ride):
+            continue
+        spot = world @ object_data.data.vertices[index].co
+        # Below the hip, in the body's own up direction, so this reads the same
+        # whichever way the skeleton happens to be turned.
+        if (spot - hip).dot(up) > 0.0:
+            continue
+        if legs_only is not None and index not in legs_only:
+            continue                    # the item's own rig says this is an arm
+        _arm, arm_gap = nearest_along(spot, arm_pieces)
+        leg, leg_gap = leg_bone_for(spot, segments)
+        torso, torso_gap = nearest_along(spot, torso_pieces)
+        if leg and (torso is None or leg_gap <= torso_gap):
+            bone, support_gap = leg, leg_gap
+        else:
+            bone, support_gap = torso, torso_gap
+        if bone is None or support_gap >= arm_gap:
+            # An arm bone can still be the nearest thing to a leg point, so the
+            # set has the last word: a point the item's own rig stood on a leg
+            # rides that leg even when Halo's hanging hand is nearer it.
+            if legs_only is None or leg is None:
+                continue
+            bone = leg
+        for group in object_data.vertex_groups:
+            if group.name != bone:
+                group.remove([index])
+        group = object_data.vertex_groups.get(bone)
+        if group is None:
+            group = object_data.vertex_groups.new(name=bone)
+        group.add([index], 1.0, "REPLACE")
+        moved += 1
+    if moved:
+        log("%s: %d point(s) below the hip were riding an arm bone and now ride "
+            "their own leg (%s) - Halo's hand hangs beside the hip, so an arm"
+            " was turning the trousers" % (object_data.name, moved, when))
+    return moved
 
 
 def repair_tears(object_data, armature):
@@ -7461,7 +7670,6 @@ def skin(object_data, armature, influences=2, rigid=False, given=None,
             for name, weight in own.items():
                 groups[name].add([index], weight / total, "REPLACE")
                 tally[name] = tally.get(name, 0.0) + weight / total
-
     object_data.parent = armature
     object_data.matrix_parent_inverse = armature.matrix_world.inverted()
     modifier = object_data.modifiers.new(name="Armature", type="ARMATURE")
@@ -9183,6 +9391,9 @@ def main():
         nxe_rig.matrix_world = nxe.matrix_world
         record["nxe_binding"] = skin(
             nxe, nxe_rig, rigid=is_prop(nxe, 3.0 / HALO_UNITS_PER_METRE))
+        # The item's own skeleton, read before Halo's pose can move its hand
+        # beside the hip: the trouser points, by the NXE leg bones.
+        own_legs = None
         arms_item = None
         arms_rig = None
         if armature:
@@ -9470,6 +9681,7 @@ def main():
                     merged, armature, body_grow, limbs=options.get("limbs", False),
                     avatar=pose_avatar, avatar_fit=pose_avatar_fit)
                 if stood:
+                    own_legs = stood.get("legs") or None
                     record["stand"] = stood["lines"][0]
                     log("%s stood in Halo's pose: worst edge x%.2f over the "
                         "whole body" % (merged.name, stood["worst"]))
@@ -9482,6 +9694,9 @@ def main():
                     # measured again on the body as it stands.
                     rebound = rebind(merged, armature, rigid=prop,
                                      joints=stood.get("joints"))
+                    arms_leave_the_body_alone(merged, armature,
+                                              "on the stood body",
+                                              legs_only=own_legs)
                     if rebound:
                         record["binding"] = rebound
                         log("%s: re-skinned on the stood body - %s"
@@ -9503,11 +9718,23 @@ def main():
                     "ride and were given theirs - ten of them were enough to "
                     "open the side of the chest" % (merged.name, outliers))
             if held or shoulders or plates or outliers:
+                legs_ride_the_legs(merged, armature, "before the seam repair")
                 repaired = repair_tears(merged, armature)
                 if repaired:
                     log("%s: repaired the seam the re-hung plates left - %d "
                         "round(s) of the game's own poses, weights only"
                         % (merged.name, repaired))
+                legs_ride_the_legs(merged, armature, "after the seam repair")
+                taken = arms_leave_the_body_alone(merged, armature,
+                                                 "after the seam repair",
+                                                 legs_only=own_legs)
+                if taken:
+                    legs_ride_the_legs(merged, armature,
+                                       "after the leg ownership pass")
+            # The per-vertex own-joint map is scaffolding for the audits above,
+            # not part of the model.
+            if "nearest_joint" in merged:
+                del merged["nearest_joint"]
             # Every plate, bracer and glove the weighting hung on a bone it does
             # not reach is turned about a joint somewhere else, and that is what
             # a fin off the shoulder and a sleeve drawn as stretched bands are

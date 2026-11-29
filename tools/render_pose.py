@@ -30,9 +30,14 @@ def arguments():
     out = argv[1]
     shoulder = float(argv[2]) if len(argv) > 2 else 0.0
     elbow = float(argv[3]) if len(argv) > 3 else 0.0
-    close = len(argv) > 4 and argv[4] == "close"
-    colours = "colours" in argv[4:]
-    return path, out, shoulder, elbow, close, colours
+    rest = argv[4:]
+    close = "close" in rest
+    colours = "colours" in rest
+    hip = next((float(word.split("=")[1]) for word in rest
+                if word.startswith("hip=")), 0.0)
+    knee = next((float(word.split("=")[1]) for word in rest
+                 if word.startswith("knee=")), 0.0)
+    return path, out, shoulder, elbow, close, colours, hip, knee
 
 
 def clear_pose(armature):
@@ -66,6 +71,9 @@ BONE_COLOURS = {
     "neck": (0.95, 0.55, 0.10),
     "head": (0.95, 0.55, 0.10),
     "pelvis": (0.35, 0.35, 0.35),
+    "thigh": (0.20, 0.80, 0.90),
+    "calf": (0.20, 0.85, 0.45),
+    "foot": (0.95, 0.35, 0.75),
 }
 
 
@@ -153,7 +161,7 @@ def light():
 
 
 def main():
-    path, out, shoulder, elbow, close, colours = arguments()
+    path, out, shoulder, elbow, close, colours, hip, knee = arguments()
     bpy.ops.wm.open_mainfile(filepath=path)
     os.makedirs(out, exist_ok=True)
 
@@ -179,10 +187,22 @@ def main():
     clear_pose(armature)
     # Mirrored, side by side: turning both the same way swings one arm into the
     # chest, which reads as a tear and is only the pose.
+    # The shoulder swings the arm out to the side about the forward axis; the
+    # elbow is a hinge about the lateral axis, which is the same axis on both
+    # sides. Turning the elbow about the forward axis instead rotates the
+    # forearm round its own length, which draws a twist that the skeleton never
+    # asks for and that is only the harness.
     for side, sign in (("l", 1.0), ("r", -1.0)):
-        turn(armature, "bip01 %s upperarm" % side, shoulder * sign, "Y")
-    for side, sign in (("l", 1.0), ("r", -1.0)):
-        turn(armature, "bip01 %s forearm" % side, elbow * sign, "X")
+        turn(armature, "bip01 %s upperarm" % side, shoulder * sign, "X")
+    for side in ("l", "r"):
+        turn(armature, "bip01 %s forearm" % side, elbow, "Y")
+    # Legs are not mirrored about Y: a knee bends forward the same way on both
+    # sides. A negative hip angle swings the thigh forward, a positive knee
+    # angle folds the calf back, which is the shape of a step.
+    for side in ("l", "r"):
+        turn(armature, "bip01 %s thigh" % side, hip, "X")
+    for side in ("l", "r"):
+        turn(armature, "bip01 %s calf" % side, knee, "X")
     bpy.context.view_layer.update()
 
     if colours:
@@ -192,8 +212,9 @@ def main():
     for degrees in (0, 90, 180, 270):
         camera(low, high, degrees, close)
         scene.render.filepath = os.path.join(
-            out, "view-%03d-%03d-%03d%s.png"
-            % (degrees, int(shoulder), int(elbow), "-bone" if colours else ""))
+            out, "view-%03d-%03d-%03d-%03d-%03d%s.png"
+            % (degrees, int(shoulder), int(elbow), int(hip), int(knee),
+               "-bone" if colours else ""))
         bpy.ops.render.render(write_still=True)
         print("wrote", scene.render.filepath)
 
