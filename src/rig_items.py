@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v229"
-BUILD = "v226's chest, and nothing detached"
+VERSION = "v230"
+BUILD = "the item's own weights, so the armour cannot ride a hand"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2091,6 +2091,45 @@ BODY_JOINTS = (
     (8, "bip01 r calf", 15),
     (15, "bip01 r foot", None),
 )
+
+# The item's own weights, mapped onto Halo's biped. The armour is authored on
+# the NXE skeleton and every one of its points carries four joints and four
+# weights from the artist who drew it - the belt on the pelvis, the gloves on
+# the hands, the sleeves on the arm. Several NXE joints collapse onto one Halo
+# bone (a thigh's upper and lower joints are one thigh; the fingers are the
+# hand), so their weights are summed on the bone they hang from.
+#
+# This is the only ownership that ever matched the drawing: every bind computed
+# here from nearest joints handed the belt and the pouches to Halo's hand bone,
+# because its hand hangs beside the hip, and raising the arm drew them up as
+# blades. The suit is bound the way the artist bound it instead.
+NXE_BONE = {
+    0: "bip01 pelvis", 1: "bip01 pelvis", 4: "bip01 spine",
+    5: "bip01 spine1", 10: "bip01 spine1", 18: "bip01 spine1",
+    14: "bip01 neck", 24: "bip01 neck", 19: "bip01 head",
+    12: "bip01 l clavicle", 20: "bip01 l upperarm", 26: "bip01 l upperarm",
+    27: "bip01 l upperarm", 25: "bip01 l forearm", 31: "bip01 l forearm",
+    32: "bip01 l forearm", 33: "bip01 l hand", 37: "bip01 l hand",
+    38: "bip01 l hand", 39: "bip01 l hand", 40: "bip01 l hand",
+    41: "bip01 l hand", 42: "bip01 l hand", 43: "bip01 l hand",
+    16: "bip01 r clavicle", 22: "bip01 r upperarm", 29: "bip01 r upperarm",
+    30: "bip01 r upperarm", 28: "bip01 r forearm", 34: "bip01 r forearm",
+    35: "bip01 r forearm", 36: "bip01 r hand", 44: "bip01 r hand",
+    45: "bip01 r hand", 46: "bip01 r hand", 47: "bip01 r hand",
+    48: "bip01 r hand", 49: "bip01 r hand", 50: "bip01 r hand",
+    51: "bip01 l hand", 52: "bip01 l hand", 53: "bip01 l hand",
+    54: "bip01 l hand", 55: "bip01 l hand", 56: "bip01 r hand",
+    57: "bip01 r hand", 58: "bip01 r hand", 59: "bip01 r hand",
+    60: "bip01 r hand", 61: "bip01 l hand", 62: "bip01 l hand",
+    63: "bip01 l hand", 64: "bip01 l hand", 65: "bip01 l hand",
+    66: "bip01 r hand", 67: "bip01 r hand", 68: "bip01 r hand",
+    69: "bip01 r hand", 70: "bip01 r hand",
+    2: "bip01 l thigh", 7: "bip01 l thigh",
+    6: "bip01 l calf", 13: "bip01 l calf", 11: "bip01 l foot",
+    21: "bip01 l foot", 3: "bip01 r thigh", 9: "bip01 r thigh",
+    8: "bip01 r calf", 17: "bip01 r calf", 15: "bip01 r foot",
+    23: "bip01 r foot",
+}
 
 # A leaf joint - the head, a hand, a foot - has no joint beyond it, so its own
 # geometry would fall to the bone above it and the helmet would ride the neck.
@@ -7739,6 +7778,226 @@ def merge_thin_materials(object_data, least=4):
     return folded
 
 
+def authored_binding(record, items_dir):
+    """The item's own skin, read from the container it was extracted from.
+
+    Every point of the armour carries four joints and four weights drawn by the
+    artist who made it: the belt on the pelvis, the pouches on the thigh, the
+    gloves on the hands. A bind computed here cannot reproduce that - Halo's hand
+    hangs beside the hip, so the nearest-bone rule hands the belt and the front
+    of the trousers to the hand, and raising the arm draws them up as blades.
+    Read the container's own numbers instead, and the suit is bound exactly the
+    way it was drawn.
+
+    There are three places the container may be: the catalogue names the folder
+    and file it came from, the folder the items were extracted to holds it, and
+    the item itself may be its own file. Returns [(position, {bone: weight})],
+    or None when it cannot be read.
+    """
+    name = record.get("file") or record.get("id")
+    folders = [record.get("source"), items_dir, record.get("path")]
+    path = None
+    for folder in folders:
+        if not folder or not name:
+            continue
+        candidate = os.path.join(folder, name)
+        if os.path.exists(candidate):
+            path = candidate
+            break
+    if path is None:
+        return None
+    try:
+        import avatar_mesh
+        import extract_items
+        with open(path, "rb") as handle:
+            data = handle.read()
+        found = extract_items.choose_asset(avatar_mesh, data,
+                                           extract_items.stfs_files(data))
+    except Exception as exc:                # a missing pack is not a failure
+        log("%s: the item's own weights could not be read (%s)"
+            % (record.get("id"), exc))
+        return None
+    if not found:
+        return None
+    _facts, batches, _label = found
+    pairs = []
+    unknown = set()
+    for batch in batches:
+        for spot, joints, weights in zip(batch["vertices"], batch["joints"],
+                                         batch["weights"]):
+            held = {}
+            for joint, weight in zip(joints, weights):
+                if weight <= 0.0:
+                    continue
+                bone = NXE_BONE.get(int(joint))
+                if bone is None:
+                    unknown.add(int(joint))
+                    continue
+                held[bone] = held.get(bone, 0.0) + float(weight)
+            if held:
+                pairs.append((tuple(spot), held))
+    if unknown:
+        log("%s: %d authored joint(s) have no Halo bone: %s"
+            % (record.get("id"), len(unknown),
+               ", ".join(str(joint) for joint in sorted(unknown))))
+    if not pairs:
+        return None
+    log("%s: read the item's own weights - %d point(s) over %d bone(s)"
+        % (record.get("id"), len(pairs),
+           len({bone for _spot, held in pairs for bone in held})))
+    return pairs
+
+
+def fit_places(authored, points):
+    """How the authored vertices map onto the built ones: axis order, scale, shift.
+
+    The item is grown and placed on the biped between import and the bind, and
+    the avatar's head is joined under it, so its points are no longer at the
+    coordinates the container holds them at. Rather than assume one factor, the
+    two point sets are compared: which axis of the authored file is which of the
+    mesh's, the scale that makes their extents agree, and the shift that puts
+    their low corners together. The best of the six axis orders is the one whose
+    mapped points actually land on the mesh's own, measured on a sample.
+
+    Returns (order, scale, shift) or None.
+    """
+    if not authored or not points:
+        return None
+
+    def corners(spots):
+        """The span of the shape, ignoring the few points that stick out.
+
+        The ported head is joined under the armour, so a plain bounding box of
+        the built points is the head's and the suit's at once. The 2nd and 98th
+        percentiles are the armour's own span either way.
+        """
+        out = []
+        for axis in range(3):
+            values = sorted(spot[axis] for spot in spots)
+            last = len(values) - 1
+            out.append((values[int(0.02 * last)], values[int(0.98 * last)]))
+        return out
+
+    near_a = corners(authored)
+    near_p = corners(points)
+    sample = points[::max(1, len(points) // 96)][:96]
+    look = authored[::max(1, len(authored) // 600)]
+    best = None
+    for order in ((0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1),
+                  (2, 1, 0)):
+        ratios = []
+        for out in range(3):
+            span_a = near_a[order[out]][1] - near_a[order[out]][0]
+            span_p = near_p[out][1] - near_p[out][0]
+            if span_a > 1e-6:
+                ratios.append(span_p / span_a)
+        if len(ratios) < 2:
+            continue
+        scale = sorted(ratios)[len(ratios) // 2]
+        shift = [near_p[out][0] - near_a[order[out]][0] * scale
+                 for out in range(3)]
+
+        def where(spot):
+            return tuple(spot[order[out]] * scale + shift[out]
+                         for out in range(3))
+
+        reach = 0.01 * max(scale, 1.0)
+        hits = 0
+        for point in sample:
+            if any(max(abs(where(spot)[axis] - point[axis])
+                       for axis in range(3)) <= reach for spot in look):
+                hits += 1
+        score = hits / max(len(sample), 1)
+        if best is None or score > best[0]:
+            best = (score, order, scale, shift)
+    if best is None:
+        return None
+    log("    the item's own points map onto the built ones by order %s at "
+        "x%.3f, hitting %.0f%% of the built points"
+        % (best[1], best[2], 100.0 * best[0]))
+    if best[0] < 0.5:
+        return None
+    return best[1], best[2], best[3]
+
+
+def the_suit_rides_the_bones_it_was_drawn_on(object_data, points, pairs, when,
+                                              scale=1.0):
+    """Bind the suit to the bones and weights it was drawn on.
+
+    ``points`` are the mesh's authored places - the coordinates it held before
+    the turn into Halo's axes and units, which is the space the container's own
+    vertices are in, and the same order as the mesh's own vertices, so the two
+    are compared point for point. Every point that stands where the item was
+    drawn takes that point's own bones and weights, whole: the four joints the
+    artist set become the Halo bones they hang from, and nothing else is left on
+    the vertex. A point that is not the item's (the ported head, the avatar's
+    neck) is left exactly as it was.
+
+    This is the last word on the weights, so no pass after it can hand the belt
+    back to the hand. Returns how many points took their authored weights.
+    """
+    if not pairs or not points:
+        return 0
+    def bound(places):
+        order, reach, shift = places
+        cells = {}
+        for spot, held in pairs:
+            moved = tuple(spot[order[out]] * reach + shift[out]
+                          for out in range(3))
+            key = tuple(int(math.floor(value * 250.0)) for value in moved)
+            cells.setdefault(key, []).append((moved, held))
+        limit = 0.01 * max(reach, 1.0)
+        found = []
+        for index, point in enumerate(points):
+            key = tuple(int(math.floor(value * 250.0)) for value in point)
+            best, gap = None, 1e9
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for dz in (-1, 0, 1):
+                        for spot, held in cells.get((key[0] + dx, key[1] + dy,
+                                                     key[2] + dz), ()):
+                            here = max(abs(spot[axis] - point[axis])
+                                       for axis in range(3))
+                            if here < gap:
+                                best, gap = held, here
+            if best is not None and gap <= limit:
+                found.append((index, best))
+        return found
+
+    # The suit is grown by one factor on its way onto the biped, and this
+    # snapshot was taken after that growth and before the turn into Halo's axes
+    # - so the room it was drawn in is this room divided by that factor about
+    # the origin. That exact map is tried first; only if it does not land on the
+    # built points is the fit measured off the two shapes instead.
+    matched = bound(((0, 1, 2), scale, (0.0, 0.0, 0.0))) if scale else []
+    if len(matched) < 0.5 * len(points):
+        places = fit_places([spot for spot, _held in pairs], points)
+        if places is None:
+            log("%s: the built points do not sit where the item was drawn, so "
+                "its own weights are not used (%s)" % (object_data.name, when))
+            return 0
+        matched = bound(places)
+    if not matched:
+        log("%s: no point stands where the item was drawn, so its own weights "
+            "are not used (%s)" % (object_data.name, when))
+        return 0
+    for group in object_data.vertex_groups:
+        group.remove([index for index, _held in matched])
+    groups = {}
+    for index, held in matched:
+        total = sum(held.values()) or 1.0
+        for name, weight in sorted(held.items()):
+            group = groups.get(name)
+            if group is None:
+                group = (object_data.vertex_groups.get(name)
+                         or object_data.vertex_groups.new(name=name))
+                groups[name] = group
+            group.add([index], weight / total, "REPLACE")
+    log("%s: %d point(s) ride the bones the item was drawn on, at the weights "
+        "it was drawn with (%s)" % (object_data.name, len(matched), when))
+    return len(matched)
+
+
 def shape_audit(object_data, authored, scale=1.0, authored_edges=None):
     """How far the exported mesh's edges are from the ones it was imported with.
 
@@ -9729,6 +9988,11 @@ def main():
         progress(stage, "item %d of %d: reading %s"
                  % (number, len(items), item_stem(record)))
         meshes = import_obj(path)
+        # The weights the item was drawn with, read from the container itself.
+        # Halo's own re-skin cannot reproduce them: its hand hangs beside the
+        # hip, and a nearest-bone bind hands the belt to it. This is the only
+        # ownership that puts every plate on the bone the artist put it on.
+        own_weights = authored_binding(record, options["items"])
         # Before anything names them: the .blend, .fbx, .glb and .jms all name
         # a material, and a .jms material name is the shader tool.exe looks for.
         # The bitmap it is named after is the one the material wraps - the item's
@@ -10232,6 +10496,24 @@ def main():
                 if single:
                     record["rig"] = (rig_audit(merged, armature) + " - " + single)
                     log("%s: plates ride one node - %s" % (merged.name, single))
+                # The item's own weights have the last word, so nothing above or
+                # below can hand the belt, the pouches or the trousers to a hand
+                # and draw them up as blades when the arm swings.
+                if own_weights and standing:
+                    drawn = the_suit_rides_the_bones_it_was_drawn_on(
+                        merged, authored, own_weights,
+                        "before the final stand", scale=body_grow)
+                    if drawn:
+                        record["rig"] = ("%d point(s) ride the bones the item "
+                                         "was drawn on, at the weights it was "
+                                         "drawn with" % drawn)
+                        # The pads are the one thing the item's own weights
+                        # leave half on the collar and half on the arm, and a
+                        # pad is metal: it rides the arm it is strapped to,
+                        # whole, at full weight, and never changes shape.
+                        pads = pads_ride_the_arm(merged, before_pose,
+                                                 stood.get("joints") or {},
+                                                 "after the item's own weights")
             if standing and stood:
                 # The pose was baked before any of the repairs above, so a point
                 # a later pass moved to another bone had already been turned by
