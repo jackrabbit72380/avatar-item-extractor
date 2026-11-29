@@ -34,12 +34,14 @@ def arguments():
     close = "close" in rest
     legs = "legs" in rest
     hands = "hands" in rest
+    shoulders = "shoulders" in rest
     colours = "colours" in rest
     hip = next((float(word.split("=")[1]) for word in rest
                 if word.startswith("hip=")), 0.0)
     knee = next((float(word.split("=")[1]) for word in rest
                  if word.startswith("knee=")), 0.0)
-    return path, out, shoulder, elbow, close, colours, hip, knee, legs, hands
+    return (path, out, shoulder, elbow, close, colours, hip, knee, legs, hands,
+            shoulders)
 
 
 def clear_pose(armature):
@@ -164,9 +166,12 @@ def light():
 
 def main():
     args = arguments()
-    path, out, shoulder, elbow, close, colours, hip, knee, legs, hands = args
+    (path, out, shoulder, elbow, close, colours, hip, knee, legs, hands,
+     shoulders) = args
     if hands:
         zoom, at = 0.34, 0.38      # the gloves, where a wrist pinches
+    elif shoulders:
+        zoom, at = 0.40, 0.80      # chest, collar and the pads on the shoulder
     elif legs:
         zoom, at = 0.52, 0.20      # hips, knees, boots
     elif close:

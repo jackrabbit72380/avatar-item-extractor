@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v218"
-BUILD = "the pose is baked on the weights that ship"
+VERSION = "v219"
+BUILD = "the chest, collar and shoulders keep their shape"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2129,7 +2129,7 @@ FABRIC_SMOOTHING = 4
 # only open. The blend is the lesser evil at the one joint the source poses
 # farthest from its own, and the re-stand at the end of the build keeps the pose
 # consistent with the bones that ship.
-FABRIC_SNAP = 0.75
+FABRIC_SNAP = 0.0
 
 # The joints whose geometry is a limb: an upper arm, a forearm, a hand, a
 # thigh, a calf, a foot. These are scaled by their own stretch so the limb keeps
@@ -2737,14 +2737,41 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
             if carry:
                 # Halo writes two nodes per vertex, and the two strongest are
                 # the two the game will use: the pose is baked from those two.
-                carry = dict(sorted(carry.items(), key=lambda pair: -pair[1])[:2])
-                total = sum(carry.values()) or 1.0
-                moved = [0.0, 0.0, 0.0]
+                #
+                # The two *positions* are not averaged. That is what crushed
+                # the collar and flung the chest's vent plates off the chest:
+                # a point weighted three parts spine1 and two parts clavicle had
+                # its two turned positions averaged, which is a spot no bone
+                # holds, and its neighbour weighted differently averaged to a
+                # different one - an edge inside spine1 measured x8.11 its own
+                # length, with the whole upper chest sheared behind it. Each
+                # point rides its own strongest bone whole instead, so it turns
+                # rigidly about one real joint and no surface changes shape.
+                # That fixed the chest and collar and then tore the shoulder:
+                # snapping each point outright left the two sides of the
+                # seventy-nine degree seam on different bones, and the edges
+                # across it stretched to x15 as flat sheets.
+                # So the seam takes one real *rotation* - the two bones' turns
+                # averaged through their quaternions - about one real anchor,
+                # the two joints averaged. Rotating a point rigidly keeps every
+                # distance in it, and two points weighted almost the same get
+                # almost the same rotation, so the band folds rather than tears
+                # and nothing is sheared into a sheet.
+                source_anchor = [0.0, 0.0, 0.0]
+                posed_anchor = [0.0, 0.0, 0.0]
                 for name, weight in carry.items():
-                    spot = placed_by(name, point)
+                    part = weight / total
+                    joint = by_bone[name]["source"]
+                    spot = placed_by(name, joint)
                     for step in range(3):
-                        moved[step] += (weight / total) * spot[step]
-                placed.append(tuple(moved))
+                        source_anchor[step] += part * joint[step]
+                        posed_anchor[step] += part * spot[step]
+                turn = fit_average_turn([(kin[name][0], weight / total)
+                                         for name, weight in carry.items()])
+                turned = fit_turned(turn,
+                                    fit_between(tuple(source_anchor), point))
+                placed.append(tuple(posed_anchor[step] + turned[step]
+                                    for step in range(3)))
                 continue
         if bone:
             # A plate: one bone, one rigid turn. Every edge inside it keeps its
