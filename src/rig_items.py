@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v219"
-BUILD = "the chest, collar and shoulders keep their shape"
+VERSION = "v220"
+BUILD = "the pads ride the shoulder, the chest rides the chest"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2129,6 +2129,11 @@ FABRIC_SMOOTHING = 4
 # only open. The blend is the lesser evil at the one joint the source poses
 # farthest from its own, and the re-stand at the end of the build keeps the pose
 # consistent with the bones that ship.
+# A pauldron rides the shoulder, not the arm that hangs under it: on the arm it
+# is swung through the whole seventy-nine degrees of the bind, and a pad shaped
+# for an arms-out pose arrives as a wedge standing off the deltoid.
+PADS_ON_THE_SHOULDER = True
+
 FABRIC_SNAP = 0.0
 
 # The joints whose geometry is a limb: an upper arm, a forearm, a hand, a
@@ -2479,6 +2484,119 @@ def shift_of(matrix, anchor, centre):
                                    for column in range(3)) for row in range(3))
 
 
+def pads_ride_the_shoulder(object_data, points, spans, when):
+    """A pauldron rides the shoulder, not the arm that hangs under it.
+
+    Measured on the built mesh: the shoulder pads are two small shells of their
+    own, 36 points each, 6.4 by 4.6 by 5.6 units, standing at the top of the arm
+    at z 50.8, and the skinning had put them on ``bip01 r/l upperarm``. Halo's
+    bind is arms-down, so they were swung through seventy-nine degrees with the
+    arm and left the shoulder - the wedges standing off the deltoid. A small
+    shell that sits at the shoulder and rides an upper arm is a pauldron: the
+    whole shell goes to the collar bone nearest it, so no half of it stays
+    behind while the other half swings away, and at rest it does not move at all.
+    """
+    mesh = object_data.data
+    parent = list(range(len(mesh.vertices)))
+
+    def root(index):
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    for edge in mesh.edges:
+        first, second = root(edge.vertices[0]), root(edge.vertices[1])
+        if first != second:
+            parent[second] = first
+    shells = {}
+    for index in range(len(mesh.vertices)):
+        shells.setdefault(root(index), []).append(index)
+    weights = vertex_weights(object_data)
+    collars = [(name, spans[name][0], spans[name][1])
+               for name in spans if name.endswith("clavicle")]
+    if not collars:
+        return 0
+    upper = {name for name in spans if name.endswith(ARM_CHAIN)}
+    moved = 0
+    for shell in shells.values():
+        # A body, a sleeve or a trouser is hundreds of points; a pauldron is a
+        # closed plate of a few dozen. Only those are re-hung.
+        if not 8 <= len(shell) <= 80:
+            continue
+        bones = set()
+        for index in shell:
+            held = weights.get(index) or {}
+            if held:
+                bones.add(max(held.items(), key=lambda pair: pair[1])[0])
+        if not bones or not bones <= upper:
+            continue
+        middle = [sum(points[index][step] for index in shell) / len(shell)
+                  for step in range(3)]
+        collar, gap = min(((name, fit_gap(tuple(middle), head, tail))
+                           for name, head, tail in collars),
+                          key=lambda pair: pair[1])
+        for index in shell:
+            for group in object_data.vertex_groups:
+                if group.name != collar:
+                    group.remove([index])
+            group = object_data.vertex_groups.get(collar)
+            if group is None:
+                group = object_data.vertex_groups.new(name=collar)
+            group.add([index], 1.0, "REPLACE")
+        moved += len(shell)
+    if moved:
+        log("%s: %d point(s) of the shoulder pads were riding an upper arm and "
+            "now ride the collar bone beside them (%s) - an arm's swing was "
+            "carrying the pads off the shoulder" % (object_data.name, moved, when))
+    return moved
+
+
+def the_chest_is_not_the_collar(object_data, points, spans, when):
+    """A point of the chest or the collar rides the chest, never a collar bone.
+
+    Halo's clavicle is a horizontal bone that runs from the sternum out to the
+    shoulder, and the item's chest plate hangs over the top of it, so the
+    skinning hands a band of the chest and collar to that bone. An arms-down
+    bind turns the clavicle away from the chest, and a chest point riding it is
+    carried round: measured on the built mesh, edges inside ``spine1`` came out
+    x8.11 their own length and the collar arrived at bare fabric while the plate
+    beside it stayed put. The chest is a rigid plate - it cannot change shape -
+    so the point that sits on the chest's own segment is carried by the chest,
+    and only the points out over the shoulder, nearer the clavicle's own
+    segment, keep the collar bone.
+    """
+    chest = [name for name in spans if name.endswith("spine1")]
+    if not chest:
+        chest = [name for name in spans if name.endswith("spine")]
+    if not chest:
+        return 0
+    chest_name = chest[0]
+    weights = vertex_weights(object_data)
+    moved = 0
+    for index, ride in weights.items():
+        collars = [name for name in ride if name.endswith("clavicle")]
+        if not collars:
+            continue
+        spot = points[index]
+        if fit_gap(spot, *spans[chest_name]) > min(
+                fit_gap(spot, *spans[name]) for name in collars):
+            continue
+        for group in object_data.vertex_groups:
+            if group.name != chest_name:
+                group.remove([index])
+        group = object_data.vertex_groups.get(chest_name)
+        if group is None:
+            group = object_data.vertex_groups.new(name=chest_name)
+        group.add([index], 1.0, "REPLACE")
+        moved += 1
+    if moved:
+        log("%s: %d point(s) of the chest and collar were riding a collar bone "
+            "and now ride the chest itself (%s) - a collar bone turning is the "
+            "chest being smeared" % (object_data.name, moved, when))
+    return moved
+
+
 def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
                        avatar=None, avatar_fit=None, reskin=True):
     """Stand a whole body in the pose Halo's own skeleton holds - HEK's bind.
@@ -2586,6 +2704,13 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
     if reskin:
         arms_leave_the_body_alone(object_data, armature, "before the pose",
                                   legs_only=own_legs)
+        the_chest_is_not_the_collar(object_data, points, rest_spans,
+                                    "before the pose")
+    # The pads' ownership is an invariant, not a re-skin step: the repairs made
+    # after the pose hand them back to the arm, and the stand at the end of the
+    # build re-reads whatever the weights say - so it has to be enforced there
+    # too, or the shoulder the user keeps pointing at never arrives.
+    pads_ride_the_shoulder(object_data, points, rest_spans, "before the pose")
     rides = single_bone_rides(object_data, armature)
     weights = band_weights(object_data, armature)
 
@@ -4652,7 +4777,25 @@ def plate_bone(object_data, segments, children, indexes, tally):
         head, tail = segments[name]
         return point_segment_distance(middle, head, tail)
 
+    if PADS_ON_THE_SHOULDER:
+        held = max(sorted(tally.items()), key=lambda pair: pair[1])[0]
+        if held.endswith("clavicle"):
+            # The plate's own points were put on the collar bone by the
+            # invariant, and a pad on the collar bone does not move at all in an
+            # arms-down bind, which is the reference: pads square on the
+            # shoulders. The chain walk below would hand it back to the arm.
+            return held
     ridden = min(sorted(candidates), key=gap)
+    if PADS_ON_THE_SHOULDER and ridden.endswith("clavicle"):
+        # The pad stays on the shoulder it was authored on. The walk below was
+        # added to stop a pad being left behind while the arm came down, and it
+        # is wrong the other way: it swings the pad seventy-nine degrees with the
+        # arm, and because the pad was shaped for an arms-out pose it arrives as
+        # a wedge standing off the deltoid - the shoulder moved off the reference
+        # the user keeps pointing at, where the pads sit square on the shoulders.
+        # Measured: the pads are two closed shells of 36 points each at the top of
+        # the arm, and on the collar bone they do not move at all.
+        return ridden
     # A shoulder pad wraps *around* the joint, so its middle is about as near the
     # clavicle as it is the upper arm - and the clavicle barely turns, so the pad
     # is left standing out sideways while the arm comes down under it. A plate
