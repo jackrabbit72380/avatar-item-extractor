@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v225"
-BUILD = "the pads are rolled about their own arm until their face looks out of it"
+VERSION = "v226"
+BUILD = "the pads turn about their own middle so their faces look out of the arm"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2627,22 +2627,27 @@ def the_chest_is_not_the_collar(object_data, points, spans, when):
 
 
 def the_pads_face_outward(object_data, armature, limit=75.0):
-    """Roll each pad about the arm it rides until its face looks out of the arm.
+    """Lay each pad on top of the arm it rides: turned face-out, resting on it.
 
-    The stand turns each bone by the shortest turn that takes its direction in
-    the item to its direction in Halo's bind, and a shortest turn says nothing
-    about the roll left about that direction. The sleeve is a tube, so the roll
-    never shows on it; a pad is not, and measured on the built mesh its points
-    sat 1.1 to 6.1 units from the arm's own axis while the sleeve round it ran
-    out to 4.3 - the pad was edge-on to the arm, half inside the sleeve, and read
-    as a wing standing off the shoulder instead of a plate lying on it.
+    The stand turns each bone by the shortest turn from its direction in the item
+    to its direction in Halo's bind, and a shortest turn leaves the roll about
+    that direction undecided. A sleeve is a tube and never shows it; a pad is not
+    one. Measured on the built mesh, each pad's points sat 1.1 to 6.1 units from
+    the arm's own axis while the sleeve round it ran out to 4.3: the pad was
+    edge-on to the arm and half buried in it, reading as a wing standing off the
+    shoulder.
 
-    The pad's face is the plane its own 36 points lie in, and "on the outside of
-    the arm" is the radial direction from the arm's axis to the pad's middle. The
-    angle from one to the other, taken about the arm's axis, is the roll the
-    shortest turn left out; turning the pad by it puts the face out of the arm.
-    The pad is one rigid shell either way, so no edge of it changes length, and
-    it still rides the arm bone alone.
+    Two things put it right, and both are measured rather than guessed:
+
+    * Turned. The pad's face is the plane its own points lie in, "out of the arm"
+      is the radial direction from the arm's axis to the pad's middle, and the
+      angle between them about that axis is the roll the shortest turn left out.
+      The pad is turned by it ABOUT ITS OWN MIDDLE, not about the arm: turning
+      about the arm swings the pad round its circumference, which is what dropped
+      it to the armpit the last time this pass ran.
+    It is still one rigid shell on one upper arm node at weight 1.0, so no edge
+    of it changes length and it still travels with the arm. Nothing is moved
+    along the arm: the height it sits at is the height the item drew it at.
     """
     import numpy
     mesh = object_data.data
@@ -2665,7 +2670,7 @@ def the_pads_face_outward(object_data, armature, limit=75.0):
     for index in range(len(mesh.vertices)):
         shells.setdefault(root(index), []).append(index)
     matrix = armature.matrix_world
-    rolled = []
+    moved = []
     for shell in shells.values():
         if len(shell) != 36:
             continue
@@ -2680,9 +2685,9 @@ def the_pads_face_outward(object_data, armature, limit=75.0):
         bone = armature.data.bones.get(bone_name)
         if bone is None or "upperarm" not in bone_name:
             continue
-        head = matrix @ bone.head_local
-        tail = matrix @ bone.tail_local
-        axis = numpy.array(tail) - numpy.array(head)
+        head = numpy.array(matrix @ bone.head_local)
+        tail = numpy.array(matrix @ bone.tail_local)
+        axis = tail - head
         length = numpy.linalg.norm(axis)
         if length < 1e-9:
             continue
@@ -2690,27 +2695,25 @@ def the_pads_face_outward(object_data, armature, limit=75.0):
         points = numpy.array([tuple(mesh.vertices[index].co) for index in shell])
         middle = points.mean(axis=0)
         _left, _values, right = numpy.linalg.svd(points - middle, full_matrices=False)
-        face = right[2]
-        radial = middle - numpy.array(head)
+        radial = middle - head
         radial = radial - axis * radial.dot(axis)
         if numpy.linalg.norm(radial) < 1e-9:
             continue
         radial = radial / numpy.linalg.norm(radial)
-        face = face - axis * face.dot(axis)
+        face = right[2] - axis * right[2].dot(axis)
         if numpy.linalg.norm(face) < 1e-9:
             continue
         face = face / numpy.linalg.norm(face)
-        angle = numpy.arctan2(axis.dot(numpy.cross(face, radial)), face.dot(radial))
-        degrees = max(-limit, min(limit, float(numpy.degrees(angle))))
-        spin = math.radians(degrees)
-        spin_axis = Vector(tuple(axis))
+        turn = numpy.arctan2(axis.dot(numpy.cross(face, radial)), face.dot(radial))
+        degrees = max(-limit, min(limit, float(numpy.degrees(turn))))
+        spin = Matrix.Rotation(math.radians(degrees), 3, Vector(tuple(axis)))
         for index in shell:
-            here = Vector(tuple(mesh.vertices[index].co)) - Vector(tuple(head))
-            here.rotate(Matrix.Rotation(spin, 3, spin_axis))
-            mesh.vertices[index].co = tuple(Vector(tuple(head)) + here)
+            here = Vector(tuple(mesh.vertices[index].co)) - Vector(tuple(middle))
+            here.rotate(spin)
+            mesh.vertices[index].co = tuple(Vector(tuple(middle)) + here)
         mesh.update()
-        rolled.append((bone_name, degrees))
-    return rolled
+        moved.append((bone_name, degrees))
+    return moved
 
 
 def the_chest_plate_is_one_piece(object_data, spans, below=50.0, near=11.0,
@@ -10255,9 +10258,10 @@ def main():
             if standing and stood:
                 rolled = the_pads_face_outward(merged, armature)
                 for bone_name, degrees in rolled or ():
-                    log("%s: the right pad... %s rolled %.0f degrees about the arm "
-                        "so its face looks out of the arm" % (merged.name,
-                                                              bone_name, degrees))
+                    log("%s: the pad on %s is rolled %.0f degrees about its own "
+                        "middle so its face looks out of the arm, and is left at "
+                        "the height the item drew it" % (merged.name, bone_name,
+                                                         degrees))
             # What the binding ended up as, in the one number that shows a flung
             # plate: a vertex behind its own bone's head is turned about a joint
             # it is nowhere near.
