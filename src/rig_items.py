@@ -96,7 +96,7 @@ ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
 VERSION = "v223"
-BUILD = "the pads stand where the item drew them and ride the arm"
+BUILD = "the pads ride the arm they are strapped to, whole"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -7568,7 +7568,7 @@ def merge_thin_materials(object_data, least=4):
     return folded
 
 
-def shape_audit(object_data, authored, scale=1.0):
+def shape_audit(object_data, authored, scale=1.0, authored_edges=None):
     """How far the exported mesh's edges are from the ones it was imported with.
 
     The conversion is allowed to resize the item - one uniform factor - and it is
@@ -7585,6 +7585,12 @@ def shape_audit(object_data, authored, scale=1.0):
     pairs = []
     for edge in mesh.edges:
         first, second = edge.vertices
+        # An edge the welder or the border-closer added after the snapshot has
+        # no authored edge to compare with: its two points were separate corners
+        # of the file, and measuring between them reports a stretch that no pose
+        # made. Only the edges the item was drawn with are the item's shape.
+        if authored_edges is not None and (min(first, second), max(first, second)) not in authored_edges:
+            continue
         was = fit_length(fit_between(authored[first], authored[second]))
         if was <= 1e-9:
             continue
@@ -9864,6 +9870,9 @@ def main():
                     "from here, and the head, face, the neck under the chin and "
                     "the accessories stay" % cut)
             authored = [tuple(vertex.co) for vertex in merged.data.vertices]
+            authored_edges = set((min(edge.vertices[0], edge.vertices[1]),
+                                  max(edge.vertices[0], edge.vertices[1]))
+                                 for edge in merged.data.edges)
             to_halo_space(merged, scale, keep_position=prop, anchor=anchor)
             # A whole body is authored in the avatar's T-pose, and Halo's
             # skeleton is not: its arms hang and its legs stand under the hips.
@@ -10082,7 +10091,7 @@ def main():
             reach = audit_reach(merged, armature, reach_joints)
             if reach:
                 record["reach"] = reach
-            shape = shape_audit(merged, authored)
+            shape = shape_audit(merged, authored, authored_edges=authored_edges)
             if shape:
                 record["shape"] = shape["line"]
                 log("%s: %s" % (merged.name, shape["line"]))
