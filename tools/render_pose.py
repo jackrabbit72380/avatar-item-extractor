@@ -36,13 +36,15 @@ def arguments():
     hands = "hands" in rest
     shoulders = "shoulders" in rest
     armpit = "armpit" in rest
+    chest = "chest" in rest
+    pad = "pad" in rest
     colours = "colours" in rest
     hip = next((float(word.split("=")[1]) for word in rest
                 if word.startswith("hip=")), 0.0)
     knee = next((float(word.split("=")[1]) for word in rest
                  if word.startswith("knee=")), 0.0)
     return (path, out, shoulder, elbow, close, colours, hip, knee, legs, hands,
-            shoulders, armpit)
+            shoulders, armpit, chest, pad)
 
 
 def clear_pose(armature):
@@ -168,11 +170,15 @@ def light():
 def main():
     args = arguments()
     (path, out, shoulder, elbow, close, colours, hip, knee, legs, hands,
-     shoulders, armpit) = args
+     shoulders, armpit, chest, pad) = args
     if hands:
         zoom, at = 0.34, 0.38      # the gloves, where a wrist pinches
     elif shoulders:
         zoom, at = 0.40, 0.80      # chest, collar and the pads on the shoulder
+    elif pad:
+        zoom, at = 0.22, 0.66      # one shoulder pad, close enough to judge
+    elif chest:
+        zoom, at = 0.58, 0.66      # both pads, the chest plate and the collar
     elif armpit:
         zoom, at = 0.30, 0.68      # the seam the arm bends at, under the pads
     elif legs:
@@ -228,7 +234,7 @@ def main():
         colour_by_bone(list(bpy.data.objects))
     low, high = bounds(list(bpy.data.objects))
     light()
-    for degrees in (0, 90, 180, 270):
+    for degrees in (0, 90, 180, 270, 45, 315):
         camera(low, high, degrees, zoom, at)
         scene.render.filepath = os.path.join(
             out, "view-%03d-%03d-%03d-%03d-%03d%s.png"
