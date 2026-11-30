@@ -1610,7 +1610,9 @@ edge count and no piece-gap count could see them: each shard is rigid, and each
 kept a neighbour inside the gap bar while it travelled. That check reads growth,
 not distance - the pieces stand 1.25 and 2.36 from their plates at rest, inside
 them and out of sight - and the shipped model grows 0.00, with no piece left
-standing inside either pad and no point of a pad riding another bone. The script
+standing inside either pad. A pad point takes the pad's arm as its bone; the
+rim may carry up to 1.7% of the forearm, which turns a plate by under one
+degree and is not enough to bend it. The script
 exits non-zero when any of its results fails - the six checks above and
 the four arm poses, whose seam count is now bared (any gap over 0.05 units
 fails, where v259 read 4.006 at the elbow and v260 reads 0.0000) - so a red
