@@ -1,0 +1,26 @@
+rem  v237 - the arms are joined to the body again. v233 split the sleeve free of
+rem  the chest along the shoulder ring; measured on its own .jms it did remove
+rem  the tear (x1.60, 0 torn edges), and in the game the arm read as torn off,
+rem  because it was: 944 seam pairs opened and the widest gap at eighty degrees
+rem  of shoulder was 11.33 units. That change is gone from this build, and so is
+rem  the fold that replaced it - spreading the shoulder's turn over four rings of
+rem  the sleeve measured x8.28 with 236 torn edges, worse than the x7.56 it was
+rem  meant to fix, and it moved the tear inside the arm. Both were removed for
+rem  the same reason: they measured worse than what shipped before them.
+rem
+rem  What is measured now, on this build's own .jms (tools/test_halo_skin.py):
+rem    PASS no pose moves nothing        x1.0000161, 0 torn
+rem    PASS arm vertices follow the arm  x0.86
+rem    PASS rigid edges keep their length x1.0000029 over 33,140 edges
+rem    shoulder 45 elbow 45 -> x4.66, 44 torn; 80/60 -> x7.56, 144 torn; 0 seams
+rem
+rem  And the number that explains it, measured on that same file: the ring where
+rem  the sleeve meets the chest sits 4.83 to 11.91 units out from the shoulder
+rem  joint, mean 8.02. Eighty degrees about that radius moves those points 6.74
+rem  to 16.62 units. The torn edge was 1.381 long and came out 10.444 - the
+rem  travel of its two ends. So the stretch is not a weighting mistake that can
+rem  be tuned out: a surface joined to a rigid arm at one end and a rigid chest at
+rem  the other has to absorb that much motion somewhere, and no weight field can.
+rem  Only two things can: separate the surfaces (v233, and the hole is what you
+rem  saw), or put material between them that is meant to stretch - an inner
+rem  sleeve behind the plates - so the plate seam can stay a seam.
