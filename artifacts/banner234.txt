@@ -1,0 +1,16 @@
+rem  v234 - models\ holds the model and nothing else: one .jms, the one file
+rem  tool.exe compiles. The .blend an earlier version copied in beside it is
+rem  gone from both models\ folders, and it stays gone - the build removes one
+rem  if a reused output folder still has it, the way it already removed a .jms
+rem  left in source\. The file the model came from is where it belongs and
+rem  always was: source\ has the - halo.blend and .fbx, fp\source\ has the arms'
+rem  .blend and .fbx, and neither is compiled or mistaken for the model.
+rem
+rem  Nothing about the mesh changed in this version: it is v233's model, the one
+rem  with the sleeve split free of the chest at the shoulder ring. Re-measured
+rem  on this build's own .jms with Halo's deformer (tools/test_halo_skin.py):
+rem    PASS no pose moves nothing        x1.0000106, 0 torn
+rem    PASS arm vertices follow the arm  x0.86
+rem    PASS rigid edges keep their length x1.0000029 over 33,356 edges
+rem    PASS every joint an animation bends x3.19, 12 torn (of 13 poses)
+rem    shoulder 80 elbow 60 -> x1.60, 0 torn (was x7.56, 144 torn before v233)

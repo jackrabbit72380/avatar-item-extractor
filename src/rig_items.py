@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v233"
-BUILD = "the sleeve is split from the chest at the shoulder ring"
+VERSION = "v234"
+BUILD = "models\ holds the one .jms and nothing else"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -9812,20 +9812,11 @@ def hek_builds(out, stems):
             # read these same maps: their .jms materials are the body's names,
             # so one shader tag per material serves both models and nothing is
             # copied into fp\.
-            # The model folder is the one people open the item from, so the
-            # .blend goes here as well as in source\. It is not a second file
-            # to maintain, and it is not a tidier layout: it is the difference
-            # between the .blend someone double-clicks being this build's and
-            # being one an earlier build left there. The name of an item's
-            # .blend is fixed, so a stale one never looks stale - it opens fine
-            # and shows a model from months ago, and every rebuild since has
-            # left it untouched because it was not a file this build wrote.
-            for source, home in ((tree["source"], tree["models"]),
-                                 (tree["fp_source"], tree["fp_models"])):
-                for name in sorted(os.listdir(source)):
-                    if name.lower().endswith(".blend"):
-                        copy_file(os.path.join(source, name),
-                                  os.path.join(home, name))
+            # models\ is the model, and only the model: the one .jms tool.exe
+            # compiles. Nothing else goes in it - not a .blend, not a .fbx, not
+            # a second copy of the .jms. The file the model came from is in
+            # source\, one folder across, where nothing is compiled and nothing
+            # can be mistaken for the model.
             made.append(tree["item"])
     return made
 
@@ -10654,6 +10645,17 @@ def main():
                         "build - source\\ holds the .blend and .fbx, and a .jms "
                         "there is a second copy that is never compiled"
                         % stale)
+        # models\ holds the one .jms and nothing else. This build folder is
+        # reused between runs, and an earlier version copied the .blend in here
+        # beside it: that copy is removed, so the folder is this build's model
+        # and not a mix of one model and an old scene.
+        for models_dir_now in (models_dir, fp_models):
+            for stale in sorted(os.listdir(models_dir_now)):
+                if stale.lower().endswith(".blend"):
+                    os.remove(os.path.join(models_dir_now, stale))
+                    log("models: removed %s, left in models\\ by an earlier "
+                        "build - models\\ holds the .jms and nothing else, and "
+                        "the .blend lives in source\\" % stale)
         # Halo rig: the item on the biped, arms loaded, as a .blend that opens
         # straight onto it so it can simply be exported from there. The .jms is
         # Halo's own text model, and the .fbx is the same thing for anything
