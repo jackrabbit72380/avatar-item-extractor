@@ -1,0 +1,19 @@
+rem  v231 - the item's folder is laid out the way tool.exe and a HEK user expect.
+rem  source\ holds the file the model came from and nothing else: the .blend and
+rem  the .fbx. The .jms is written straight into models\, the one folder tool.exe
+rem  compiles, instead of being parked in source\ as a second, byte-identical
+rem  copy that nothing read. The collision and physics sources are not models and
+rem  are not compiled out of models\, so they moved to a collision\ folder of
+rem  their own; the compile script copies one at a time into physics\ - the folder
+rem  tool.exe scans - and deletes it again. A build folder is reused between runs,
+rem  so any .jms an earlier version left in source\ is removed before the new
+rem  model is written.
+rem
+rem  Still open, and measured rather than hoped: the arms. Halo's own deformer,
+rem  run on the shipped .jms (tools/test_halo_skin.py), draws one edge on the
+rem  outside of the left bicep from 1.38 to 10.44 units at eighty degrees of
+rem  shoulder - x7.56, 72 edges torn. One end of that edge rides bip01 l upperarm
+rem  at 1.0 and the other bip01 spine1 at 1.0, and both come from the item's own
+rem  weights. Every ownership change tried against that number made it worse
+rem  (x14.95, x16.57, x24.64) and was reverted, so v231 ships the v230 binding
+rem  unchanged. That torn band is the mangled arm, and it is not fixed.

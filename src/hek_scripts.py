@@ -238,23 +238,25 @@ rem
 rem  physics\ is a folder tool.exe SCANS: every .JMS in it is imported, and a
 rem  build folder is reused between runs, so a file left behind by an earlier
 rem  version is compiled again - a stale physics.JMS silently puts the old body
-rem  back on the biped. So the two sources live in source\, physics\ is emptied
-rem  first, and only the one file being compiled is put in it, then removed.
+rem  back on the biped. So the two sources live in collision\, physics\ is
+rem  emptied first, and only the one file being compiled is put in it, then
+rem  removed. They are kept out of models\ and source\: source\ is the .blend
+rem  and .fbx the model came from, and models\ is where the one model .jms sits.
 set "PHYS=%HEK%\data\%BUILD%\physics"
-set "SRC=%HEK%\data\%BUILD%\source"
+set "COLL=%HEK%\data\%BUILD%\collision"
 if not exist "%PHYS%" mkdir "%PHYS%" >>"%LOG%" 2>&1
 del /Q "%PHYS%\*.jms" >>"%LOG%" 2>&1
 del /Q "%PHYS%\*.JMS" >>"%LOG%" 2>&1
 del /Q "%PHYS%\*.keep" >>"%LOG%" 2>&1
-if exist "%SRC%\%BUILD% collision.jms" (
-  copy /Y "%SRC%\%BUILD% collision.jms" "%PHYS%\%BUILD%.jms" >>"%LOG%" 2>&1
+if exist "%COLL%\%BUILD% collision.jms" (
+  copy /Y "%COLL%\%BUILD% collision.jms" "%PHYS%\%BUILD%.jms" >>"%LOG%" 2>&1
   echo -- collision geometry "%BUILD%" >>"%LOG%"
   tool.exe collision-geometry "%BUILD%" >>"%LOG%" 2>&1
   if errorlevel 1 echo   collision geometry reported an error for %BUILD% - see the log, and any .wrl beside it
   del /Q "%PHYS%\%BUILD%.jms" >>"%LOG%" 2>&1
 )
-if exist "%SRC%\%BUILD% physics.jms" (
-  copy /Y "%SRC%\%BUILD% physics.jms" "%PHYS%\%BUILD%.jms" >>"%LOG%" 2>&1
+if exist "%COLL%\%BUILD% physics.jms" (
+  copy /Y "%COLL%\%BUILD% physics.jms" "%PHYS%\%BUILD%.jms" >>"%LOG%" 2>&1
   echo -- physics "%BUILD%" >>"%LOG%"
   tool.exe physics "%BUILD%" >>"%LOG%" 2>&1
   if errorlevel 1 echo   physics reported an error for %BUILD% - see the log

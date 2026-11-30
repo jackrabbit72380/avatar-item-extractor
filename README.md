@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v230.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v231.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -91,13 +91,19 @@ Test Item\
                         build it without
                         Test Item multipurpose.tif, Test Item change colour.tif,
                         Test Item decal map.tif  the item's own slots
-            models\     Test Item.jms  the model, named after the item
+            models\     Test Item superhigh.jms  the model itself, named after
+                        the item - the one file tool.exe compiles
                         Test Item - halo.blend  the same file as in source\,
                         here as well because this is the folder people open it
                         from, and a stale one left here by an earlier build
                         would otherwise never be replaced
             animations\  empty until there are animation files to put here
-            source\     Test Item - halo.blend, .fbx  what the model came from
+            collision\  Test Item collision.jms, Test Item physics.jms  the two
+                        non-model sources; the compile script copies one at a
+                        time into physics\, which tool.exe scans
+            source\     Test Item - halo.blend, .fbx  what the model came from,
+                        and nothing else - no .jms, which is compiled from
+                        models\
             fp\         the first-person arms, a model of their own
                 models\   Test Item - fp arms.jms, Test Item - halo fp arms.blend
                 source\   Test Item - halo fp arms.blend, .fbx
@@ -1363,7 +1369,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v230.bat` and
+`Extract UNSC Marine Armor Avatar-v231.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1378,7 +1384,7 @@ skinned to them, and without them nothing can be rigged.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v230.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v231.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1428,9 +1434,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v230.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v231.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v230.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v231.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
@@ -1765,8 +1771,8 @@ are the rules the toolchain enforces rather than choices this build makes:
   is another (`tool physics`, spheres linked to the pelvis)
   ([thread](https://halomaps.haloman30.com/index.cfm?page=topic&topicID=48038)).
 
-Both are written now. Each build folder carries them in `physics\` beside the
-model:
+Both are written now. Each build folder carries them in `collision\`, and the
+compile script copies one at a time into `physics\`, which `tool.exe` scans:
 
 | file | compiled by | becomes |
 |---|---|---|

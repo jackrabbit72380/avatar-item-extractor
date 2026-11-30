@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v230"
-BUILD = "the item's own weights, so the armour cannot ride a hand"
+VERSION = "v231"
+BUILD = "no .jms in source\, and the collision\ folder"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -9702,9 +9702,13 @@ def hek_folders(out, stem):
     body's - but no fp\bitmaps\: their .jms names the same materials as the
     body's, so Tool resolves both models to the one shader tag per material and
     the one bitmap tag per map in the item's own bitmaps\, and a second copy
-    would be a folder of files no tag points at. Each model folder carries a
-    source\ holding the file the model was exported from, which is where a HEK
-    user looks for the thing to re-export.
+    would be a folder of files no tag points at. The .jms sits in the model
+    folder itself, because that is the one folder tool.exe compiles; source\
+    holds only the file the model was exported from - the .blend and the .fbx -
+    so nothing in it is ever compiled twice. The collision and physics sources
+    are not models and do not belong in models\ either: they go in collision\,
+    which no tool scans, and the compile script copies one at a time into
+    physics\ where the collision and physics verbs look for it.
 
     Both orders are made here, by the same code, so pc\ and xbox\ cannot come
     out with different folders - and each order's bitmaps hold that order's own
@@ -9719,6 +9723,7 @@ def hek_folders(out, stem):
                 "models": os.path.join(item_dir, "models"),
                 "animations": os.path.join(item_dir, "animations"),
                 "physics": os.path.join(item_dir, "physics"),
+                "collision": os.path.join(item_dir, "collision"),
                 "source": os.path.join(item_dir, "source"),
                 "fp": os.path.join(item_dir, "fp"),
                 "fp_models": os.path.join(item_dir, "fp", "models"),
@@ -9841,13 +9846,6 @@ def hek_builds(out, stems):
             # read these same maps: their .jms materials are the body's names,
             # so one shader tag per material serves both models and nothing is
             # copied into fp\.
-            for source, home, name in (
-                    (os.path.join(tree["source"], jms_name(stem)),
-                     tree["models"], jms_name(stem)),
-                    (os.path.join(tree["fp_source"], jms_name(stem, " - fp arms")),
-                     tree["fp_models"], jms_name(stem, " - fp arms"))):
-                if os.path.exists(source):
-                    copy_file(source, os.path.join(home, name))
             # The model folder is the one people open the item from, so the
             # .blend goes here as well as in source\. It is not a second file
             # to maintain, and it is not a tidier layout: it is the difference
@@ -9881,6 +9879,7 @@ def mirror_jms(out, stems):
         # each has a source\ beside it holding the file it was exported from.
         for folder, endings in ((("models",), (".jms",)),
                                 (("fp", "models"), (".jms",)),
+                                (("collision",), None),
                                 (("source",), None),
                                 (("fp", "source"), None)):
             plain = stem + PLAIN_SUFFIX
@@ -10664,21 +10663,34 @@ def main():
         models_dir = folders["pc"]["models"]
         item_dir = folders["pc"]["item"]
         source_dir = folders["pc"]["source"]
+        collision_dir = folders["pc"]["collision"]
         fp_models = folders["pc"]["fp_models"]
         fp_source = folders["pc"]["fp_source"]
+        # A source\ folder is the file the model came from - the .blend and the
+        # .fbx - and nothing else. This build folder is reused between runs, so
+        # a .jms an earlier version parked here would stay for ever and read as
+        # though this build had written it.
+        for legacy_dir in (source_dir, fp_source):
+            for stale in sorted(os.listdir(legacy_dir)):
+                if stale.lower().endswith(".jms"):
+                    os.remove(os.path.join(legacy_dir, stale))
+                    log("source: removed %s, left in source\\ by an earlier "
+                        "build - source\\ holds the .blend and .fbx, and a .jms "
+                        "there is a second copy that is never compiled"
+                        % stale)
         # Halo rig: the item on the biped, arms loaded, as a .blend that opens
         # straight onto it so it can simply be exported from there. The .jms is
         # Halo's own text model, and the .fbx is the same thing for anything
         # that cannot read a .blend.
         if armature:
             if options["jms"]:
-                # Into source\, not models\: data\<item>\ is also the
-                # build, and tool.exe compiles every .jms in models\, so the
-                # plain model would become a second tag beside the build's own.
-                # It is the file the model was exported from, which is what a
-                # source\ folder is for.
+                # Straight into models\, which is the one folder tool.exe
+                # compiles: that is the tag. A copy parked in source\ as well
+                # was a second file with the same bytes that nothing read,
+                # and it made source\ look like a build folder instead of the
+                # folder of files the model came from.
                 record["jms_errors"] = export_jms(
-                    merged, armature, os.path.join(source_dir, jms_name(stem)))
+                    merged, armature, os.path.join(models_dir, jms_name(stem)))
                 # A biped is not collidable without these two, and tool.exe
                 # reads both from physics\ in the same source folder its model
                 # came from. Only the pc tree is built here; the compile script
@@ -10706,7 +10718,8 @@ def main():
                                 % stale)
                     boxes = export_collision_jms(
                         merged, armature,
-                        os.path.join(source_dir, "%s collision.jms" % stem),
+                        os.path.join(collision_dir,
+                                     "%s collision.jms" % stem),
                         material)
                     # The physics tag is OFF by default - it is the one thing
                     # that has moved his feet. Every build that stood him right
@@ -10723,7 +10736,8 @@ def main():
                     if options.get("physics"):
                         spheres = export_physics_jms(
                             merged, armature,
-                            os.path.join(source_dir, "%s physics.jms" % stem),
+                            os.path.join(collision_dir,
+                                         "%s physics.jms" % stem),
                             material, boxes)
                     else:
                         # The source folder is read by the compile script, so a
@@ -10731,13 +10745,13 @@ def main():
                         # compiled again - the same staleness as physics\, one
                         # folder over. Remove it before saying anything about
                         # what this build wrote.
-                        stale_body = os.path.join(source_dir,
+                        stale_body = os.path.join(collision_dir,
                                                   "%s physics.jms" % stem)
                         if os.path.exists(stale_body):
                             os.remove(stale_body)
                             log("physics: removed %s - this build writes none, "
                                 "and the compile script compiles whatever .jms "
-                                "it finds in source\\"
+                                "it finds in collision\\"
                                 % os.path.basename(stale_body))
                         record["physics"] = ("not written - the biped keeps the "
                                              "physics it already had")
