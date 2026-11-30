@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v261.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v263.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1368,7 +1368,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v261.bat` and
+`Extract UNSC Marine Armor Avatar-v263.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1383,7 +1383,7 @@ skinned to them, and without them nothing can be rigged.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v261.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v263.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1433,9 +1433,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v261.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v263.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v261.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v263.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
@@ -1602,7 +1602,16 @@ builds, so it catches a real regression instead of the metric's own noise. A
 fifth check measures the thing edge stretch cannot see at all: how far any one
 piece of the model ends up from the rest of it, which is how a rigid plate flying
 off is caught (v250, whose plates flew, reads x4.07 there; the shipped model reads
-x1.06). The script exits non-zero when any of its results fails - the five checks above and
+x0.81). A sixth asks whether a shoulder pad stays one plate. A pad ships in
+pieces, and on v261 three of the left pad's own pieces - 132 points - rode spine1
+while the plate rode the arm, so an eighty degree shoulder drew them 6.97 units
+away and the pad came apart into shards left hanging over the chest, where no
+edge count and no piece-gap count could see them: each shard is rigid, and each
+kept a neighbour inside the gap bar while it travelled. That check reads growth,
+not distance - the pieces stand 1.25 and 2.36 from their plates at rest, inside
+them and out of sight - and the shipped model grows 0.00, with no piece left
+standing inside either pad and no point of a pad riding another bone. The script
+exits non-zero when any of its results fails - the six checks above and
 the four arm poses, whose seam count is now bared (any gap over 0.05 units
 fails, where v259 read 4.006 at the elbow and v260 reads 0.0000) - so a red
 line cannot print inside a green exit. That distinction is not academic: the old bar said x3.5

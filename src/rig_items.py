@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v261"
-BUILD = "coincident arm points share one blend; the shoulder plate left on the chest is measured, not guessed"
+VERSION = "v263"
+BUILD = "the pieces that stand inside a shoulder pad ride its arm, so the pad stays one plate"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2586,13 +2586,14 @@ def shift_of(matrix, anchor, centre):
 def pads_ride_the_arm(object_data, points, spans, when):
     """A pauldron rides the arm it is strapped to, as one rigid shell.
 
-    Measured on the built mesh: the shoulder pads are two small closed shells
-    of their own, 36 points each, 6.4 by 4.6 by 5.6 units, standing at the top
-    of the arm at z 50.8. The reference has them bolted to the sleeve - they
-    move with the arm and never change shape - so every point of such a shell
-    is put on the one upper arm bone nearest the shell's own middle, at weight
-    1.0. One node on every point of a closed plate leaves the engine nothing to
-    blend, so no animation Halo plays can bend, shear or twist a pad.
+    Measured on the built mesh: the shoulder pads are two small closed plates
+    standing at the top of the arm, and they ship in pieces - the plate itself,
+    and small shells that stand inside it. The reference has them bolted to the
+    sleeve - they move with the arm and never change shape - so every point of a
+    pad, and of every shell enclosed by it, is put on the one upper arm bone
+    nearest the pad's own middle, at weight 1.0. One node on every point of a
+    closed plate leaves the engine nothing to blend, so no animation Halo plays
+    can bend, shear or twist a pad.
 
     What this rules out is the half-and-half case: a pad whose points straddle
     the clavicle and the upper arm, or a pad blended between them, is a pad that
@@ -2625,10 +2626,15 @@ def pads_ride_the_arm(object_data, points, spans, when):
                 if name.endswith("upperarm") or name.endswith("clavicle")}
     moved = 0
     pads = set()
+    plates = {}
     for shell in shells.values():
         # A body, a sleeve or a trouser is hundreds of points; a pauldron is a
-        # closed plate of a few dozen. Only those are re-hung.
-        if not 8 <= len(shell) <= 80:
+        # closed plate of a few dozen. Only those are re-hung. The upper reach is
+        # 200, not 80, because this model's own pads are 86 points on one side
+        # and 101 on the other: at 80 the plate was not recognised as a pad at
+        # all, so it rode the arm on whatever the file said, and the pieces that
+        # stand inside it had no box to be judged against.
+        if not 8 <= len(shell) <= 200:
             continue
         bones = set()
         for index in shell:
@@ -2655,10 +2661,61 @@ def pads_ride_the_arm(object_data, points, spans, when):
             group.add([index], 1.0, "REPLACE")
         moved += len(shell)
         pads.update(shell)
+        # One box per pad, not one per piece: this mesh is split into 1,956 shells
+        # by material, so the pad alone arrives as a dozen of them, and the box of
+        # any one of those fragments holds neither the pad's top plate nor its
+        # outer rim. The sweep below asks whether a piece stands inside the PAD,
+        # which is the union of every shell that was just re-hung on this arm.
+        low, high = plates.get(arm, (list(points[shell[0]]), list(points[shell[0]])))
+        for index in shell:
+            point = points[index]
+            for step in range(3):
+                low[step] = min(low[step], point[step])
+                high[step] = max(high[step], point[step])
+        plates[arm] = (low, high)
+    # A pad ships in pieces, and only some of them arrive on the arm. Measured on
+    # the built file at 80 of shoulder: the left pad's own plate rides l upperarm
+    # and three further pieces of the same pad - 132 points - ride spine1, so the
+    # pose draws them 8.22 units from the plate and the pad comes apart into four
+    # shards, three of which stay behind on the chest. No edge count and no
+    # piece-gap count can see this: each shard is rigid on its own, and each keeps
+    # a neighbour well inside the gap bar while it travels. What says they are the
+    # pad is where they stand - every point of them inside the pad's own box - so
+    # a small shell enclosed by a pad is the pad's, and it takes the pad's bone at
+    # full weight and travels with it. A shell that only crosses the box (a strap
+    # over the shoulder, the armpit) stays with the body where it belongs.
+    mended = 0
+    for shell in shells.values():
+        if len(shell) > 200 or any(index in pads for index in shell):
+            continue
+        for arm, (low, high) in plates.items():
+            # Wholly inside, not mostly: a strap that crosses the shoulder runs
+            # out of the pad's box and is body, and that is the difference this
+            # has to keep. A pad's own plate does not leave its own box.
+            inside = sum(1 for index in shell
+                         if all(low[step] - 0.5 <= points[index][step]
+                                <= high[step] + 0.5 for step in range(3)))
+            if inside < len(shell):
+                continue
+            for index in shell:
+                for group in object_data.vertex_groups:
+                    if group.name != arm:
+                        group.remove([index])
+                group = object_data.vertex_groups.get(arm)
+                if group is None:
+                    group = object_data.vertex_groups.new(name=arm)
+                group.add([index], 1.0, "REPLACE")
+            mended += len(shell)
+            pads.update(shell)
+            break
     object_data["pad_points"] = sorted(pads)
     if moved:
         log("%s: %d point(s) of the shoulder pads ride one upper arm whole, at "
             "full weight, and move with it (%s)" % (object_data.name, moved, when))
+    if mended:
+        log("%s: %d point(s) stand inside a shoulder pad and ride its arm too, "
+            "so the pad cannot come apart into pieces that stay on the chest "
+            "when the arm lifts (%s)" % (object_data.name, mended, when))
     return moved
 
 

@@ -70,6 +70,19 @@ PIECE_GAP_BAR = 2.0
 # for the file's own float32 rounding.
 SEAM_OPEN_BAR = 0.05
 
+# How far the pieces that stand inside a shoulder pad may travel away from it.
+# A pauldron ships in pieces: on v261 the left pad's own plate rides the arm and
+# three further pieces of the same pad - 132 points - ride spine1, so an 80
+# degree shoulder draws them 8.22 units from the plate, 6.97 further than they
+# stood: three shards left hanging over the chest while the pad goes with the
+# arm. No edge count sees that (each shard is rigid) and no piece-gap count sees
+# it either (each shard keeps a neighbour well inside that bar while it travels).
+# This is measured as GROWTH, not distance, because the pieces stand 1.25 and
+# 2.36 from their pads at rest - inside the plate, out of sight - and a pad that
+# is whole keeps exactly the gap it shipped with. v261 grows 6.97; a pad whose
+# pieces ride it grows only by the little its blend shears.
+PAD_SPLIT_BAR = 1.0
+
 
 def parse(path):
     lines = [line.rstrip("\r\n") for line in open(path, encoding="latin-1")]
@@ -375,6 +388,130 @@ def piece_gap(path):
     return worst, worst_pose, len(keys), rest
 
 
+def pad_split(path):
+    """How far the pieces of one shoulder pad end up from the pad itself.
+
+    A pauldron is not one surface. This model gives it a plate and a few small
+    shells standing inside that plate, and the two can arrive on different bones:
+    the plate on the upper arm, the inner pieces on the chest. Then the arm lifts
+    and the pad comes apart. This finds each pad as the arm piece that is a plate
+    rather than a limb - every point riding the same upper arm, and no bigger than
+    a plate - and takes the pieces that stand wholly inside its box. It reports
+    the worst distance from one of those pieces to the pad over the pose battery,
+    with the gap at rest beside it, because a pad whose pieces travel with it
+    keeps the gap it shipped with.
+    """
+    names, first, sib, turns, spots, points, weights, triangles = parse(path)
+    weld = {}
+    canon = []
+    for point in points:
+        canon.append(weld.setdefault((round(point[0], 4), round(point[1], 4),
+                                      round(point[2], 4)), len(canon)))
+    parent = list(range(len(points)))
+
+    def find(index):
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    for a, b, c in triangles:
+        for x, y in ((a, b), (b, c), (c, a)):
+            one, two = find(canon[x]), find(canon[y])
+            if one != two:
+                parent[two] = one
+    pieces = {}
+    for index in range(len(points)):
+        pieces.setdefault(find(canon[index]), []).append(index)
+
+    def box(members):
+        return [(min(points[i][a] for i in members),
+                 max(points[i][a] for i in members)) for a in range(3)]
+
+    pads = []
+    strays = 0
+    for key, members in pieces.items():
+        if len(members) < 100:
+            continue
+        count = {}
+        for index in members:
+            bone = names[max(weights[index], key=weights[index].get)]
+            count[bone] = count.get(bone, 0) + 1
+        bone = max(count, key=count.get)
+        if not bone.endswith("upperarm"):
+            continue
+        size = box(members)
+        if math.dist([size[a][0] for a in range(3)],
+                     [size[a][1] for a in range(3)]) > 18.0:
+            continue
+        pads.append((key, members, size, bone))
+        # The compiler welds by position, so a pad whose inner plate rides the
+        # chest can end up welded INTO the pad and hide from the gap below. The
+        # pad's own points riding another bone is what that looks like.
+        strays += len(members) - count[bone]
+    if not pads:
+        return None
+
+    stuck = []
+    for key, members, size, _bone in pads:
+        for other, shell in pieces.items():
+            if other == key or len(shell) > 400:
+                continue
+            inside = sum(1 for i in shell
+                         if all(size[a][0] - 0.5 <= points[i][a]
+                                <= size[a][1] + 0.5 for a in range(3)))
+            if inside * 10 >= len(shell) * 9:
+                stuck.append((key, other, shell))
+
+    def gap_of(landed, members, shell, cell=2.0):
+        """Worst distance from any point of one piece to the pad it stands in."""
+        grid = {}
+        for index in members:
+            spot = landed[index]
+            grid.setdefault((math.floor(spot[0] / cell), math.floor(spot[1] / cell),
+                             math.floor(spot[2] / cell)), []).append(index)
+        worst = 0.0
+        for index in shell:
+            spot = landed[index]
+            centre = (math.floor(spot[0] / cell), math.floor(spot[1] / cell),
+                      math.floor(spot[2] / cell))
+            best = 1e9
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for dz in (-1, 0, 1):
+                        for owner in grid.get((centre[0] + dx, centre[1] + dy,
+                                               centre[2] + dz), ()):
+                            distance = math.dist(spot, landed[owner])
+                            if distance < best:
+                                best = distance
+            if best > cell:
+                # Farther than the cell, so this piece has left the pad: the
+                # exact distance is what the report is for, and the cost is
+                # paid only by a model that is already failing.
+                best = min(math.dist(spot, landed[owner]) for owner in members)
+            if best > worst:
+                worst = best
+        return worst
+
+    members_of = {key: members for key, members, _b, _n in pads}
+    # Every piece is judged on its own: the gap it ships with, then how far that
+    # gap grows. The pieces stand 1.25 and 2.36 from their pads at rest, so the
+    # absolute distance says nothing; only the growth says the pad has come
+    # apart, and a pad whose pieces ride it keeps the gap it shipped with.
+    rest = {(key, other): gap_of(points, members_of[key], shell)
+            for key, other, shell in stuck}
+    worst, worst_pose = 0.0, None
+    for pose in BODY_POSES:
+        landed = moved_points(names, first, sib, turns, spots, points, weights,
+                              more=pose_nodes(names, pose))
+        for key, other, shell in stuck:
+            growth = gap_of(landed, members_of[key], shell) - rest[(key, other)]
+            if growth > worst:
+                worst, worst_pose = growth, pose
+    return (worst, worst_pose, len(pads), max(rest.values(), default=0.0),
+            sum(len(shell) for _k, _o, shell in stuck), strays)
+
+
 def controls(path, tolerance=1e-3):
     """Both checks, each one answering pass or fail - never "no data, so fine"."""
     found = []
@@ -493,6 +630,21 @@ if __name__ == "__main__":
               % ("PASS" if piece_ok else "FAIL", pieces, rest_gap, worst_gap,
                  describe_pose(gap_pose) if gap_pose else "-", PIECE_GAP_BAR))
         failed += 0 if piece_ok else 1
+    pad = pad_split(path)
+    if pad is None:
+        print("  FAIL each shoulder pad stays one plate - no pad found in this "
+              "file, so the check tested nothing")
+        failed += 1
+    else:
+        split, split_pose, pad_count, rest_split, bits, strays = pad
+        pad_ok = split <= PAD_SPLIT_BAR and strays == 0
+        print("  %s each shoulder pad stays one plate - %d pad(s), %d point(s) "
+              "of them riding another bone, %d piece(s) left standing inside; "
+              "the gap grows %.2f at %s, worst at rest %.2f (bar %.2f)"
+              % ("PASS" if pad_ok else "FAIL", pad_count, strays, bits, split,
+                 describe_pose(split_pose) if split_pose else "rest",
+                 rest_split, PAD_SPLIT_BAR))
+        failed += 0 if pad_ok else 1
     for shoulder, elbow in POSES:
         stretch, torn, squash, squashed, count, gaps, widest = measure(path, shoulder, elbow)
         seam_ok = widest <= SEAM_OPEN_BAR
