@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v260"
-BUILD = "each arm's coincident points share one blend, so the weld cannot join two bones"
+VERSION = "v261"
+BUILD = "coincident arm points share one blend; the shoulder plate left on the chest is measured, not guessed"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -3388,6 +3388,7 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
         coincident.setdefault((round(point.x, 2), round(point.y, 2),
                                round(point.z, 2)), []).append(index)
     agreed = 0
+    changed = 0
     for group in coincident.values():
         if len(group) < 2:
             continue
@@ -3404,8 +3405,17 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
             if len(held) < 2:
                 continue
             for index in held:
-                if apply_shares(index, shares(index, chain)):
-                    agreed += 1
+                was = tuple(sorted((names_now.get(entry.group, ""),
+                                    round(entry.weight, 4))
+                                   for entry in mesh.vertices[index].groups))
+                if not apply_shares(index, shares(index, chain)):
+                    continue
+                agreed += 1
+                now = tuple(sorted((names_now.get(entry.group, ""),
+                                    round(entry.weight, 4))
+                                   for entry in mesh.vertices[index].groups))
+                if now != was:
+                    changed += 1
 
     # The tag compiler welds identical positions. The sleeve's mouth sits on the
     # chest's own surface, so every arm point standing on a chest point is moved
@@ -3457,9 +3467,10 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
 
     log("%s: %d point(s) in %d piece(s) skinned along their own arm's chain, by "
         "position along the arm and never by the group they arrived with; %d "
-        "coincident point(s) given their position's share so the compiler's weld "
-        "cannot join two bones; %d held 0.09 clear of the chest (%s)"
-        % (object_data.name, skinned, len(taken), agreed, nudged, when))
+        "coincident point(s) checked against the points they stand on, %d given a "
+        "different share so the compiler's weld cannot join two bones; %d held "
+        "0.09 clear of the chest (%s)"
+        % (object_data.name, skinned, len(taken), agreed, changed, nudged, when))
     return skinned
 
 

@@ -284,9 +284,11 @@ def piece_gap(path):
     the pieces the game has: points at the same 4-decimal position are one
     point, and points joined by a triangle are one piece. For the whole pose
     battery this reports the worst distance from a piece to the nearest point of
-    a different piece, at rest and posed. A plate dragged off the body by a bone
-    it should not ride grows a gap here; no edge-stretch count can see it,
-    because the plate itself stays rigid while it travels.
+    a different piece, at rest and posed. A whole plate dragged off the body by
+    a bone it should not ride grows a gap here, and no edge-stretch count can
+    see that, because the plate itself stays rigid while it travels. It cannot
+    see a piece joined at one end whose free end sticks out: that piece keeps a
+    neighbour within the bar however far the free end travels.
     """
     names, first, sib, turns, spots, points, weights, triangles = parse(path)
     weld = {}
