@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v258"
-BUILD = "arms and legs skinned from position along their own chains"
+VERSION = "v259"
+BUILD = "arms skinned from position along their own chain; legs left as the item made them"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -3203,8 +3203,12 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
                             armature.matrix_world @ bone.tail)
     chains = {}
     for side in ("l", "r"):
-        for family, wanted in (("arm", ("upperarm", "forearm", "hand")),
-                               ("leg", ("thigh", "calf", "foot"))):
+        # The arms only. The legs were measured with the same pass and came out
+        # worse - x4.29 and 52 torn at the knee against x3.74 and 16 before it -
+        # and that was with the piece rule that now protects the arms. The legs
+        # bend correctly as they are, so nothing here touches them: a leg point
+        # keeps exactly the weights the item gave it.
+        for family, wanted in (("arm", ("upperarm", "forearm", "hand")),):
             names = ["bip01 %s %s" % (side, part) for part in wanted]
             chain = [(name, truth[name][0], truth[name][1])
                      for name in names if name in truth]
