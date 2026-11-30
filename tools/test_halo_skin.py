@@ -304,27 +304,7 @@ def piece_gap(path):
     neighbour within the bar however far the free end travels.
     """
     names, first, sib, turns, spots, points, weights, triangles = parse(path)
-    weld = {}
-    canon = []
-    for point in points:
-        canon.append(weld.setdefault((round(point[0], 4), round(point[1], 4),
-                                      round(point[2], 4)), len(canon)))
-    parent = list(range(len(points)))
-
-    def find(index):
-        while parent[index] != index:
-            parent[index] = parent[parent[index]]
-            index = parent[index]
-        return index
-
-    for a, b, c in triangles:
-        for x, y in ((a, b), (b, c)):
-            one, two = find(canon[x]), find(canon[y])
-            if one != two:
-                parent[two] = one
-    pieces = {}
-    for index in range(len(points)):
-        pieces.setdefault(find(canon[index]), []).append(index)
+    pieces = welded_pieces(points, triangles)
     keys = list(pieces)
     if len(keys) < 2:
         return None
@@ -388,22 +368,9 @@ def piece_gap(path):
     return worst, worst_pose, len(keys), rest
 
 
-def pad_split(path):
-    """How far the pieces of one shoulder pad end up from the pad itself.
-
-    A pauldron is not one surface. This model gives it a plate and a few small
-    shells standing inside that plate, and the two can arrive on different bones:
-    the plate on the upper arm, the inner pieces on the chest. Then the arm lifts
-    and the pad comes apart. This finds each pad as the arm     piece that is a plate rather than a limb - most of its points riding the same
-    upper arm, and no bigger than a plate - and takes the pieces that stand wholly
-    inside its box. It reports how much the gap between a piece and its pad GROWS
-    over the pose battery, with the gap at rest beside it: the pieces stand 1.25
-    and 2.36 from their plates at rest, inside them and out of sight, so only the
-    growth says the pad has come apart. It also counts points of a pad that take
-    another bone, because the compiler's weld can merge a stray piece into the
-    pad and hide it from the gap.
-    """
-    names, first, sib, turns, spots, points, weights, triangles = parse(path)
+def welded_pieces(points, triangles):
+    """The pieces the game has: points at one 4-decimal position are one point,
+    and points joined by a triangle are one piece."""
     weld = {}
     canon = []
     for point in points:
@@ -422,160 +389,204 @@ def pad_split(path):
             one, two = find(canon[x]), find(canon[y])
             if one != two:
                 parent[two] = one
-    pieces = {}
+    groups = {}
     for index in range(len(points)):
-        pieces.setdefault(find(canon[index]), []).append(index)
+        groups.setdefault(find(canon[index]), []).append(index)
+    return groups
+
+
+def nearest_of(landed, one, two, cell=2.0):
+    """Closest approach between two groups of points at one pose."""
+    grid = {}
+    for index in two:
+        spot = landed[index]
+        grid.setdefault((math.floor(spot[0] / cell), math.floor(spot[1] / cell),
+                         math.floor(spot[2] / cell)), []).append(index)
+    best = 1e9
+    for index in one:
+        spot = landed[index]
+        centre = (math.floor(spot[0] / cell), math.floor(spot[1] / cell),
+                  math.floor(spot[2] / cell))
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    for owner in grid.get((centre[0] + dx, centre[1] + dy,
+                                           centre[2] + dz), ()):
+                        distance = math.dist(spot, landed[owner])
+                        if distance < best:
+                            best = distance
+    if best > cell:
+        # Farther than the cell, so the two have parted: the exact distance is
+        # what a report is for, and the cost falls only on a failing model.
+        best = min(math.dist(landed[index], landed[owner])
+                   for index in one for owner in two)
+    return best
+
+
+def stray_of_pad(landed, members, shell, cell=2.0):
+    """Worst distance from any point of one piece to the pad it stands in."""
+    grid = {}
+    for index in members:
+        spot = landed[index]
+        grid.setdefault((math.floor(spot[0] / cell), math.floor(spot[1] / cell),
+                         math.floor(spot[2] / cell)), []).append(index)
+    worst = 0.0
+    for index in shell:
+        spot = landed[index]
+        centre = (math.floor(spot[0] / cell), math.floor(spot[1] / cell),
+                  math.floor(spot[2] / cell))
+        best = 1e9
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    for owner in grid.get((centre[0] + dx, centre[1] + dy,
+                                           centre[2] + dz), ()):
+                        distance = math.dist(spot, landed[owner])
+                        if distance < best:
+                            best = distance
+        if best > cell:
+            best = min(math.dist(spot, landed[owner]) for owner in members)
+        if best > worst:
+            worst = best
+    return worst
+
+
+def pad_split(path, reach=9.0):
+    """Does each shoulder pad ride the arm it is strapped to?
+
+    A pad is found by WHERE IT IS, never by the bone it rides. Finding it by its
+    weights is circular: a pad that has lost its arm bone would then be invisible
+    instead of broken, and that is the fault itself - a whole left pad moved onto
+    spine1 has to fail this, not vanish from it. A pad is a plate, not a limb: no
+    bigger than a plate, standing wholly outboard of the chest, with its middle
+    within `reach` of an upper-arm joint.
+
+    For every pad found it reports three things:
+
+    * the pad's points that take a bone other than that side's upper arm. A rim
+      point may carry 1.7% of the forearm from the chain pass, which turns a plate
+      by under a degree; more than a few percent is the pad not riding the arm.
+    * how far the pieces standing inside the pad travel from it over the pose
+      battery, as GROWTH: those pieces stand 1.25 and 2.36 from their plates at
+      rest, inside them and out of sight, so only growth says the pad came apart.
+    * how far the pad's closest approach to its own sleeve moves. A pad strapped
+      to an arm keeps that distance however the arm is posed.
+
+    A side with no pad, or with no sleeve, is a failure and not a skip: a check
+    that tested nothing has proved nothing.
+    """
+    names, first, sib, turns, spots, points, weights, triangles = parse(path)
+    worlds, parent = bind_worlds(first, sib, turns, spots)
+    pieces = welded_pieces(points, triangles)
 
     def box(members):
         return [(min(points[i][a] for i in members),
                  max(points[i][a] for i in members)) for a in range(3)]
 
+    def middle(members):
+        return [sum(points[i][a] for i in members) / len(members)
+                for a in range(3)]
+
+    def dominant(index):
+        return names[max(weights[index], key=weights[index].get)]
+
+    def size_of(members):
+        extent = box(members)
+        return math.dist([extent[a][0] for a in range(3)],
+                         [extent[a][1] for a in range(3)])
+
+    # The chest's own half-width, taken from the largest piece that IS the chest:
+    # a pad is the plate standing beyond it, while a strap that crosses the
+    # shoulder reaches back inside it and is body.
+    torso = max((ms for ms in pieces.values()
+                 if sum(1 for i in ms if dominant(i).endswith(("spine1", "spine")))
+                 * 10 >= len(ms) * 9), key=len, default=[])
+    if not torso:
+        return None
+    half = max(abs(points[i][1]) for i in torso)
+    joints = {name.split()[1]: worlds[index][1]
+              for index, name in enumerate(names) if name.endswith("upperarm")}
+    if not joints:
+        return None
+
     pads = []
-    strays = 0
     for key, members in pieces.items():
-        if len(members) < 100:
+        if not 100 <= len(members) <= 1200 or size_of(members) > 18.0:
             continue
-        count = {}
-        for index in members:
-            bone = names[max(weights[index], key=weights[index].get)]
-            count[bone] = count.get(bone, 0) + 1
-        bone = max(count, key=count.get)
-        if not bone.endswith("upperarm"):
+        if min(abs(points[i][1]) for i in members) <= half - 0.5:
             continue
-        size = box(members)
-        if math.dist([size[a][0] for a in range(3)],
-                     [size[a][1] for a in range(3)]) > 18.0:
+        spot = middle(members)
+        side = "l" if spot[1] > 0 else "r"
+        if side not in joints or math.dist(spot, joints[side]) > reach:
             continue
-        pads.append((key, members, size, bone))
-        # The compiler welds by position, so a pad whose inner plate rides the
-        # chest can end up welded INTO the pad and hide from the gap below. The
-        # pad's own points riding another bone is what that looks like.
-        strays += len(members) - count[bone]
+        pads.append((key, members, box(members), side))
     if not pads:
         return None
 
+    # The sleeve each pad is strapped to: the biggest piece on that side whose
+    # top reaches the shoulder. Found by position too, so a sleeve that lost its
+    # bone is still the thing the pad is measured against.
+    sleeves = {}
+    for key, members in pieces.items():
+        if any(key == pad[0] for pad in pads):
+            continue
+        left = sum(1 for i in members if points[i][1] > 0)
+        right = len(members) - left
+        side = ("l" if left * 10 >= len(members) * 9 else
+                "r" if right * 10 >= len(members) * 9 else None)
+        if side is None or side not in joints:
+            continue
+        if box(members)[2][1] < joints[side][2] - 12.0:
+            continue
+        if side not in sleeves or len(members) > len(sleeves[side]):
+            sleeves[side] = members
+
     stuck = []
-    for key, members, size, _bone in pads:
+    for key, members, extent, _side in pads:
         for other, shell in pieces.items():
             if other == key or len(shell) > 400:
                 continue
             inside = sum(1 for i in shell
-                         if all(size[a][0] - 0.5 <= points[i][a]
-                                <= size[a][1] + 0.5 for a in range(3)))
+                         if all(extent[a][0] - 0.5 <= points[i][a]
+                                <= extent[a][1] + 0.5 for a in range(3)))
             if inside * 10 >= len(shell) * 9:
                 stuck.append((key, other, shell))
 
-    def gap_of(landed, members, shell, cell=2.0):
-        """Worst distance from any point of one piece to the pad it stands in."""
-        grid = {}
-        for index in members:
-            spot = landed[index]
-            grid.setdefault((math.floor(spot[0] / cell), math.floor(spot[1] / cell),
-                             math.floor(spot[2] / cell)), []).append(index)
-        worst = 0.0
-        for index in shell:
-            spot = landed[index]
-            centre = (math.floor(spot[0] / cell), math.floor(spot[1] / cell),
-                      math.floor(spot[2] / cell))
-            best = 1e9
-            for dx in (-1, 0, 1):
-                for dy in (-1, 0, 1):
-                    for dz in (-1, 0, 1):
-                        for owner in grid.get((centre[0] + dx, centre[1] + dy,
-                                               centre[2] + dz), ()):
-                            distance = math.dist(spot, landed[owner])
-                            if distance < best:
-                                best = distance
-            if best > cell:
-                # Farther than the cell, so this piece has left the pad: the
-                # exact distance is what the report is for, and the cost is
-                # paid only by a model that is already failing.
-                best = min(math.dist(spot, landed[owner]) for owner in members)
-            if best > worst:
-                worst = best
-        return worst
+    strays = 0
+    for key, members, _extent, side in pads:
+        arm = "bip01 %s upperarm" % side
+        strays += sum(1 for i in members if dominant(i) != arm)
+    missing = []
+    for side in sorted(joints):
+        if not any(pad[3] == side for pad in pads):
+            missing.append("no shoulder pad on the %s side" % side)
+        if side not in sleeves:
+            missing.append("no sleeve on the %s side" % side)
 
-    # The sleeve each pad sits on: the largest piece on that side that is arm
-    # and not a pad. This is the live half of the check - the pad's pieces may
-    # all be welded into the pad, leaving nothing to measure, but the pad still
-    # has to stay on the arm it is strapped to.
-    sleeves = {}
-    pad_keys = {key for key, _m, _b, _n in pads}
-    for key, members in pieces.items():
-        if key in pad_keys:
-            continue
-        count = {}
-        for index in members:
-            bone = names[max(weights[index], key=weights[index].get)]
-            count[bone] = count.get(bone, 0) + 1
-        bone = max(count, key=count.get)
-        if not bone.endswith(("upperarm", "forearm", "hand")):
-            continue
-        words = bone.split()
-        if len(words) < 3:
-            continue
-        side = words[1]
-        if side not in sleeves or len(members) > len(sleeves[side]):
-            sleeves[side] = members
-
-    def closest(landed, one, two, cell=2.0):
-        """Closest approach between two pieces at one pose."""
-        grid = {}
-        for index in two:
-            spot = landed[index]
-            grid.setdefault((math.floor(spot[0] / cell), math.floor(spot[1] / cell),
-                             math.floor(spot[2] / cell)), []).append(index)
-        best = 1e9
-        for index in one:
-            spot = landed[index]
-            centre = (math.floor(spot[0] / cell), math.floor(spot[1] / cell),
-                      math.floor(spot[2] / cell))
-            for dx in (-1, 0, 1):
-                for dy in (-1, 0, 1):
-                    for dz in (-1, 0, 1):
-                        for owner in grid.get((centre[0] + dx, centre[1] + dy,
-                                               centre[2] + dz), ()):
-                            distance = math.dist(spot, landed[owner])
-                            if distance < best:
-                                best = distance
-        if best > cell:
-            best = min(math.dist(landed[index], landed[owner])
-                       for index in one for owner in two)
-        return best
-
-    seat_rest = {}
-    for key, members, _b, bone in pads:
-        words = bone.split()
-        if len(words) >= 3 and words[1] in sleeves:
-            seat_rest[key] = closest(points, members, sleeves[words[1]])
-    seat = 0.0
-    seat_pose = None
-
-    members_of = {key: members for key, members, _b, _n in pads}
-    # Every piece is judged on its own: the gap it ships with, then how far that
-    # gap grows. The pieces stand 1.25 and 2.36 from their pads at rest, so the
-    # absolute distance says nothing; only the growth says the pad has come
-    # apart, and a pad whose pieces ride it keeps the gap it shipped with.
-    rest = {(key, other): gap_of(points, members_of[key], shell)
+    members_of = {key: members for key, members, _e, _s in pads}
+    rest = {(key, other): stray_of_pad(points, members_of[key], shell)
             for key, other, shell in stuck}
+    seat_rest = {key: nearest_of(points, members_of[key], sleeves[side])
+                 for key, members, _e, side in pads if side in sleeves}
+
     worst, worst_pose = 0.0, None
+    seat, seat_pose = 0.0, None
     for pose in BODY_POSES:
         landed = moved_points(names, first, sib, turns, spots, points, weights,
                               more=pose_nodes(names, pose))
         for key, other, shell in stuck:
-            growth = gap_of(landed, members_of[key], shell) - rest[(key, other)]
+            growth = stray_of_pad(landed, members_of[key], shell) - rest[(key, other)]
             if growth > worst:
                 worst, worst_pose = growth, pose
-        for key, members, _b, bone in pads:
+        for key, members, _extent, side in pads:
             if key not in seat_rest:
                 continue
-            words = bone.split()
-            moved = closest(landed, members, sleeves[words[1]]) - seat_rest[key]
+            moved = nearest_of(landed, members, sleeves[side]) - seat_rest[key]
             if moved > seat:
                 seat, seat_pose = moved, pose
     return (worst, worst_pose, len(pads), max(rest.values(), default=0.0),
-            sum(len(shell) for _k, _o, shell in stuck), strays,
-            seat, seat_pose, max(seat_rest.values(), default=0.0))
+            sum(len(shell) for _k, _o, shell in stuck), strays, seat, seat_pose,
+            max(seat_rest.values(), default=0.0), missing)
 
 
 def controls(path, tolerance=1e-3):
@@ -698,22 +709,26 @@ if __name__ == "__main__":
         failed += 0 if piece_ok else 1
     pad = pad_split(path)
     if pad is None:
-        print("  FAIL each shoulder pad stays one plate - no pad found in this "
+        print("  FAIL each shoulder pad rides its arm - no pad found in this "
               "file, so the check tested nothing")
         failed += 1
     else:
         (split, split_pose, pad_count, rest_split, bits, strays,
-         seat, seat_pose, seat_rest) = pad
-        pad_ok = split <= PAD_SPLIT_BAR and strays == 0 and seat <= PAD_SPLIT_BAR
-        if bits:
-            inside = ("those pieces grow %.2f from their pad at %s (rest %.2f)"
+         seat, seat_pose, seat_rest, missing) = pad
+        pad_ok = (split <= PAD_SPLIT_BAR and seat <= PAD_SPLIT_BAR
+                  and strays == 0 and not missing)
+        if missing:
+            inside = "; ".join(missing)
+        elif bits:
+            inside = ("the pieces standing inside grow %.2f from their pad at "
+                      "%s (rest %.2f)"
                       % (split, describe_pose(split_pose) if split_pose else "rest",
                          rest_split))
         else:
-            inside = "nothing is left standing inside either pad"
-        print("  %s each shoulder pad stays one plate - %d pad(s), %d point(s) "
-              "of them riding another bone, %d piece(s) inside; %s; and the pad "
-              "leaves its sleeve by %.2f at %s (rest %.2f); bar %.2f"
+            inside = "no piece is left standing inside"
+        print("  %s each shoulder pad rides its arm - %d pad(s), %d of their "
+              "points take another bone, %d piece(s) inside; %s; the pad leaves "
+              "its sleeve by %.2f at %s (rest %.2f); bar %.2f"
               % ("PASS" if pad_ok else "FAIL", pad_count, strays, bits, inside,
                  seat, describe_pose(seat_pose) if seat_pose else "rest",
                  seat_rest, PAD_SPLIT_BAR))

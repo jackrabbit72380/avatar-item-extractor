@@ -1612,7 +1612,21 @@ not distance - the pieces stand 1.25 and 2.36 from their plates at rest, inside
 them and out of sight - and the shipped model grows 0.00, with no piece left
 standing inside either pad. A pad point takes the pad's arm as its bone; the
 rim may carry up to 1.7% of the forearm, which turns a plate by under one
-degree and is not enough to bend it. The script
+degree and is not enough to bend it.
+
+A pad is found by where it is, never by the bone it rides: a plate-sized piece
+standing wholly outboard of the chest, with its middle at an upper-arm joint.
+That is deliberate. Finding it by its weights is circular - a pad moved wholesale
+onto the chest would then be invisible instead of broken, and a pad that does not
+ride its arm is the fault itself. For the same reason a side with no pad, or with
+no sleeve for it to sit on, is a failure and not a skip, because a check that
+tested nothing has proved nothing. A pad is then held to three numbers: its own
+points must take that side's upper arm, nothing that stands inside it may travel
+away from it, and its closest approach to its own sleeve may not change. The
+sabotages that prove the check can fail are v261 (324 pieces inside, 6.97 of
+growth), the whole left pad moved onto `bip01 spine1` (708 points taking another
+bone, and the pad leaving its sleeve by 1.69), and a file with no pad at all.
+The script
 exits non-zero when any of its results fails - the six checks above and
 the four arm poses, whose seam count is now bared (any gap over 0.05 units
 fails, where v259 read 4.006 at the elbow and v260 reads 0.0000) - so a red
