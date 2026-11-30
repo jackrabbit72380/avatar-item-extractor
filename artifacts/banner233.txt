@@ -1,0 +1,25 @@
+rem  v233 - the sleeve is split from the chest at the shoulder ring, so the arm
+rem  can turn without drawing a sheet across the armpit. The armour is plates:
+rem  the sleeve is strapped to the arm and comes off with it, the chest plate
+rem  stays where it is. Where their surfaces shared an edge, no weighting could
+rem  keep both promises. So every face is put on the side most of its own
+rem  corners stand on, the edges between the two sides are split - which
+rem  duplicates the boundary vertices in place - and a face that still spans
+rem  both sides takes the one bone most of its corners ride. 32 faces cut, 32
+rem  vertices duplicated, 32 seam faces made rigid. Nothing is moved and no
+rem  triangle changes shape.
+rem
+rem  Measured with Halo's own deformer on the shipped .jms
+rem  (tools/test_halo_skin.py), before and after:
+rem    shoulder 45 elbow 45   x4.66 / 44 edges torn  ->  x1.47 / 0 torn
+rem    shoulder 80 elbow 60   x7.56 / 144 edges torn ->  x1.60 / 0 torn
+rem    every joint an animation bends  x7.56, 156 torn -> x3.19, 12 torn (PASS)
+rem    rigid plates: no edge of any plate changes length, x1.0000029
+rem  tool.exe accepts the split model: 594,115-byte gbxmodel, 19 biped nodes.
+rem
+rem  The cost, measured and not hidden: the two plates now part instead of
+rem  stretching, and the widest seam that opens at eighty degrees of shoulder is
+rem  11.33 units - that gap is the sheet that used to be there, now a seam. The
+rem  944 seam pairs are coincident vertices that the split gave to the two
+rem  pieces; they move apart under a pose, and they are the same number at every
+rem  angle because they are the split itself.

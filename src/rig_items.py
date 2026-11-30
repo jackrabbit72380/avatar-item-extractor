@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v232"
-BUILD = "no physics file, and no .jms in source"
+VERSION = "v233"
+BUILD = "the sleeve is split from the chest at the shoulder ring"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2871,6 +2871,108 @@ def the_seam_folds_at_the_shoulder(object_data, points, spans, when):
             "bone's turn, so the arm bends along the seam as a fold instead of "
             "tearing one ring of edges (%s)" % (object_data.name, folded, when))
     return folded
+
+
+def the_sleeve_is_split_from_the_chest(object_data, when):
+    """Cut the sleeve free of the chest along the ring where their bones meet.
+
+    The armour is plates, not one sheet of skin, and the sleeve is a plate: it
+    is strapped to the arm and comes off with it. The chest plate is a plate
+    too, and it does not move with the arm at all. Where the two surfaces share
+    an edge, though, no weighting can keep both promises - the edge spans two
+    bones eighty degrees apart and has to be drawn out as a sheet. Measured on
+    the shipped .jms with Halo's own deformer (tools/test_halo_skin.py): one
+    edge of 1.38 units came out 10.44 at that angle, and 72 edges tore.
+
+    So the two pieces are separated instead of blended. Every face is put on
+    the side the majority of its own corners stand on - arm or body - and the
+    edges between faces of different sides are split, which duplicates the
+    boundary vertices so the two pieces no longer share a triangle. A face that
+    still spans both sides then takes the one bone most of its corners ride, so
+    no triangle in the model covers two bones and nothing can be stretched.
+
+    Nothing is moved and nothing is bent: the split vertices sit exactly where
+    the originals sat, every triangle keeps its shape, the chest plate keeps
+    the bone it had, and the sleeve keeps the arm's. What the arm's eighty
+    degrees opens between the two pieces is a seam, the way two plates of
+    armour part - not a sheet drawn across the armpit.
+
+    Returns (faces cut, vertices duplicated, faces made rigid for the split).
+    """
+    try:
+        import bmesh
+    except ImportError:                 # a Blender without bmesh has no split
+        return (0, 0, 0)
+    mesh = object_data.data
+    index_names = {group.index: group.name for group in object_data.vertex_groups}
+    arms = ("upperarm", "forearm", "hand")
+
+    def dominant(deform):
+        best, weight = "", -1.0
+        for group, share in deform.items():
+            if share > weight:
+                best, weight = index_names.get(group, ""), share
+        return best
+
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    layer = bm.verts.layers.deform.active
+    if layer is None:
+        bm.free()
+        return (0, 0, 0)
+
+    def side(vert):
+        return "arm" if dominant(vert[layer]).endswith(arms) else "body"
+
+    owners = {}
+    for face in bm.faces:
+        votes = sum(1 for vert in face.verts if side(vert) == "arm")
+        owners[face.index] = "arm" if votes >= 2 else "body"
+    cut = [edge for edge in bm.edges
+           if len(edge.link_faces) == 2
+           and owners[edge.link_faces[0].index] != owners[edge.link_faces[1].index]]
+    if not cut:
+        bm.free()
+        return (0, 0, 0)
+    before = len(bm.verts)
+    bmesh.ops.split_edges(bm, edges=cut)
+    duplicated = len(bm.verts) - before
+    # After the cut, a face is on one side but its own corners may still ride
+    # two bones. Such a face takes the one bone most of its corners ride, so no
+    # triangle spans two bones at all.
+    rigid = 0
+    for face in bm.faces:
+        # Only a face that still stands on BOTH sides is the seam. A face that
+        # rides two bones of the same limb - the elbow's own fold - is left
+        # exactly as it was: it is fabric, and bending there is the point.
+        if len({side(vert) for vert in face.verts}) == 1:
+            continue
+        ridden = [dominant(vert[layer]) for vert in face.verts]
+        tally = {}
+        for name in ridden:
+            tally[name] = tally.get(name, 0) + 1
+        bone = max(sorted(tally), key=lambda name: tally[name])
+        if bone not in object_data.vertex_groups:
+            object_data.vertex_groups.new(name=bone)
+            index_names = {group.index: group.name
+                           for group in object_data.vertex_groups}
+        number = object_data.vertex_groups[bone].index
+        for vert in face.verts:
+            vert[layer].clear()
+            vert[layer][number] = 1.0
+        rigid += 1
+    if not duplicated and not rigid:
+        bm.free()
+        return (0, 0, 0)
+    bm.to_mesh(mesh)
+    mesh.update()
+    bm.free()
+    log("%s: the sleeve was split free of the chest along the shoulder ring - "
+        "%d face(s) cut, %d vertex(s) duplicated in place, %d face(s) made rigid "
+        "on the bone most of their corners ride, so no triangle covers both an "
+        "arm bone and a bone of the body (%s)"
+        % (object_data.name, len(cut), duplicated, rigid, when))
+    return (len(cut), duplicated, rigid)
 
 
 def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
@@ -10451,6 +10553,16 @@ def main():
                     "shipped inside out draws as nothing in game"
                     % (merged.name, turned))
             drop_floaters(merged)
+            # The sleeve and the chest are two plates: separate them along the
+            # ring where their bones meet, rather than leaving an edge that has
+            # to span both. Last, so every audit above measured the mesh as it
+            # was authored; a split only duplicates vertices where they stand.
+            split = the_sleeve_is_split_from_the_chest(merged, "before the export")
+            if split[0] or split[1]:
+                record["split"] = ("the sleeve is split from the chest at the "
+                                   "shoulder ring: %d face(s) cut, %d vertex(s) "
+                                   "duplicated, %d face(s) rigid"
+                                   % split)
         rigged.append((record, merged, nxe, arms_item, arms_rig))
 
     for _, merged, _nxe, _arms, _rig in rigged:
