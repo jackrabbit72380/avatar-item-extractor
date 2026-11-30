@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v259"
-BUILD = "arms skinned from position along their own chain; legs left as the item made them"
+VERSION = "v260"
+BUILD = "each arm's coincident points share one blend, so the weld cannot join two bones"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -3259,6 +3259,40 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
     skinned = 0
     taken = []
     side_of = {}
+
+    def shares(index, chain):
+        """The blend one point earns from where it lies along the chain."""
+        spans = []
+        total = 0.0
+        for name, head, tail in chain:
+            spans.append((name, total, total + (tail - head).length))
+            total += (tail - head).length
+        point = mesh.vertices[index].co
+        distance, number, where = closest(point, chain)
+        at = spans[number][1] + (spans[number][2] - spans[number][1]) * where
+        held = {}
+        for place, (bone, low, high) in enumerate(spans):
+            start = 1.0 if place == 0 else smooth(at, low - blend, low + blend)
+            finish = 1.0 if place == len(spans) - 1 else \
+                1.0 - smooth(at, high - blend, high + blend)
+            weight = start * finish
+            if weight > 1e-4:
+                held[bone] = weight
+        return sorted(held.items(), key=lambda pair: -pair[1])[:2]
+
+    def apply_shares(index, kept):
+        size = sum(weight for _, weight in kept)
+        if size <= 0.0:
+            return False
+        for group in object_data.vertex_groups:
+            group.remove([index])
+        for bone, weight in kept:
+            group = object_data.vertex_groups.get(bone)
+            if group is None:
+                group = object_data.vertex_groups.new(name=bone)
+            group.add([index], weight / size, "REPLACE")
+        return True
+
     for members in pieces.values():
         if len(members) < 4:
             continue
@@ -3333,39 +3367,45 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
         chain = chains[limb]
         for index in members:
             side_of[index] = limb
-        spans = []
-        total = 0.0
-        for name, head, tail in chain:
-            spans.append((name, total, total + (tail - head).length))
-            total += (tail - head).length
-        for index in members:
-            point = mesh.vertices[index].co
-            distance, number, where = closest(point, chain)
-            at = spans[number][1] + (spans[number][2] - spans[number][1]) * where
-            held = {}
-            for place, (bone, low, high) in enumerate(spans):
-                start = 1.0 if place == 0 else smooth(at, low - blend, low + blend)
-                finish = 1.0 if place == len(spans) - 1 else \
-                    1.0 - smooth(at, high - blend, high + blend)
-                weight = start * finish
-                if weight > 1e-4:
-                    held[bone] = weight
-            kept = sorted(held.items(), key=lambda pair: -pair[1])[:2]
-            size = sum(weight for _, weight in kept)
-            if size <= 0.0:
-                continue
-            for group in object_data.vertex_groups:
-                group.remove([index])
-            for bone, weight in kept:
-                group = object_data.vertex_groups.get(bone)
-                if group is None:
-                    group = object_data.vertex_groups.new(name=bone)
-                group.add([index], weight / size, "REPLACE")
-            skinned += 1
+            if apply_shares(index, shares(index, chain)):
+                skinned += 1
         taken.append((side, len(members)))
 
     if not skinned:
         return None
+
+    # The tag compiler welds coincident positions into one vertex, and it cannot
+    # weld two points that ride different bones without dragging one of them.
+    # Measured on the built file at 60 of elbow: 84 coincident pairs on the left
+    # elbow, one end riding l upperarm at full weight and its twin l forearm, and
+    # the pair drew 4.006 units apart - a shard beside the raised forearm. So the
+    # coincident points of one limb are given the same share, the one their
+    # position earns, and the weld has nothing to choose between.
+    names_now = {group.index: group.name for group in object_data.vertex_groups}
+    coincident = {}
+    for index in range(len(mesh.vertices)):
+        point = mesh.vertices[index].co
+        coincident.setdefault((round(point.x, 2), round(point.y, 2),
+                               round(point.z, 2)), []).append(index)
+    agreed = 0
+    for group in coincident.values():
+        if len(group) < 2:
+            continue
+        for limb, chain in chains.items():
+            here = {name for name, _, _ in chain}
+            held = []
+            for index in group:
+                best, weight = None, -1.0
+                for entry in mesh.vertices[index].groups:
+                    if entry.weight > weight:
+                        best, weight = entry.group, entry.weight
+                if names_now.get(best, "") in here:
+                    held.append(index)
+            if len(held) < 2:
+                continue
+            for index in held:
+                if apply_shares(index, shares(index, chain)):
+                    agreed += 1
 
     # The tag compiler welds identical positions. The sleeve's mouth sits on the
     # chest's own surface, so every arm point standing on a chest point is moved
@@ -3416,9 +3456,10 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
         nudged += 1
 
     log("%s: %d point(s) in %d piece(s) skinned along their own arm's chain, by "
-        "position along the arm and never by the group they arrived with; %d held "
-        "0.09 clear of the chest so the compiler cannot weld them back on (%s)"
-        % (object_data.name, skinned, len(taken), nudged, when))
+        "position along the arm and never by the group they arrived with; %d "
+        "coincident point(s) given their position's share so the compiler's weld "
+        "cannot join two bones; %d held 0.09 clear of the chest (%s)"
+        % (object_data.name, skinned, len(taken), agreed, nudged, when))
     return skinned
 
 
