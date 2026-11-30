@@ -1626,8 +1626,18 @@ away from it, and its closest approach to its own sleeve may not change. The
 sabotages that prove the check can fail are v261 (324 pieces inside, 6.97 of
 growth), the whole left pad moved onto `bip01 spine1` (708 points taking another
 bone, and the pad leaving its sleeve by 1.69), and a file with no pad at all.
-The script
-exits non-zero when any of its results fails - the six checks above and
+
+The seventh check is the rule the rest of the rig exists for: no point of the
+body armour may ride an arm, and no point of an arm may ride the body. It decides
+what an arm IS without reading a single weight - the sleeve is seeded at the
+elbow joint and the pad by position - because a check that asks the weights where
+the arm ends can never see body armour that has been given an arm. Four files
+prove it can fail: the shoulder strap moved onto `bip01 l upperarm` reads 252
+points of body on an arm, the neck and helmet mass moved there reads 5,340, the
+whole left pad moved onto `bip01 spine1` reads 708 points of arm on the body, and
+v261 reads 192. The shipped build reads 0 and 0, over arm geometry of 5,700
+points on the left and 6,174 on the right. The script
+exits non-zero when any of its results fails - the seven checks above and
 the four arm poses, whose seam count is now bared (any gap over 0.05 units
 fails, where v259 read 4.006 at the elbow and v260 reads 0.0000) - so a red
 line cannot print inside a green exit. That distinction is not academic: the old bar said x3.5

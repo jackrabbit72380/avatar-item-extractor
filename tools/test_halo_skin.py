@@ -83,6 +83,13 @@ SEAM_OPEN_BAR = 0.05
 # pieces ride it grows only by the little its blend shears.
 PAD_SPLIT_BAR = 1.0
 
+# A shoulder pad, by position: a plate and not a limb. These same numbers judge a
+# pad in the rig's own pass and in this harness, so the two cannot drift apart
+# and leave the check testing a shape the rig never makes.
+PAD_POINTS = (100, 1200)
+PAD_ACROSS = 18.0
+PAD_REACH = 9.0
+
 
 def parse(path):
     lines = [line.rstrip("\r\n") for line in open(path, encoding="latin-1")]
@@ -451,7 +458,104 @@ def stray_of_pad(landed, members, shell, cell=2.0):
     return worst
 
 
-def pad_split(path, reach=9.0):
+def arm_geometry(names, worlds, points, pieces, weights):
+    """What belongs to an arm, decided without looking at a single weight.
+
+    The one rule the whole rig exists for is that only the sleeve and the pad
+    move with an arm. Deciding what the arm IS by reading its weights would be
+    circular: the fault being looked for is body armour that has been given an
+    arm, and a check that asks the weights where the arm ends can never see it.
+
+    So the sleeve is seeded at the elbow joint - the piece holding the point
+    nearest it, which is the arm's own tube and nothing else - and a pad is a
+    plate standing wholly outboard of the chest with its middle at the shoulder
+    joint, the same rule the rig uses. Returns side -> set of point indices, or
+    None when there is no elbow to seed from.
+    """
+    index_of = {name: i for i, name in enumerate(names)}
+
+    def dominant(index):
+        return names[max(weights[index], key=weights[index].get)]
+
+    def box(members):
+        return [(min(points[i][a] for i in members),
+                 max(points[i][a] for i in members)) for a in range(3)]
+
+    torso = max((ms for ms in pieces.values()
+                 if sum(1 for i in ms
+                        if dominant(i).endswith(("spine1", "spine")))
+                 * 10 >= len(ms) * 9), key=len, default=[])
+    if not torso:
+        return None
+    half = max(abs(points[i][1]) for i in torso)
+    arm = {}
+    for side in ("l", "r"):
+        elbow_name = "bip01 %s forearm" % side
+        joint_name = "bip01 %s upperarm" % side
+        if elbow_name not in index_of or joint_name not in index_of:
+            continue
+        elbow = worlds[index_of[elbow_name]][1]
+        joint = worlds[index_of[joint_name]][1]
+        seed = min(pieces.items(),
+                   key=lambda kv: min(math.dist(points[i], elbow)
+                                      for i in kv[1]))
+        arm[side] = set(seed[1])
+        for key, members in pieces.items():
+            if key == seed[0] or not PAD_POINTS[0] <= len(members) <= PAD_POINTS[1]:
+                continue
+            extent = box(members)
+            if math.dist([extent[a][0] for a in range(3)],
+                         [extent[a][1] for a in range(3)]) > PAD_ACROSS:
+                continue
+            if min(abs(points[i][1]) for i in members) <= half - 0.5:
+                continue
+            spot = [sum(points[i][a] for i in members) / len(members)
+                    for a in range(3)]
+            if spot[1] * (1 if side == "l" else -1) <= 0:
+                continue
+            if math.dist(spot, joint) > PAD_REACH:
+                continue
+            arm[side].update(members)
+    return arm or None
+
+
+def body_on_arm(path):
+    """Does any of the body armour ride an arm, or any of an arm ride the body?
+
+    This is the rule the whole rig exists for, and it is the only one that
+    compares the shipped weights against the body's own shape: a point outside
+    the sleeve and the pads that rides an arm bone is the chest being dragged by
+    the arm, and a point inside them that rides a body bone is the pad left
+    behind on the chest. Neither direction can be seen by a check that decides
+    where the arm is by reading the weights, because the weights are the thing
+    that is wrong.
+    """
+    names, first, sib, turns, spots, points, weights, triangles = parse(path)
+    worlds, parent = bind_worlds(first, sib, turns, spots)
+    pieces = welded_pieces(points, triangles)
+    arm = arm_geometry(names, worlds, points, pieces, weights)
+    if arm is None:
+        return None
+    owner = {}
+    for side, members in arm.items():
+        for index in members:
+            owner[index] = side
+
+    def is_arm(bone):
+        return bone.endswith(("upperarm", "forearm", "hand"))
+
+    on_arm = off_arm = 0
+    for index in range(len(points)):
+        rides = is_arm(names[max(weights[index], key=weights[index].get)])
+        inside = index in owner
+        if rides and not inside:
+            on_arm += 1
+        if inside and not rides:
+            off_arm += 1
+    return on_arm, off_arm, {side: len(members) for side, members in arm.items()}
+
+
+def pad_split(path):
     """Does each shoulder pad ride the arm it is strapped to?
 
     A pad is found by WHERE IT IS, never by the bone it rides. Finding it by its
@@ -459,7 +563,7 @@ def pad_split(path, reach=9.0):
     instead of broken, and that is the fault itself - a whole left pad moved onto
     spine1 has to fail this, not vanish from it. A pad is a plate, not a limb: no
     bigger than a plate, standing wholly outboard of the chest, with its middle
-    within `reach` of an upper-arm joint.
+    within PAD_REACH of an upper-arm joint.
 
     For every pad found it reports three things:
 
@@ -511,13 +615,14 @@ def pad_split(path, reach=9.0):
 
     pads = []
     for key, members in pieces.items():
-        if not 100 <= len(members) <= 1200 or size_of(members) > 18.0:
+        if (not PAD_POINTS[0] <= len(members) <= PAD_POINTS[1]
+                or size_of(members) > PAD_ACROSS):
             continue
         if min(abs(points[i][1]) for i in members) <= half - 0.5:
             continue
         spot = middle(members)
         side = "l" if spot[1] > 0 else "r"
-        if side not in joints or math.dist(spot, joints[side]) > reach:
+        if side not in joints or math.dist(spot, joints[side]) > PAD_REACH:
             continue
         pads.append((key, members, box(members), side))
     if not pads:
@@ -707,6 +812,20 @@ if __name__ == "__main__":
               % ("PASS" if piece_ok else "FAIL", pieces, rest_gap, worst_gap,
                  describe_pose(gap_pose) if gap_pose else "-", PIECE_GAP_BAR))
         failed += 0 if piece_ok else 1
+    armour = body_on_arm(path)
+    if armour is None:
+        print("  FAIL body armour stays on the body - no arm geometry found in "
+              "this file, so the check tested nothing")
+        failed += 1
+    else:
+        on_arm, off_arm, sizes = armour
+        armour_ok = on_arm == 0 and off_arm == 0
+        print("  %s body armour stays on the body - %d point(s) of body riding "
+              "an arm, %d point(s) of an arm riding the body; the arms' own "
+              "geometry is %s point(s) (bar 0)"
+              % ("PASS" if armour_ok else "FAIL", on_arm, off_arm,
+                 " + ".join("%d %s" % (sizes[side], side) for side in sorted(sizes))))
+        failed += 0 if armour_ok else 1
     pad = pad_split(path)
     if pad is None:
         print("  FAIL each shoulder pad rides its arm - no pad found in this "
