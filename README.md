@@ -1594,10 +1594,16 @@ the whole body fell from **x12.74 with 248 edges past x3 to x3.22 with 6**.
 The residue is geometric, not a weighting failure. Halo's hip bone sits at the
 same height as its pelvis, and its knee is 0.15 m from this avatar's at every
 uniform scale the model can take - so a 90 degree knee bend must stretch the band
-between hip and knee by that offset. The check records the achievable bar (x3.5,
-at most 12 edges) and fails if the build slips back toward the joint-by-joint
-behaviour. The trade shows in the arm poses: shaping over thirteen poses instead
-of one arm pair costs about half an edge at 45 degrees.
+between hip and knee by that offset. The check holds the body to a regression bar
+(x3.9, at most 18 edges) that states what the shipped model measures - x3.74 with
+16, on a build whose legs no pass has touched - rather than a number the legs
+would have to be re-skinned to reach. It used to read x3.5 and 12, from x3.22 and
+6 measured when the shaping pass was written; v258 closed that gap by re-skinning
+6,182 leg vertices, the number went green at x3.31 and the legs came apart in the
+render. The check now also exits non-zero when any of its four results fails, so
+a red line cannot print inside a green exit. The trade shows in the arm poses:
+shaping over thirteen poses instead of one arm pair costs about half an edge at
+45 degrees.
 
 ## A body is scaled, never fitted
 

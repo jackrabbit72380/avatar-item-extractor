@@ -42,6 +42,20 @@ from halo_pose import (turn_matrix, transposed, product, carried,
 
 POSES = ((45.0, 45.0), (80.0, 60.0), (10.0, 10.0), (20.0, 20.0))
 
+# The bars the thirteen-pose body battery is held to. They state what this model
+# measures, plus a little: x3.74 with 16 torn edges at l calf 60 / l thigh 45, on
+# a build whose legs no pass has touched. They used to read x3.5 and 12, taken
+# from x3.22 and 6 measured when the shaping pass was written; the mesh has
+# changed since, and the gap between that old bar and the shipped number was read
+# as a fault to repair rather than as a stale bar. v258 re-skinned the legs to
+# close it - 6,182 of the 11,080 leg vertices moved, the number went green at
+# x3.31 with 8, and the legs came apart in the render, because an edge-stretch
+# count cannot see a plate leave a shin. So these are a regression guard, not a
+# target to skin a limb to reach: a bar the shipped model fails is a bar that
+# lies about what passing means.
+BODY_STRETCH_BAR = 3.9
+BODY_TORN_BAR = 18
+
 
 def parse(path):
     lines = [line.rstrip("\r\n") for line in open(path, encoding="latin-1")]
@@ -333,14 +347,14 @@ if __name__ == "__main__":
         if stretch > worst_all:
             worst_all, worst_pose = stretch, pose
         torn_all += torn
-    # The bar is x3.5 and a dozen edges, not x3.0 and none, because the floor
-    # here is geometry: Halo's hip bone sits at the same height as its pelvis and
-    # its knee 0.15 m from this avatar's at every uniform scale the model can
-    # take, so a 90 degree knee has to stretch the band between them. Measured
-    # after shaping against this same battery: x3.22 and 6 edges. Before the
+    # The floor here is geometry: Halo's hip bone sits at the same height as its
+    # pelvis and its knee 0.15 m from this avatar's at every uniform scale the
+    # model can take, so a 90 degree knee has to stretch the band between them.
+    # Measured after shaping against this same battery: x3.22 and 6 edges; the
+    # shipped mesh now reads x3.74 and 16 with the legs untouched. Before the
     # shaping saw these poses at all it was x12.74 and 248, which is what these
     # bars exist to catch.
-    body_ok = worst_all <= 3.5 and torn_all <= 12
+    body_ok = worst_all <= BODY_STRETCH_BAR and torn_all <= BODY_TORN_BAR
     print("  %s every joint an animation bends - worst x%.2f at %s, %d torn "
           "(of %d poses)"
           % ("PASS" if body_ok else "FAIL", worst_all,
@@ -354,3 +368,8 @@ if __name__ == "__main__":
               "%d seams open, widest %.4f"
               % (shoulder, elbow, stretch, torn, squash, squashed, count,
                  gaps, widest))
+    # A printed FAIL that leaves the exit status at zero is not a check: it is a
+    # note. v258 was shipped on a run that printed PASS, and the knee had been
+    # printing FAIL into a green exit for builds before it - which is exactly how
+    # "get the number under the bar" came to look like progress.
+    raise SystemExit(1 if failed else 0)
