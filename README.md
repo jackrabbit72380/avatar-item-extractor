@@ -1598,9 +1598,12 @@ uniform scale the model can take - so a 90 degree knee bend must stretch the ban
 between hip and knee by that offset. So the battery is a regression guard, not a
 target: its bar lives in `tools/test_halo_skin.py` (`BODY_STRETCH_BAR`,
 `BODY_TORN_BAR`) and sits outside the band the model actually measures across
-builds, so it catches a real regression instead of the metric's own noise. The
-script now exits non-zero when any of its four results fails, so a red line cannot
-print inside a green exit. That distinction is not academic: the old bar said x3.5
+builds, so it catches a real regression instead of the metric's own noise. A
+fifth check measures the thing edge stretch cannot see at all: how far any one
+piece of the model ends up from the rest of it, which is how a rigid plate flying
+off is caught (v250, whose plates flew, reads x4.07 there; the shipped model reads
+x1.06). The script exits non-zero when any of its five results fails, so a red
+line cannot print inside a green exit. That distinction is not academic: the old bar said x3.5
 and 12, the model measures x3.74 with 16 to 20, and v258 closed the gap by
 re-skinning 6,182 leg vertices and moving 652 leg points - the number went green
 at x3.31 with 8 and the legs came apart in the render, because an edge-stretch

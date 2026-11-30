@@ -53,6 +53,15 @@ POSES = ((45.0, 45.0), (80.0, 60.0), (10.0, 10.0), (20.0, 20.0))
 BODY_STRETCH_BAR = 3.9
 BODY_TORN_BAR = 24
 
+# How far any one piece may end up from the rest of the body. The shipped model
+# measures 0.95 units at rest (a plate standing proud of the chest) and 1.06 with
+# an arm at 80 of shoulder - about 3 cm on a model 2.617 m tall. v250, the build
+# whose shoulder plates flew, measures 4.07 on the same battery. The bar sits
+# between them, so the failure that was real is caught and a plate merely sitting
+# proud is not. This is the check the edge-stretch numbers cannot do: a rigid
+# plate leaves the body without a single edge changing length.
+PIECE_GAP_BAR = 2.0
+
 
 def parse(path):
     lines = [line.rstrip("\r\n") for line in open(path, encoding="latin-1")]
@@ -100,31 +109,42 @@ def parse(path):
     return names, first, sib, turns, spots, points, weights, triangles
 
 
-def measure(path, shoulder, elbow, limit=0.2, more=None):
-    names, first, sib, turns, spots, points, weights, triangles = parse(path)
+def moved_points(names, first, sib, turns, spots, points, weights,
+                 shoulder=0.0, elbow=0.0, more=None):
+    """Where each vertex lands under one pose, by Halo's own node matrices.
+
+    node x inverse(bind) is the matrix the game moves a vertex by, and a vertex
+    riding two nodes is the weighted sum of the two - the same blend the engine
+    draws, so a check on this is a check on the game and not on Blender.
+    """
     worlds, parent = bind_worlds(first, sib, turns, spots)
     global first_of, sibling_of
     first_of, sibling_of = first, sib
     posed = posed_worlds(worlds, parent, turns, spots, names, shoulder, elbow,
                          more)
-    relative = [product(posed[i][0], inverse(worlds[i])[0]) for i in range(len(names))]
     shift = []
     for index in range(len(names)):
         posed_r, posed_t = posed[index]
-        bind_r, bind_t = worlds[index]
-        back = inverse((bind_r, bind_t))
-        # relative = posed x inverse(bind), applied to the vertex
+        back = inverse(worlds[index])
         shift.append((product(posed_r, back[0]),
                       tuple(posed_t[a] + carried(posed_r, back[1])[a]
                             for a in range(3))))
     moved = []
     for point, ride in zip(points, weights):
-        total = (0.0, 0.0, 0.0)
+        total = [0.0, 0.0, 0.0]
         for node, share in ride.items():
             rotation, spot = shift[node]
             turned = carried(rotation, point)
-            total = tuple(total[a] + share * (turned[a] + spot[a]) for a in range(3))
-        moved.append(total)
+            for a in range(3):
+                total[a] += share * (turned[a] + spot[a])
+        moved.append(tuple(total))
+    return moved
+
+
+def measure(path, shoulder, elbow, limit=0.2, more=None):
+    names, first, sib, turns, spots, points, weights, triangles = parse(path)
+    moved = moved_points(names, first, sib, turns, spots, points, weights,
+                         shoulder, elbow, more)
     worst_stretch = 0.0
     worst_squash = 0.0
     torn = 0
@@ -249,6 +269,102 @@ def follow_control(path, shoulder=45.0, elbow=60.0):
     return worst, tested
 
 
+def piece_gap(path):
+    """How far any one piece of the model ends up from the rest of it.
+
+    The game draws what the tag compiler welds, so the pieces counted here are
+    the pieces the game has: points at the same 4-decimal position are one
+    point, and points joined by a triangle are one piece. For the whole pose
+    battery this reports the worst distance from a piece to the nearest point of
+    a different piece, at rest and posed. A plate dragged off the body by a bone
+    it should not ride grows a gap here; no edge-stretch count can see it,
+    because the plate itself stays rigid while it travels.
+    """
+    names, first, sib, turns, spots, points, weights, triangles = parse(path)
+    weld = {}
+    canon = []
+    for point in points:
+        canon.append(weld.setdefault((round(point[0], 4), round(point[1], 4),
+                                      round(point[2], 4)), len(canon)))
+    parent = list(range(len(points)))
+
+    def find(index):
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    for a, b, c in triangles:
+        for x, y in ((a, b), (b, c)):
+            one, two = find(canon[x]), find(canon[y])
+            if one != two:
+                parent[two] = one
+    pieces = {}
+    for index in range(len(points)):
+        pieces.setdefault(find(canon[index]), []).append(index)
+    keys = list(pieces)
+    if len(keys) < 2:
+        return None
+
+    def worst_gap(spots, cell=1.0):
+        grid = {}
+        for key in keys:
+            for index in pieces[key]:
+                spot = spots[index]
+                grid.setdefault((math.floor(spot[0] / cell),
+                                 math.floor(spot[1] / cell),
+                                 math.floor(spot[2] / cell)), []).append(
+                                     (index, key))
+
+        def nearest(key):
+            # The search has to grow until it finds the neighbour: the whole
+            # point of this check is a piece that has travelled far, and a fixed
+            # one-cell window reports exactly those pieces as "no gap found" -
+            # a first version did, and called a sabotaged piece x1.05 and fine.
+            best = 1e9
+            radius = 1
+            while radius <= 64:
+                for index in pieces[key]:
+                    spot = spots[index]
+                    centre = (math.floor(spot[0] / cell),
+                              math.floor(spot[1] / cell),
+                              math.floor(spot[2] / cell))
+                    for dx in range(-radius, radius + 1):
+                        for dy in range(-radius, radius + 1):
+                            for dz in range(-radius, radius + 1):
+                                if max(abs(dx), abs(dy), abs(dz)) != radius:
+                                    continue
+                                for other, owner in grid.get(
+                                        (centre[0] + dx, centre[1] + dy,
+                                         centre[2] + dz), ()):
+                                    if owner == key:
+                                        continue
+                                    distance = math.dist(spot, spots[other])
+                                    if distance < best:
+                                        best = distance
+                if best <= (radius - 1) * cell:
+                    break
+                radius *= 2
+            return best
+
+        worst = 0.0
+        for key in keys:
+            near = nearest(key)
+            if near > worst:
+                worst = near
+        return worst
+
+    rest = worst_gap(points)
+    worst, worst_pose = rest, None
+    for pose in BODY_POSES:
+        landed = moved_points(names, first, sib, turns, spots, points, weights,
+                              more=pose_nodes(names, pose))
+        gap = worst_gap(landed)
+        if gap > worst:
+            worst, worst_pose = gap, pose
+    return worst, worst_pose, len(keys), rest
+
+
 def controls(path, tolerance=1e-3):
     """Both checks, each one answering pass or fail - never "no data, so fine"."""
     found = []
@@ -354,6 +470,19 @@ if __name__ == "__main__":
              describe_pose(worst_pose) if worst_pose else "-", torn_all,
              len(BODY_POSES)))
     failed += 0 if body_ok else 1
+    gap = piece_gap(path)
+    if gap is None:
+        print("  FAIL no piece leaves the model - the file has one piece, so "
+              "the check tested nothing")
+        failed += 1
+    else:
+        worst_gap, gap_pose, pieces, rest_gap = gap
+        piece_ok = worst_gap <= PIECE_GAP_BAR
+        print("  %s no piece leaves the model - %d pieces, gap x%.2f at rest, "
+              "worst x%.2f at %s (bar x%.2f)"
+              % ("PASS" if piece_ok else "FAIL", pieces, rest_gap, worst_gap,
+                 describe_pose(gap_pose) if gap_pose else "-", PIECE_GAP_BAR))
+        failed += 0 if piece_ok else 1
     for shoulder, elbow in POSES:
         stretch, torn, squash, squashed, count, gaps, widest = measure(path, shoulder, elbow)
         print("  shoulder %3d elbow %3d -> stretch worst x%.2f, %d torn; "
