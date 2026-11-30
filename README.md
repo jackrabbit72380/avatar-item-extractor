@@ -1602,7 +1602,9 @@ builds, so it catches a real regression instead of the metric's own noise. A
 fifth check measures the thing edge stretch cannot see at all: how far any one
 piece of the model ends up from the rest of it, which is how a rigid plate flying
 off is caught (v250, whose plates flew, reads x4.07 there; the shipped model reads
-x1.06). The script exits non-zero when any of its five results fails, so a red
+x1.06). The script exits non-zero when any of its results fails - the five checks above and
+the four arm poses, whose seam count is now bared (any gap over 0.05 units
+fails, where v259 read 4.006 at the elbow and v260 reads 0.0000) - so a red
 line cannot print inside a green exit. That distinction is not academic: the old bar said x3.5
 and 12, the model measures x3.74 with 16 to 20, and v258 closed the gap by
 re-skinning 6,182 leg vertices and moving 652 leg points - the number went green

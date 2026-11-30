@@ -62,6 +62,14 @@ BODY_TORN_BAR = 24
 # plate leaves the body without a single edge changing length.
 PIECE_GAP_BAR = 2.0
 
+# How far apart the two points that stand at one position may be drawn. The tag
+# compiler welds those positions, so a pose that draws them apart is a pose where
+# the weld has to drag one of them. The shipped model reads 0.0000 at every pose;
+# v259 read 4.006 at 80/60, all of it at the left elbow, where one duplicate rode
+# l upperarm and its twin l forearm. Any number here is a failure, with room only
+# for the file's own float32 rounding.
+SEAM_OPEN_BAR = 0.05
+
 
 def parse(path):
     lines = [line.rstrip("\r\n") for line in open(path, encoding="latin-1")]
@@ -485,11 +493,13 @@ if __name__ == "__main__":
         failed += 0 if piece_ok else 1
     for shoulder, elbow in POSES:
         stretch, torn, squash, squashed, count, gaps, widest = measure(path, shoulder, elbow)
-        print("  shoulder %3d elbow %3d -> stretch worst x%.2f, %d torn; "
+        seam_ok = widest <= SEAM_OPEN_BAR
+        print("  %s shoulder %3d elbow %3d -> stretch worst x%.2f, %d torn; "
               "squash worst x%.2f, %d collapsed  (of %d edges); "
-              "%d seams open, widest %.4f"
-              % (shoulder, elbow, stretch, torn, squash, squashed, count,
-                 gaps, widest))
+              "%d seams open, widest %.4f (bar %.2f)"
+              % ("PASS" if seam_ok else "FAIL", shoulder, elbow, stretch, torn,
+                 squash, squashed, count, gaps, widest, SEAM_OPEN_BAR))
+        failed += 0 if seam_ok else 1
     # A printed FAIL that leaves the exit status at zero is not a check: it is a
     # note. v258 was shipped on a run that printed PASS, and the knee had been
     # printing FAIL into a green exit for builds before it - which is exactly how
