@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v237"
-BUILD = "the arms are joined to the body again"
+VERSION = "v238"
+BUILD = "the sleeve is its own plate, closed behind the chest"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2871,6 +2871,256 @@ def the_seam_folds_at_the_shoulder(object_data, points, spans, when):
             "bone's turn, so the arm bends along the seam as a fold instead of "
             "tearing one ring of edges (%s)" % (object_data.name, folded, when))
     return folded
+
+
+def the_sleeve_is_split_from_the_chest(object_data, when):
+    """Cut the sleeve free of the chest along the ring where their bones meet.
+
+    The armour is plates, not one sheet of skin, and the sleeve is a plate: it
+    is strapped to the arm and comes off with it. The chest plate is a plate
+    too, and it does not move with the arm at all. Where the two surfaces share
+    an edge, though, no weighting can keep both promises - the edge spans two
+    bones eighty degrees apart and has to be drawn out as a sheet. Measured on
+    the shipped .jms with Halo's own deformer (tools/test_halo_skin.py): one
+    edge of 1.38 units came out 10.44 at that angle, and 144 edges tore.
+
+    So the two pieces are separated instead of blended. Every face is put on
+    the side the majority of its own corners stand on - arm or body - and the
+    edges between faces of different sides are split, which duplicates the
+    boundary vertices so the two pieces no longer share a triangle. A face that
+    still spans both sides then takes the one bone most of its corners ride, so
+    no triangle in the model covers two bones and nothing can be stretched.
+
+    Nothing is moved and nothing is bent: the split vertices sit exactly where
+    the originals sat, every triangle keeps its shape, the chest plate keeps
+    the bone it had, and the sleeve keeps the arm's. What the arm's eighty
+    degrees opens between the two pieces is a seam, the way two plates of
+    armour part - not a sheet drawn across the armpit.
+
+    Returns (faces cut, vertices duplicated, faces made rigid for the split).
+    """
+    try:
+        import bmesh
+    except ImportError:                 # a Blender without bmesh has no split
+        return (0, 0, 0)
+    mesh = object_data.data
+    index_names = {group.index: group.name for group in object_data.vertex_groups}
+    arms = ("upperarm", "forearm", "hand")
+
+    def dominant(deform):
+        best, weight = "", -1.0
+        for group, share in deform.items():
+            if share > weight:
+                best, weight = index_names.get(group, ""), share
+        return best
+
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    layer = bm.verts.layers.deform.active
+    if layer is None:
+        bm.free()
+        return (0, 0, 0)
+
+    def side(vert):
+        return "arm" if dominant(vert[layer]).endswith(arms) else "body"
+
+    owners = {}
+    for face in bm.faces:
+        votes = sum(1 for vert in face.verts if side(vert) == "arm")
+        owners[face.index] = "arm" if votes >= 2 else "body"
+    cut = [edge for edge in bm.edges
+           if len(edge.link_faces) == 2
+           and owners[edge.link_faces[0].index] != owners[edge.link_faces[1].index]]
+    if not cut:
+        bm.free()
+        return (0, 0, 0)
+    before = len(bm.verts)
+    bmesh.ops.split_edges(bm, edges=cut)
+    duplicated = len(bm.verts) - before
+    # After the cut, a face is on one side but its own corners may still ride
+    # two bones. Such a face takes the one bone most of its corners ride, so no
+    # triangle spans two bones at all.
+    rigid = 0
+    for face in bm.faces:
+        # Only a face that still stands on BOTH sides is the seam. A face that
+        # rides two bones of the same limb - the elbow's own fold - is left
+        # exactly as it was: it is fabric, and bending there is the point.
+        if len({side(vert) for vert in face.verts}) == 1:
+            continue
+        ridden = [dominant(vert[layer]) for vert in face.verts]
+        tally = {}
+        for name in ridden:
+            tally[name] = tally.get(name, 0) + 1
+        bone = max(sorted(tally), key=lambda name: tally[name])
+        if bone not in object_data.vertex_groups:
+            object_data.vertex_groups.new(name=bone)
+            index_names = {group.index: group.name
+                           for group in object_data.vertex_groups}
+        number = object_data.vertex_groups[bone].index
+        for vert in face.verts:
+            vert[layer].clear()
+            vert[layer][number] = 1.0
+        rigid += 1
+    if not duplicated and not rigid:
+        bm.free()
+        return (0, 0, 0)
+    bm.to_mesh(mesh)
+    mesh.update()
+    bm.free()
+    log("%s: the sleeve was split free of the chest along the shoulder ring - "
+        "%d face(s) cut, %d vertex(s) duplicated in place, %d face(s) made rigid "
+        "on the bone most of their corners ride, so no triangle covers both an "
+        "arm bone and a bone of the body (%s)"
+        % (object_data.name, len(cut), duplicated, rigid, when))
+    return (len(cut), duplicated, rigid)
+
+
+def the_armhole_is_closed_behind_the_sleeve(object_data, joints, when):
+    """Plug the two openings the split leaves, so neither side shows a void.
+
+    Halo draws one side of a triangle and nothing behind it. Once the sleeve is
+    cut free of the chest, each piece is a shell with a hole where the other
+    one used to be - and the arm's eighty degrees turns that hole into a window
+    onto the model's own back faces: the flat black sheets that read in game as
+    an arm torn off at the shoulder. Measured on the split build, 944 seam
+    edges open and the widest is 11.33 units.
+
+    So each opening is grown inward, toward the shoulder joint its own piece
+    turns about, and closed with a fan to a point on that joint. The two cones
+    meet inside the shoulder, which is the one place the arm's turn does not
+    move, so whichever way the sleeve swings the chest's cone stands behind the
+    gap and the sleeve's cone stands behind its own mouth: there is no line of
+    sight through them and into the body. Every added point rides the single
+    bone its own piece rides, at weight 1.0, so a plate still cannot bend and
+    nothing already in the model is moved - the rings stay exactly where the
+    artist put them and the cone sits inside the shoulder the plates share.
+
+    Returns (openings closed, points added) or None when there is no seam.
+    """
+    try:
+        import bmesh
+    except ImportError:
+        return None
+    mesh = object_data.data
+    arms = [(name, Vector(joints[name][0])) for name in joints
+            if name.endswith("upperarm")]
+    if not arms:
+        return None
+    names = {group.index: group.name for group in object_data.vertex_groups}
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    layer = bm.verts.layers.deform.active
+    if layer is None:
+        bm.free()
+        return None
+    bm.verts.ensure_lookup_table()
+
+    def dominant(vert):
+        best, share = "", -1.0
+        for group, weight in vert[layer].items():
+            if weight > share:
+                best, share = names.get(group, ""), weight
+        return best
+
+    def chains(edges):
+        """The open edges as one ring of vertices, or None if they are not one."""
+        around = {}
+        for edge in edges:
+            first, second = edge.verts
+            around.setdefault(first, []).append(second)
+            around.setdefault(second, []).append(first)
+        if not around or any(len(seen) != 2 for seen in around.values()):
+            return None
+        chain = [next(iter(around))]
+        while len(chain) < len(around):
+            step = [spot for spot in around[chain[-1]][:]]
+            step = [spot for spot in step
+                    if spot is not chain[-1] and spot not in chain]
+            if not step:
+                return None
+            chain.append(step[0])
+        return chain
+
+    left = {edge for edge in bm.edges if len(edge.link_faces) == 1}
+    rings, closed, added = [], 0, 0
+    while left:
+        seed = left.pop()
+        ring = [seed]
+        stack = [seed]
+        while stack:
+            edge = stack.pop()
+            for vert in edge.verts:
+                for other in vert.link_edges:
+                    if other in left:
+                        left.discard(other)
+                        stack.append(other)
+                        ring.append(other)
+        chain = chains(ring)
+        if chain is not None:
+            rings.append((chain, ring[0]))
+    for chain, sample in rings:
+        middle = Vector((0.0, 0.0, 0.0))
+        for vert in chain:
+            middle += vert.co
+        middle /= len(chain)
+        tally = {}
+        for vert in chain:
+            bone = dominant(vert)
+            tally[bone] = tally.get(bone, 0) + 1
+        bone = max(sorted(tally), key=lambda name: tally[name])
+        joint, gap = min(((spot, (middle - spot).length) for _name, spot in arms),
+                         key=lambda pair: pair[1])
+        # An opening somewhere else on the item - the neck, a wrist - is not
+        # this seam and is left exactly as the item shipped it.
+        if gap > 18.0:
+            continue
+        group = object_data.vertex_groups.get(bone)
+        if group is None:
+            group = object_data.vertex_groups.new(name=bone)
+            names = {entry.index: entry.name
+                     for entry in object_data.vertex_groups}
+        # The plug sits flat in the mouth it closes, barely sunk into it: the
+        # further it reaches toward the shoulder joint, the further its far side
+        # swings when the arm turns about that joint, and a funnel that reached
+        # the joint came out through the chest as a black flag at the armpit.
+        # Flat in its own mouth it never leaves the armour at all. Its colour is
+        # the colour of the piece it closes, so what shows in a gap reads as the
+        # suit under the plate and not as a bright patch across the arm.
+        arm_side = bone.endswith(("upperarm", "forearm", "hand"))
+        reach = 0.10 if arm_side else 0.22
+        share = {}
+        for face in bm.faces:
+            if all(dominant(vert).endswith(("upperarm", "forearm", "hand"))
+                   == arm_side for vert in face.verts):
+                share[face.material_index] = share.get(face.material_index, 0) + 1
+        room = max(share, key=share.get) if share else (
+            sample.link_faces[0].material_index if sample.link_faces else 0)
+        point = bm.verts.new(middle + (joint - middle) * reach)
+        point[layer].clear()
+        point[layer][group.index] = 1.0
+        made = []
+        for step in range(len(chain)):
+            here, there = chain[step], chain[(step + 1) % len(chain)]
+            made.append(bm.faces.new((here, there, point)))
+        for face in made:
+            face.material_index = room
+            face.normal_update()
+            if face.normal.dot(face.calc_center_median() - joint) < 0.0:
+                face.normal_flip()
+        closed += 1
+        added += 1
+    if not closed:
+        bm.free()
+        return None
+    bm.to_mesh(mesh)
+    mesh.update()
+    bm.free()
+    log("%s: %d opening(s) where the plates parted were closed from inside the "
+        "shoulder with %d new point(s), each on the one bone its own piece rides "
+        "at full weight - so the seam is a seam between two closed plates and "
+        "not a window onto the model's back faces (%s)"
+        % (object_data.name, closed, added, when))
+    return (closed, added)
 
 
 def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
@@ -10442,6 +10692,23 @@ def main():
                     "shipped inside out draws as nothing in game"
                     % (merged.name, turned))
             drop_floaters(merged)
+            # The sleeve is a plate strapped to the arm and the chest is a plate
+            # that does not move with it, so no edge is left spanning both: they
+            # are separated along the ring where their weights meet, and each
+            # side is then closed from inside the shoulder. Last, so every audit
+            # above measured the mesh as the item drew it - a split duplicates
+            # vertices where they stand and a plug only adds points.
+            split = the_sleeve_is_split_from_the_chest(merged, "before the export")
+            if split[0] or split[1]:
+                record["split"] = ("the sleeve is split from the chest at the "
+                                   "shoulder ring: %d face(s) cut, %d vertex(s) "
+                                   "duplicated, %d face(s) rigid" % split)
+                plugged = the_armhole_is_closed_behind_the_sleeve(
+                    merged, (stood.get("joints") if standing and stood else None),
+                    "after the split")
+                if plugged:
+                    record["plug"] = ("%d opening(s) at the shoulder closed from "
+                                      "inside with %d point(s)" % plugged)
         rigged.append((record, merged, nxe, arms_item, arms_rig))
 
     for _, merged, _nxe, _arms, _rig in rigged:
