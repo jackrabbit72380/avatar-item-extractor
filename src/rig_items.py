@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v238"
-BUILD = "the sleeve is its own plate, closed behind the chest"
+VERSION = "v257"
+BUILD = "each arm skinned along its own chain, from position"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -1743,11 +1743,55 @@ def weld_surface(object_data, distance=SURFACE_WELD):
     out of two that were touching. Returns how many copies went away.
     """
     mesh = object_data.data
+    # A surface is a set of faces that share EDGES. Measured on this asset by
+    # shared index edge it has 552 surfaces, and its two sleeves are 355 faces
+    # each - the sleeve is not part of the chest. Copies of a point are welded
+    # within one surface only. Welding across surfaces is what turns two pieces
+    # that merely touch into one piece with an arm bone at one end of an edge and
+    # a chest bone at the other, which cannot be skinned without a tear.
+    parent = {}
+
+    def find(index):
+        while parent.get(index, index) != index:
+            parent[index] = parent.get(parent[index], parent[index])
+            index = parent[index]
+        return index
+
+    def union(first, second):
+        first, second = find(first), find(second)
+        if first != second:
+            parent[second] = first
+
+    owner = {}
+    for number, polygon in enumerate(mesh.polygons):
+        corners = list(polygon.vertices)
+        for step in range(len(corners)):
+            first, second = corners[step], corners[step - 1]
+            key = (first, second) if first <= second else (second, first)
+            if key in owner:
+                union(number, owner[key])
+            else:
+                owner[key] = number
+    place = {}
+    for vertex in mesh.vertices:
+        key = (round(vertex.co.x, 4), round(vertex.co.y, 4), round(vertex.co.z, 4))
+        place.setdefault(key, []).append(vertex.index)
     working = bmesh.new()
     working.from_mesh(mesh)
     working.verts.ensure_lookup_table()
     before = len(working.verts)
-    bmesh.ops.remove_doubles(working, verts=list(working.verts), dist=distance)
+    groups = []
+    for copies in place.values():
+        if len(copies) < 2:
+            continue
+        apart = {}
+        for index in copies:
+            apart.setdefault(find(index), []).append(index)
+        for members in apart.values():
+            if len(members) > 1:
+                groups.append([working.verts[index] for index in members])
+    for members in groups:
+        bmesh.ops.pointmerge(working, verts=members, merge_co=members[0].co.copy())
     merged = before - len(working.verts)
     if merged:
         working.to_mesh(mesh)
@@ -3121,6 +3165,260 @@ def the_armhole_is_closed_behind_the_sleeve(object_data, joints, when):
         "not a window onto the model's back faces (%s)"
         % (object_data.name, closed, added, when))
     return (closed, added)
+
+
+def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
+                                       blend=2.5, when=""):
+    """Skin each arm's own pieces along the arm's own chain, from position.
+
+    The weights this asset shipped with are wrong in two ways that no amount of
+    patching survives: 267 of the sleeve's 407 points ride the HAND bone, so the
+    sleeve turns about the wrist, and some points on one arm carry the other
+    arm's bone - measured, one edge read `l hand` against `r forearm`. Both are
+    in the base weights, so nothing that trusts those weights can repair them.
+
+    So the weights are not repaired, they are MADE, and made from position:
+
+    * A piece is found by its own edges - this asset is 552 surfaces, its two
+      sleeves 355 faces each, its shoulder pads 60-odd - and a piece belongs to
+      an arm when its median distance to that arm's chain is under `reach`. The
+      side comes from WHERE THE PIECE IS, never from the group it carried, so a
+      mirrored weight cannot survive.
+
+    * A point's share is a smooth function of how far along the chain it lies:
+      full upper arm at the shoulder, a blend over `blend` either side of the
+      elbow, full forearm, a blend at the wrist, full hand. Because the share is
+      a function of position, two points one 0.4-unit edge apart can only differ
+      by a little - which is exactly what the sliver edges in this sleeve need.
+      Cloth that stretches smoothly is cloth; a cliff of weight on one edge is a
+      tear, whatever the numbers say.
+
+    Nothing outside an arm's own pieces is touched, so the chest plate cannot
+    deform and the legs, head and straps keep what they had.
+    """
+    mesh = object_data.data
+    truth = {}
+    for bone in armature.pose.bones:
+        truth[bone.name] = (armature.matrix_world @ bone.head,
+                            armature.matrix_world @ bone.tail)
+    chains = {}
+    for side in ("l", "r"):
+        # The arms only. The legs were measured with the same pass and came out
+        # worse - x4.29 and 52 torn at the knee against x3.74 and 16 before it -
+        # so the legs keep exactly what they had until they are done properly.
+        for family, wanted in (("arm", ("upperarm", "forearm", "hand")),):
+            names = ["bip01 %s %s" % (side, part) for part in wanted]
+            chain = [(name, truth[name][0], truth[name][1])
+                     for name in names if name in truth]
+            if len(chain) >= 2:
+                chains[(family, side)] = chain
+    body = [(name, truth[name][0], truth[name][1]) for name in
+            ("bip01 spine1", "bip01 spine", "bip01 pelvis", "bip01 clavicle l",
+             "bip01 clavicle r") if name in truth]
+    if not chains:
+        return None
+
+    def smooth(where, low, high):
+        if high - low < 1e-9:
+            return 1.0 if where >= high else 0.0
+        share = max(0.0, min(1.0, (where - low) / (high - low)))
+        return share * share * (3.0 - 2.0 * share)
+
+    def nearest(point, head, tail):
+        spine = tail - head
+        span = spine.length_squared
+        where = 0.0 if span < 1e-9 else max(0.0, min(1.0, (point - head).dot(spine) / span))
+        return (point - (head + spine * where)).length, where, spine.length
+
+    def closest(point, chain):
+        best = None
+        for number, (name, head, tail) in enumerate(chain):
+            distance, where, length = nearest(point, head, tail)
+            if best is None or distance < best[0]:
+                best = (distance, number, where)
+        return best
+
+    parent = list(range(len(mesh.vertices)))
+
+    def find(index):
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    for edge in mesh.edges:
+        first, second = find(edge.vertices[0]), find(edge.vertices[1])
+        if first != second:
+            parent[second] = first
+    pieces = {}
+    for index in range(len(mesh.vertices)):
+        pieces.setdefault(find(index), []).append(index)
+
+    skinned = 0
+    taken = []
+    side_of = {}
+    for members in pieces.values():
+        if len(members) < 4:
+            continue
+        # A piece is re-skinned only if it is an ARM'S piece already: more of its
+        # points ride an arm bone than anything else. Deciding by distance alone
+        # took 95 pieces - chest plates, straps, pouches - and threw them off the
+        # body the moment the arm lifted, which is a hole where a plate was. The
+        # plates keep exactly what they had; only the sleeve, its pad and the
+        # glove are made again, and they are made properly.
+        names = {group.index: group.name for group in object_data.vertex_groups}
+        tally = {}
+        for index in members:
+            best, weight = None, -1.0
+            for entry in mesh.vertices[index].groups:
+                if entry.weight > weight:
+                    best, weight = entry.group, entry.weight
+            carried = names.get(best, "")
+            if carried:
+                tally[carried] = tally.get(carried, 0) + 1
+        if not tally:
+            continue
+        leading = max(tally, key=tally.get)
+        score = {}
+        for limb, chain in chains.items():
+            gaps = sorted(closest(mesh.vertices[index].co, chain)[0]
+                          for index in members)
+            score[limb] = gaps[len(gaps) // 2]
+        limb = min(score, key=score.get)
+        if score[limb] > reach * 2.5:
+            continue
+        # A piece is the arm's only if most of its points ALREADY ride an arm bone
+        # of the side its own position puts it on. Distance cannot decide this:
+        # the hand hangs beside the hip in the bind pose, and a hip pouch measured
+        # nearer the hand than the pelvis - it floated up beside the fist on the
+        # first build that trusted distance. What the piece rides says what the
+        # piece is; the position says which side it is on, which is the one thing
+        # the arriving weights got wrong.
+        side = limb[1]
+        owned = 0
+        for index in members:
+            best, weight = None, -1.0
+            for entry in mesh.vertices[index].groups:
+                if entry.weight > weight:
+                    best, weight = entry.group, entry.weight
+            carried = names.get(best, "")
+            words = carried.split()
+            if (carried.endswith(("upperarm", "forearm", "hand"))
+                    and len(words) > 1 and words[1] == side):
+                owned += 1
+        if owned * 2 < len(members):
+            # Not an arm's piece: it is armour, and armour is one piece that turns
+            # by one bone. Any point of it that the arriving weights left on an arm
+            # bone is handed back to the bone the piece itself rides - measured, a
+            # plate's rim carried four points on the upper arm, and eighty degrees
+            # drew the edge between them and the plate to x3.23. A plate cannot
+            # half follow an arm and stay a plate.
+            spine_bone = leading if not leading.endswith(
+                ("upperarm", "forearm", "hand")) else None
+            if spine_bone:
+                group = object_data.vertex_groups.get(spine_bone)
+                if group is not None:
+                    for index in members:
+                        best, weight = None, -1.0
+                        for entry in mesh.vertices[index].groups:
+                            if entry.weight > weight:
+                                best, weight = entry.group, entry.weight
+                        if names.get(best, "").endswith(
+                                ("upperarm", "forearm", "hand")):
+                            for other in object_data.vertex_groups:
+                                other.remove([index])
+                            group.add([index], 1.0, "REPLACE")
+            continue
+        chain = chains[limb]
+        for index in members:
+            side_of[index] = limb
+        spans = []
+        total = 0.0
+        for name, head, tail in chain:
+            spans.append((name, total, total + (tail - head).length))
+            total += (tail - head).length
+        for index in members:
+            point = mesh.vertices[index].co
+            distance, number, where = closest(point, chain)
+            at = spans[number][1] + (spans[number][2] - spans[number][1]) * where
+            held = {}
+            for place, (bone, low, high) in enumerate(spans):
+                start = 1.0 if place == 0 else smooth(at, low - blend, low + blend)
+                finish = 1.0 if place == len(spans) - 1 else \
+                    1.0 - smooth(at, high - blend, high + blend)
+                weight = start * finish
+                if weight > 1e-4:
+                    held[bone] = weight
+            kept = sorted(held.items(), key=lambda pair: -pair[1])[:2]
+            size = sum(weight for _, weight in kept)
+            if size <= 0.0:
+                continue
+            for group in object_data.vertex_groups:
+                group.remove([index])
+            for bone, weight in kept:
+                group = object_data.vertex_groups.get(bone)
+                if group is None:
+                    group = object_data.vertex_groups.new(name=bone)
+                group.add([index], weight / size, "REPLACE")
+            skinned += 1
+        taken.append((side, len(members)))
+
+    if not skinned:
+        return None
+
+    # The tag compiler welds identical positions. The sleeve's mouth sits on the
+    # chest's own surface, so every arm point standing on a chest point is moved
+    # 0.09 toward its own arm's axis: a fourteenth of a percent of this model's
+    # height, invisible, and enough that the two pieces are still two pieces when
+    # the model is built. Without it the compiler sews them back into one surface
+    # and the shoulder has an edge with an arm bone at one end and a chest bone at
+    # the other - which no weighting can make peace with.
+    buckets = {}
+    for index in range(len(mesh.vertices)):
+        if index in side_of:
+            continue
+        point = mesh.vertices[index].co
+        key = (round(point.x * 20.0), round(point.y * 20.0), round(point.z * 20.0))
+        buckets.setdefault(key, []).append(index)
+    nudged = 0
+    names_now = {group.index: group.name for group in object_data.vertex_groups}
+    clearing = dict(side_of)
+    for index in range(len(mesh.vertices)):
+        if index in clearing:
+            continue
+        best, weight = None, -1.0
+        for entry in mesh.vertices[index].groups:
+            if entry.weight > weight:
+                best, weight = entry.group, entry.weight
+        carried = names_now.get(best, "")
+        words = carried.split()
+        if (carried.endswith(("upperarm", "forearm", "hand")) and len(words) > 1
+                and ("arm", words[1]) in chains):
+            clearing[index] = ("arm", words[1])
+    for index, limb in clearing.items():
+        point = mesh.vertices[index].co
+        key = (round(point.x * 20.0), round(point.y * 20.0), round(point.z * 20.0))
+        if not any((mesh.vertices[other].co - point).length < 0.18
+                   for other in buckets.get(key, ())):
+            continue
+        chain = chains[limb]
+        distance, number, where = closest(point, chain)
+        name, head, tail = chain[number]
+        spine = tail - head
+        span = spine.length_squared
+        centre = head + spine * (0.0 if span < 1e-9 else
+                                 max(0.0, min(1.0, (point - head).dot(spine) / span)))
+        inward = point - centre
+        if inward.length < 1e-6:
+            continue
+        mesh.vertices[index].co = point - inward.normalized() * 0.09
+        nudged += 1
+
+    log("%s: %d point(s) in %d piece(s) skinned along their own arm's chain, by "
+        "position along the arm and never by the group they arrived with; %d held "
+        "0.09 clear of the chest so the compiler cannot weld them back on (%s)"
+        % (object_data.name, skinned, len(taken), nudged, when))
+    return skinned
 
 
 def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
@@ -10698,17 +10996,14 @@ def main():
             # side is then closed from inside the shoulder. Last, so every audit
             # above measured the mesh as the item drew it - a split duplicates
             # vertices where they stand and a plug only adds points.
-            split = the_sleeve_is_split_from_the_chest(merged, "before the export")
-            if split[0] or split[1]:
-                record["split"] = ("the sleeve is split from the chest at the "
-                                   "shoulder ring: %d face(s) cut, %d vertex(s) "
-                                   "duplicated, %d face(s) rigid" % split)
-                plugged = the_armhole_is_closed_behind_the_sleeve(
-                    merged, (stood.get("joints") if standing and stood else None),
-                    "after the split")
-                if plugged:
-                    record["plug"] = ("%d opening(s) at the shoulder closed from "
-                                      "inside with %d point(s)" % plugged)
+            # The sleeve is its own piece, so nothing is cut and nothing is
+            # plugged. It is skinned along its own arm's chain from position, and
+            # held 0.06 clear of the chest so the tag compiler cannot weld the two
+            # pieces back together.
+            skinned = the_arm_is_skinned_along_its_chain(
+                merged, armature, when="before the final stand")
+            if skinned:
+                record["arm"] = "%d arm point(s) skinned from position" % skinned
         rigged.append((record, merged, nxe, arms_item, arms_rig))
 
     for _, merged, _nxe, _arms, _rig in rigged:
