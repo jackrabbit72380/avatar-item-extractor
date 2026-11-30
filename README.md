@@ -1589,21 +1589,24 @@ biped's own animations showed - squashing, ripping, tearing across the whole bod
 Both the shaping and the check now run one battery, `BODY_POSES` in
 `src/halo_pose.py`: 13 poses bending the hips, knees, ankles, spine, spine1,
 neck, head, clavicles and arms. Shaped against all of them, the worst edge over
-the whole body fell from **x12.74 with 248 edges past x3 to x3.22 with 6**.
+the whole body fell from **x12.74 with 248 edges past x3 to x3.22 with 6**, as
+measured then - every build kept in the repository (v250 onward) reads x3.74.
 
 The residue is geometric, not a weighting failure. Halo's hip bone sits at the
 same height as its pelvis, and its knee is 0.15 m from this avatar's at every
 uniform scale the model can take - so a 90 degree knee bend must stretch the band
-between hip and knee by that offset. The check holds the body to a regression bar
-(x3.9, at most 18 edges) that states what the shipped model measures - x3.74 with
-16, on a build whose legs no pass has touched - rather than a number the legs
-would have to be re-skinned to reach. It used to read x3.5 and 12, from x3.22 and
-6 measured when the shaping pass was written; v258 closed that gap by re-skinning
-6,182 leg vertices, the number went green at x3.31 and the legs came apart in the
-render. The check now also exits non-zero when any of its four results fails, so
-a red line cannot print inside a green exit. The trade shows in the arm poses:
-shaping over thirteen poses instead of one arm pair costs about half an edge at
-45 degrees.
+between hip and knee by that offset. So the battery is a regression guard, not a
+target: its bar lives in `tools/test_halo_skin.py` (`BODY_STRETCH_BAR`,
+`BODY_TORN_BAR`) and sits outside the band the model actually measures across
+builds, so it catches a real regression instead of the metric's own noise. The
+script now exits non-zero when any of its four results fails, so a red line cannot
+print inside a green exit. That distinction is not academic: the old bar said x3.5
+and 12, the model measures x3.74 with 16 to 20, and v258 closed the gap by
+re-skinning 6,182 leg vertices and moving 652 leg points - the number went green
+at x3.31 with 8 and the legs came apart in the render, because an edge-stretch
+count cannot see a plate leave a shin. The trade shows in the arm poses: shaping
+over thirteen poses instead of one arm pair costs about half an edge at 45
+degrees.
 
 ## A body is scaled, never fitted
 
