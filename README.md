@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v231.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v232.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -98,9 +98,9 @@ Test Item\
                         from, and a stale one left here by an earlier build
                         would otherwise never be replaced
             animations\  empty until there are animation files to put here
-            collision\  Test Item collision.jms, Test Item physics.jms  the two
-                        non-model sources; the compile script copies one at a
-                        time into physics\, which tool.exe scans
+            collision\  Test Item collision.jms  the one non-model source; the
+                        compile script copies it into physics\, the one place
+                        tool.exe reads it, and deletes it again
             source\     Test Item - halo.blend, .fbx  what the model came from,
                         and nothing else - no .jms, which is compiled from
                         models\
@@ -1369,7 +1369,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v231.bat` and
+`Extract UNSC Marine Armor Avatar-v232.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1384,7 +1384,7 @@ skinned to them, and without them nothing can be rigged.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v231.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v232.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1434,9 +1434,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v231.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v232.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v231.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v232.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
@@ -1767,17 +1767,18 @@ are the rules the toolchain enforces rather than choices this build makes:
   ([thread](https://halomaps.haloman30.com/index.cfm?page=topic&topicID=50736)).
 * **A biped needs a collision model tag, and its regions must match the
   gbxmodel's** - otherwise "the object will not be collidable". Collision
-  geometry is its own JMS compiled with `tool collision-geometry`, and physics
-  is another (`tool physics`, spheres linked to the pelvis)
+  geometry is its own JMS compiled with `tool collision-geometry`
   ([thread](https://halomaps.haloman30.com/index.cfm?page=topic&topicID=48038)).
 
-Both are written now. Each build folder carries them in `collision\`, and the
-compile script copies one at a time into `physics\`, which `tool.exe` scans:
+The collision model is written. There is no physics model and no `physics\`
+folder in the build: the biped this suit is worn on - Master Chief's own - links
+no physics tag, so a physics file would be one nothing reads. Each build folder
+carries the collision source in `collision\`, and the compile script copies it
+into `physics\`, which `tool.exe` scans, for the one verb that reads it there:
 
 | file | compiled by | becomes |
 |---|---|---|
 | `<item> collision.jms` | `tool collision-geometry "<item>"` | `tags\<item>\<item>.model_collision_geometry` |
-| `<item> physics.jms` | `tool physics "<item>"` | `tags\<item>\<item>.physics` |
 
 The collision model is **14 closed boxes**, one per body part, each from the
 vertices that ride that bone at weight 0.5 or more: no plate-sized pieces, no
@@ -1786,21 +1787,14 @@ overlaps least, so pieces come out with a gap rather than a shared face), every
 face wound outward and every face given a material, all twelve triangles of a
 box sharing their eight positions - the rules the collision compiler checks. It
 carries the model's own node block and its header checksum, and names the one
-region the model names, which is what stops "region counts don't match". The
-physics model is three spheres with no node offset - pelvis, radius 11.42 units,
-and one under each foot, radius 10.77: a biped stands on its spheres, and with
-only the pelvis one the origin was the sole thing at floor height and the
-character sank into the terrain - a marker's translation is read in its node's frame and the
-pelvis frame is turned 120 degrees, so zero is the one offset that cannot be
-misplaced.
+region the model names, which is what stops "region counts don't match". 
 
-The compile script runs both verbs and parks the two source files as `.keep`
-while each runs, because `tool.exe` imports whatever `.JMS` it finds in
-`physics\`. Then, in Guerilla on your biped tag:
+The compile script copies the collision source into `physics\` and deletes it
+again afterwards, because `tool.exe` imports whatever `.JMS` it finds there.
+Then, in Guerilla on your biped tag:
 
 1. **collision model** - point it at `<item>\<item>.model_collision_geometry`.
-2. **physics** - point it at `<item>\<item>.physics`.
-3. Leave **model** and **animation graph** as they are
+2. Leave **physics** empty, and **model** and **animation graph** as they are
    (`<item>\<item>` and `characters\cyborg\cyborg.model_animations`).
 
 Nothing else changes: the three tags share one node list checksum, so the biped

@@ -17,7 +17,6 @@ rem
 rem    tool bitmaps "<build>\bitmaps"    .tif -> .bitmap tags
 rem    tool model   "<build>"            .jms -> .gbxmodel
 rem    tool collision-geometry "<build>" .jms -> .model_collision_geometry
-rem    tool physics "<build>"            .jms -> .physics
 rem
 rem  This file is written beside the builds as "Compile <item> Avatar.bat", named
 rem  after the item it compiles, and it runs from there. A kit already unpacked
@@ -227,21 +226,22 @@ rem  graph's 42. It is matched by name instead, so the arms' exporter refuses
 rem  any bone outside Halo's 37: a renamed rig fails the arms export and names
 rem  the nodes rather than writing a model no weapon graph can match. Leave the
 rem  arms on the globals reference and nowhere else.
-rem  A biped is not collidable without a collision model and a physics tag, and
-rem  tool.exe reads both from physics\ inside this same source folder:
-rem  collision-geometry and physics each look for <item>.JMS there. Both are
-rem  written by the extractor with this model's own node block, so all three
-rem  tags carry one node list checksum, and the collision model names the one
-rem  region the model names - the two checks tool.exe fails with "node list
-rem  checksum ... don't match" and "region counts don't match".
+rem  A biped's collision model is compiled from one file that tool.exe reads at
+rem  data\<item>\physics\<item>.JMS - collision-geometry is the verb, and the
+rem  gbxmodel it builds points at the tag it writes. It is written by the
+rem  builder with this model's own node block, so both tags carry one node list
+rem  checksum, and it names the one region the model names - the two checks
+rem  tool.exe fails with "node list checksum ... don't match" and "region
+rem  counts don't match".
 rem
-rem  physics\ is a folder tool.exe SCANS: every .JMS in it is imported, and a
-rem  build folder is reused between runs, so a file left behind by an earlier
-rem  version is compiled again - a stale physics.JMS silently puts the old body
-rem  back on the biped. So the two sources live in collision\, physics\ is
-rem  emptied first, and only the one file being compiled is put in it, then
-rem  removed. They are kept out of models\ and source\: source\ is the .blend
-rem  and .fbx the model came from, and models\ is where the one model .jms sits.
+rem  No physics model is compiled. The biped this suit is worn on - Master
+rem  Chief's own - links no physics tag, so a physics.jms would be a file
+rem  nothing reads and a second body on the biped, and every build that stood
+rem  him right in game had none. physics\ is a folder tool.exe SCANS, so it is
+rem  emptied before the one collision file is put in it and removed again after
+rem  the verb runs. That file is kept in collision\, out of models\ and source\:
+rem  source\ is the .blend and .fbx the model came from, and models\ is where
+rem  the one model .jms sits.
 set "PHYS=%HEK%\data\%BUILD%\physics"
 set "COLL=%HEK%\data\%BUILD%\collision"
 if not exist "%PHYS%" mkdir "%PHYS%" >>"%LOG%" 2>&1
@@ -253,13 +253,6 @@ if exist "%COLL%\%BUILD% collision.jms" (
   echo -- collision geometry "%BUILD%" >>"%LOG%"
   tool.exe collision-geometry "%BUILD%" >>"%LOG%" 2>&1
   if errorlevel 1 echo   collision geometry reported an error for %BUILD% - see the log, and any .wrl beside it
-  del /Q "%PHYS%\%BUILD%.jms" >>"%LOG%" 2>&1
-)
-if exist "%COLL%\%BUILD% physics.jms" (
-  copy /Y "%COLL%\%BUILD% physics.jms" "%PHYS%\%BUILD%.jms" >>"%LOG%" 2>&1
-  echo -- physics "%BUILD%" >>"%LOG%"
-  tool.exe physics "%BUILD%" >>"%LOG%" 2>&1
-  if errorlevel 1 echo   physics reported an error for %BUILD% - see the log
   del /Q "%PHYS%\%BUILD%.jms" >>"%LOG%" 2>&1
 )
 

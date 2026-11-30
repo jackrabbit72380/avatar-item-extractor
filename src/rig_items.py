@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v231"
-BUILD = "no .jms in source\, and the collision\ folder"
+VERSION = "v232"
+BUILD = "no physics file, and no .jms in source"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -260,7 +260,7 @@ def args():
     parsed = {"items": "extracted", "rig": None, "fp": None, "out": "rigged",
               "fbx": True, "jms": True, "name": None, "port": None,
               "keep_shape": False, "eyes_forward": True, "stand": True,
-              "limbs": False, "tag_prefix": True, "physics": False}
+              "limbs": False, "tag_prefix": True}
     index = 0
     while index < len(argv):
         word = argv[index]
@@ -279,8 +279,6 @@ def args():
         elif word == "--stand":
             parsed["stand"] = True
             index += 1
-        elif word == "--physics":
-            parsed["physics"] = True
             index += 1
         elif word == "--t-pose":
             parsed["stand"] = False
@@ -8824,9 +8822,9 @@ def export_jms(object_data, armature, path, arms=False, two_weights=True):
 def _jms_header(armature):
     """The node block and index, written the way tool.exe reads a .jms.
 
-    Shared by the collision and physics exports so both carry the session's own
-    node list - the same order, the same header checksum - and a biped whose
-    gbxmodel, collision model and physics all agree is one tool.exe will not
+    Shared by the collision export so it carries the session's own node list -
+    the same order, the same header checksum - and a biped whose gbxmodel and
+    collision model agree is one tool.exe will not
     refuse with "node list checksum ... don't match".
     """
     order, index_of, rows, checksum = jms_node_rows(armature)
@@ -9004,175 +9002,41 @@ def export_collision_jms(object_data, armature, path, material_name):
     return boxes
 
 
-def ground_audit(object_data, armature, boxes, spheres, index_of=None):
-    """The three heights a biped's feet can be placed by, measured together.
+def ground_audit(object_data, armature, boxes, index_of=None):
+    """The two heights a biped's feet can be placed by, measured together.
 
     What stands a Halo CE biped on the floor is one of these, and they have to
     agree or the character is drawn at the wrong height:
 
     * the mesh's own lowest point, which is what the .jms writes as a vertex;
     * the collision model's lowest point, which is where the engine's own
-      collision puts his feet;
-    * the lowest physics sphere's bottom, node origin minus its radius - the
-      pellet the biped stands on.
+      collision puts his feet.
 
-    All three in armature space, which is the space the .jms node block is
-    written in. Master Chief's own model has his soles on zero, so anything
-    that is not zero here is the difference between him and the marine.
+    There is no third number here. This build writes no physics model - the
+    biped it is worn on links no physics tag - so there is no sphere to measure
+    and none is printed; a made-up figure would read as a measurement.
+
+    Both in armature space, which is the space the .jms node block is written
+    in. Master Chief's own model has his soles on zero, so anything that is not
+    zero here is the difference between him and the marine.
     """
     inverse = armature.matrix_world.inverted()
     world = object_data.matrix_world
     soles = min((inverse @ (world @ vertex.co))[2]
                 for vertex in object_data.data.vertices)
     collided = min(low[2] for _node, low, _high in boxes) if boxes else soles
-    lowest = None
-    # Node numbers are Halo's own 19-node order, not Blender's bone order -
-    # measuring a foot sphere against Blender's index 8 read the pelvis.
-    order = (index_of if index_of is not None else
-             {bone.name: number for number, bone in enumerate(armature.data.bones)})
-    for node, radius in spheres:
-        bone = next((name for name, number in sorted(order.items())
-                     if number == node), None)
-        if bone is None or armature.data.bones.get(bone) is None:
-            continue
-        centre = (armature.matrix_world @ armature.data.bones[bone].head_local)[2]
-        bottom = centre - radius
-        lowest = bottom if lowest is None else min(lowest, bottom)
-    line = ("mesh soles %.2f, collision bottom %.2f, lowest physics sphere "
-            "bottom %.2f, pelvis node %.3f"
-            % (soles, collided, -1.0 if lowest is None else lowest,
+    line = ("mesh soles %.2f, collision bottom %.2f, pelvis node %.3f"
+            % (soles, collided,
                armature.data.bones["bip01 pelvis"].head_local[2]
                if armature.data.bones.get("bip01 pelvis") else 0.0))
     log("ground: %s - these are what place his feet; the mesh's own lowest "
-        "point is the .jms vertex, the collision bottom is the engine's contact "
-        "and the sphere bottom is the pellet a biped stands on" % line)
+        "point is the .jms vertex and the collision bottom is the engine's "
+        "contact" % line)
     if abs(soles) > 0.05:
         log("ground: the mesh does not stand on zero - its lowest point is "
             "%.2f units off the floor, so the model is lifted or sunk by that "
             "much before any tag is read" % soles)
     return line
-
-
-def biped_spheres(armature, index_of, boxes=None):
-    """The physics spheres a standing biped needs, measured off the RIG.
-
-    A physics model belongs to the biped, not to the costume worn on it, and the
-    rig this tool ships is Halo's own cyborg skeleton - the same block
-    characters\\cyborg carries. So these are Master Chief's own numbers, read
-    off his bones rather than invented from whatever mesh is being put on him:
-
-    * the two FOOT nodes stand on the floor, so each sphere's radius is the
-      node's own height over it - 6.878 and 6.877 - and its bottom lands on
-      zero by construction, which is what puts the soles on the ground;
-    * the PELVIS is the node every other bone hangs from, and its sphere is half
-      the distance between the two hip joints - 4.219 of an 8.437-wide pelvis -
-      which is the body the engine collides, not the width of a costume's arms.
-
-    Those three are the standing numbers, and they are enough for a biped that
-    is on its feet: a live one is held up by its tag's physics pill. A DEAD one
-    is not - the corpse is a lump of these points dropped on the terrain, and
-    three pellets leave 2.5 m of body with nothing to rest on between the hips
-    and the boots, so it goes through the floor. ``boxes`` is the collision
-    body, one piece per node: every piece gets a sphere at the node it rides,
-    as thick as the piece is, so the body that falls is the body that stood.
-    Nothing here is scaled by the item, so a costume cannot make the biped
-    taller, wider or heavier than the character it is worn on.
-    """
-    matrix = armature.matrix_world
-    pelvis = armature.data.bones.get("bip01 pelvis")
-    if pelvis is None or pelvis.name not in index_of:
-        return []
-    left = armature.data.bones.get("bip01 l thigh")
-    right = armature.data.bones.get("bip01 r thigh")
-    if left is not None and right is not None:
-        hips = ((matrix @ left.head_local) - (matrix @ right.head_local)).length / 2.0
-    else:
-        hips = 0.0
-    spheres = [(index_of[pelvis.name], max(hips, 1.0))]
-    for name in ("bip01 l foot", "bip01 r foot"):
-        foot = armature.data.bones.get(name)
-        if foot is None or name not in index_of:
-            continue
-        height = (matrix @ foot.head_local).z        # the floor is the model's 0
-        spheres.append((index_of[name], max(height, 1.0)))
-    if not boxes:
-        return spheres
-    seen = {node for node, _radius in spheres}
-    for node, low, high in boxes:
-        if node in seen:
-            continue
-        name = next((bone for bone, number in index_of.items()
-                     if number == node), None)
-        bone = armature.data.bones.get(name) if name else None
-        if bone is None:
-            continue
-        # The piece's own thickness, measured across it. The sphere cannot be
-        # thicker than the node is high, or its bottom would hang under the
-        # sole and the corpse would rest on something the model does not have.
-        thickness = max(high[axis] - low[axis] for axis in range(3)) / 2.0
-        height = (matrix @ bone.head_local).z
-        spheres.append((node, max(min(thickness, height), 1.0)))
-        seen.add(node)
-    return spheres
-
-
-def export_physics_jms(object_data, armature, path, material_name, boxes):
-    """A physics model as tool.exe reads one: spheres, linked to the pelvis.
-
-    ``tool physics <dir>`` reads the same ``physics\\<dir>.JMS`` and imports the
-    markers as collision spheres - a marker is a sphere to it and its radius is
-    the radius the sphere gets. Physics does not animate, so every sphere rides
-    the pelvis, and the pelvis sphere is the pill a biped stands on.
-    """
-    out, index_of, rows = _jms_header(armature)
-    out.append("1")
-    out.append("%s\t<none>" % " ".join(str(material_name).split()))
-    # Spheres at each part's own node origin, with no offset: a marker's
-    # translation is read in its node's frame, and those frames are turned -
-    # the pelvis 120 degrees - so the one translation that cannot be misplaced
-    # is zero. A biped needs them under the feet as well as at the hips: the
-    # feet spheres are what it stands on, and without them the origin is the
-    # only thing touching the floor and the character sinks into it.
-    # A sphere's bottom is what the biped stands on, so its radius is measured
-    # from the ankle down to the sole, not across the foot and not from the
-    # boot's height. Half the foot's width made a sphere wider than the ankle is
-    # high, its bottom sank below the ground and the engine lifted the whole
-    # character to clear it - the floating feet. Half the boot's height is the
-    # opposite mistake: the sphere then ends midway up the boot, so the engine
-    # drops the biped until that midpoint is on the floor and the feet stand in
-    # it. The sole is the lowest vertex of the body, and the ankle is the foot
-    # node's own origin, so the radius is the distance between the two.
-    # Measured off the rig, not off the mesh: the numbers below are Master
-    # Chief's own, because the rig is Halo's cyborg skeleton (see
-    # biped_spheres). The costume's width, height and hands have no say in a
-    # biped's physics body.
-    # v209 gave every piece of the body its own sphere, so a corpse would have
-    # something to lie on. In game the LIVING biped then stood with the terrain
-    # at his hips - worse than before - so the shipped body goes back to the
-    # three spheres measured off the rig: the pelvis and the two feet.
-    # biped_spheres still takes the boxes, so the per-piece body is ready to go
-    # back on the moment there is a measurement that says it belongs.
-    spheres = biped_spheres(armature, index_of)
-    if not spheres:
-        return []
-    out.append("%d" % len(spheres))
-    for number, (node, radius) in enumerate(spheres):
-        out.append("physics%d\t-1\t%d\t0.000000\t0.000000\t0.000000"
-                   "\t1.000000\t0.000000\t0.000000\t0.000000\t%.6f"
-                   % (number, node, radius))
-    out.append("1")
-    out.append("unnamed")
-    out.append("0")                    # no vertices
-    out.append("0")                    # no faces
-    _jms_write(path, out)
-    log("physics: %d sphere(s) - pelvis %.2f units (half the hip joints' "
-        "separation), each foot %.2f (the foot node's height over the floor, "
-        "so its bottom lands on zero). The per-piece body is not written: in "
-        "game it put the living biped's hips at the terrain"
-        % (len(spheres), spheres[0][1], spheres[1][1] if len(spheres) > 1
-           else spheres[0][1]))
-    log("wrote %s" % os.path.basename(path))
-    return spheres
 
 
 def face_camera(centre, tall):
@@ -9705,10 +9569,11 @@ def hek_folders(out, stem):
     would be a folder of files no tag points at. The .jms sits in the model
     folder itself, because that is the one folder tool.exe compiles; source\
     holds only the file the model was exported from - the .blend and the .fbx -
-    so nothing in it is ever compiled twice. The collision and physics sources
-    are not models and do not belong in models\ either: they go in collision\,
-    which no tool scans, and the compile script copies one at a time into
-    physics\ where the collision and physics verbs look for it.
+    so nothing in it is ever compiled twice. The collision source is not a
+    model and does not belong in models\ either: it goes in collision\, which
+    no tool scans, and the compile script copies it into physics\ for the one
+    verb that reads it there. There is no physics\ folder in the build: the
+    biped this suit is worn on links no physics tag.
 
     Both orders are made here, by the same code, so pc\ and xbox\ cannot come
     out with different folders - and each order's bitmaps hold that order's own
@@ -9722,7 +9587,6 @@ def hek_folders(out, stem):
                 "bitmaps": os.path.join(item_dir, "bitmaps"),
                 "models": os.path.join(item_dir, "models"),
                 "animations": os.path.join(item_dir, "animations"),
-                "physics": os.path.join(item_dir, "physics"),
                 "collision": os.path.join(item_dir, "collision"),
                 "source": os.path.join(item_dir, "source"),
                 "fp": os.path.join(item_dir, "fp"),
@@ -10691,77 +10555,26 @@ def main():
                 # folder of files the model came from.
                 record["jms_errors"] = export_jms(
                     merged, armature, os.path.join(models_dir, jms_name(stem)))
-                # A biped is not collidable without these two, and tool.exe
-                # reads both from physics\ in the same source folder its model
-                # came from. Only the pc tree is built here; the compile script
-                # copies the finished folder into the kit either way.
-                physics_dir = folders["pc"]["physics"]
+                # A biped's collision model is not the costume's: tool.exe
+                # `collision-geometry` reads one file, data\<item>\physics\
+                # <item>.JMS, and the gbxmodel it compiles points at the tag.
+                # Only that one is written. No physics model is written at all:
+                # the biped this suit is worn on - Master Chief's own - links no
+                # physics tag, so a physics.jms would be a file nothing reads,
+                # and every build that stood him right in game had none.
                 material = (merged.material_slots[0].material.name
                             if merged.material_slots
                             and merged.material_slots[0].material
                             else "material")
                 try:
-                    # physics\ is a folder tool.exe SCANS: every .JMS in it is
-                    # imported, and this build folder is reused between runs,
-                    # so a file an earlier version wrote is compiled again - a
-                    # stale physics.JMS puts the old body back on the biped and
-                    # nothing on screen says so. The two sources live in
-                    # source\ and the compile script copies in one at a time;
-                    # this clears what previous builds left in physics\ so the
-                    # folder cannot keep a body of its own.
-                    for stale in sorted(os.listdir(physics_dir)):
-                        if stale.lower().endswith((".jms", ".keep")):
-                            os.remove(os.path.join(physics_dir, stale))
-                            log("physics: removed %s, left in physics\\ by an "
-                                "earlier build - a file there is compiled "
-                                "again whether it was meant to be or not"
-                                % stale)
                     boxes = export_collision_jms(
                         merged, armature,
                         os.path.join(collision_dir,
                                      "%s collision.jms" % stem),
                         material)
-                    # The physics tag is OFF by default - it is the one thing
-                    # that has moved his feet. Every build that stood him right
-                    # was made before a physics tag existed, and since then the
-                    # only number that changed his height in game is this one:
-                    # the sphere set at v206, and the nineteen-sphere body at
-                    # v209 that put his hips at the terrain. A costume build
-                    # cannot measure its way to Master Chief's mass points, so
-                    # no physics.jms is written at all, and the compile script
-                    # only runs `tool physics` when that file is there - which
-                    # leaves the biped standing on whatever it stood on when it
-                    # worked. --physics writes it again.
-                    spheres = []
-                    if options.get("physics"):
-                        spheres = export_physics_jms(
-                            merged, armature,
-                            os.path.join(collision_dir,
-                                         "%s physics.jms" % stem),
-                            material, boxes)
-                    else:
-                        # The source folder is read by the compile script, so a
-                        # physics.jms an earlier version left in it would be
-                        # compiled again - the same staleness as physics\, one
-                        # folder over. Remove it before saying anything about
-                        # what this build wrote.
-                        stale_body = os.path.join(collision_dir,
-                                                  "%s physics.jms" % stem)
-                        if os.path.exists(stale_body):
-                            os.remove(stale_body)
-                            log("physics: removed %s - this build writes none, "
-                                "and the compile script compiles whatever .jms "
-                                "it finds in collision\\"
-                                % os.path.basename(stale_body))
-                        record["physics"] = ("not written - the biped keeps the "
-                                             "physics it already had")
-                        log("physics: not written - every build that stood him "
-                            "right had none, and the sphere set is the only "
-                            "number that has moved his feet since")
                     record["collision"] = len(boxes)
                     record["ground"] = ground_audit(
-                        merged, armature, boxes, spheres,
-                        _jms_header(armature)[1])
+                        merged, armature, boxes, _jms_header(armature)[1])
                 except Exception as problem:  # noqa: BLE001 - a biped can still render
                     record["collision_errors"] = ("%s: %s"
                                                   % (type(problem).__name__, problem))

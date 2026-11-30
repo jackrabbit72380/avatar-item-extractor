@@ -1,0 +1,20 @@
+rem  v232 - the build no longer makes a physics model, a physics file or a
+rem  physics\ folder. The biped this suit is worn on - Master Chief's own - links
+rem  no physics tag, so a physics.jms was a file nothing read and a second body
+rem  on the biped, and every build that stood him right in game had none. The
+rem  --physics flag, the sphere exporter and the compile script's `tool physics`
+rem  step are gone with it, and the ground line in report.txt no longer prints a
+rem  made-up sphere height: it reports the mesh's soles and the collision
+rem  bottom, which are the two numbers this build actually writes.
+rem
+rem  What is still built is the collision model, which is the one the gbxmodel
+rem  points at: data\<item>\collision\<item> collision.jms, copied by the compile
+rem  script into physics\ for `tool collision-geometry` and deleted again.
+rem
+rem  Still open, unchanged from v231 and not fixed: the arms. Halo's own
+rem  deformer on the shipped .jms (tools/test_halo_skin.py) tears one edge on the
+rem  outside of the left bicep from 1.38 to 10.44 units at eighty degrees of
+rem  shoulder, x7.56, 72 edges, with one end on bip01 l upperarm 1.0 and the
+rem  other on bip01 spine1 1.0 in the item's own weights. No change to that
+rem  binding ships until a measurement says the cause, not a guess.
+rem  Version : v231   build 2026-11-30 - no .jms in source\, and the collision\ folder

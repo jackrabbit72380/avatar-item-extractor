@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prove the biped's collision model and physics the way tool.exe reads them.
+"""Prove the biped's collision model the way tool.exe reads it.
 
 A biped is not collidable without two more tags, and tool.exe builds both from
 a .jms in the physics\\ folder of the same source directory the model came from:
@@ -16,7 +16,7 @@ Blender against the rig the build really uses:
     tag;
   * no two pieces overlap or touch, which is the rule that keeps a compiled
     collision model from producing "weird errors in game";
-  * the collision .jms, the physics .jms and the render model carry the same
+  * the collision .jms and the render model carry the same
     node block and the same header checksum, so tool.exe's "node list checksum
     ... don't match" check passes for all three;
   * both name one region, the same one the render model names, because tool.exe
@@ -171,21 +171,17 @@ def main():
 
     work = tempfile.mkdtemp(prefix="collision-")
     collision = os.path.join(work, "collision.jms")
-    physics = os.path.join(work, "physics.jms")
     rig.export_collision_jms(object_data, armature, collision, "test material")
-    rig.export_physics_jms(object_data, armature, physics, "test material", boxes)
 
     model = os.path.join(work, "model.jms")
     rig.export_jms(object_data, armature, model)
 
     render = flat(open(model, encoding="utf-8").read())
     collide = flat(open(collision, encoding="utf-8").read())
-    solid = flat(open(physics, encoding="utf-8").read())
     nodes = len(rows)
-    same = (render[0] == collide[0] == solid[0]
-            and render[1:1 + nodes] == collide[1:1 + nodes]
-            == solid[1:1 + nodes])
-    print("  %s the three .jms carry one node block and one checksum (%s)"
+    same = (render[0] == collide[0]
+            and render[1:1 + nodes] == collide[1:1 + nodes])
+    print("  %s the two .jms carry one node block and one checksum (%s)"
           % ("PASS" if same else "FAIL", render[0].split("\t")[1]))
     failed += 0 if same else 1
 
@@ -249,24 +245,10 @@ def main():
           % ("PASS" if face_ok else "FAIL", faces, vertices))
     failed += 0 if face_ok else 1
 
-    start, vertices = sections(solid)
-    faces = int(solid[start + vertices])
-    # The sphere line is the first of the marker block: name, -1, node,
-    # rotation, translation, radius.
-    at = 1 + nodes
-    at += 1 + int(solid[at])
-    spheres = int(solid[at])
-    sphere_line = solid[at + 1] if spheres else ""
-    radius = float(sphere_line.split("\t")[-1]) if spheres else 0.0
-    sphere_ok = vertices == 0 and faces == 0 and radius > 1.0
-    print("  %s the physics .jms holds a sphere on the pelvis, radius %.2f units"
-          % ("PASS" if sphere_ok else "FAIL", radius))
-    failed += 0 if sphere_ok else 1
-
     if failed:
         print("\nFAILED: %d check(s)" % failed)
     else:
-        print("\nPASS: collision and physics are what tool.exe reads")
+        print("\nPASS: the collision model is what tool.exe reads")
     return failed
 
 
