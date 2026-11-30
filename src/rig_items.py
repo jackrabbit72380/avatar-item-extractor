@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v257"
-BUILD = "each arm skinned along its own chain, from position"
+VERSION = "v258"
+BUILD = "arms and legs skinned from position along their own chains"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -3203,10 +3203,8 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
                             armature.matrix_world @ bone.tail)
     chains = {}
     for side in ("l", "r"):
-        # The arms only. The legs were measured with the same pass and came out
-        # worse - x4.29 and 52 torn at the knee against x3.74 and 16 before it -
-        # so the legs keep exactly what they had until they are done properly.
-        for family, wanted in (("arm", ("upperarm", "forearm", "hand")),):
+        for family, wanted in (("arm", ("upperarm", "forearm", "hand")),
+                               ("leg", ("thigh", "calf", "foot"))):
             names = ["bip01 %s %s" % (side, part) for part in wanted]
             chain = [(name, truth[name][0], truth[name][1])
                      for name in names if name in truth]
@@ -3295,16 +3293,14 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
         # piece is; the position says which side it is on, which is the one thing
         # the arriving weights got wrong.
         side = limb[1]
+        bones_here = {name for name, _, _ in chains[limb]}
         owned = 0
         for index in members:
             best, weight = None, -1.0
             for entry in mesh.vertices[index].groups:
                 if entry.weight > weight:
                     best, weight = entry.group, entry.weight
-            carried = names.get(best, "")
-            words = carried.split()
-            if (carried.endswith(("upperarm", "forearm", "hand"))
-                    and len(words) > 1 and words[1] == side):
+            if names.get(best, "") in bones_here:
                 owned += 1
         if owned * 2 < len(members):
             # Not an arm's piece: it is armour, and armour is one piece that turns
@@ -3313,8 +3309,10 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
             # plate's rim carried four points on the upper arm, and eighty degrees
             # drew the edge between them and the plate to x3.23. A plate cannot
             # half follow an arm and stay a plate.
-            spine_bone = leading if not leading.endswith(
-                ("upperarm", "forearm", "hand")) else None
+            every = set()
+            for limb_bones in chains.values():
+                every.update(name for name, _, _ in limb_bones)
+            spine_bone = leading if leading not in every else None
             if spine_bone:
                 group = object_data.vertex_groups.get(spine_bone)
                 if group is not None:
@@ -3323,8 +3321,7 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
                         for entry in mesh.vertices[index].groups:
                             if entry.weight > weight:
                                 best, weight = entry.group, entry.weight
-                        if names.get(best, "").endswith(
-                                ("upperarm", "forearm", "hand")):
+                        if names.get(best, "") in every:
                             for other in object_data.vertex_groups:
                                 other.remove([index])
                             group.add([index], 1.0, "REPLACE")
