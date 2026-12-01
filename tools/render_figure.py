@@ -10,8 +10,9 @@ three-quarters. tools/render_pose.py is the close-up tool: it zooms on a joint
 or a pad on purpose, so its framing is not evidence that the biped is whole.
 Pictures that showed no legs or a handless arm were made by fitting the camera
 to the object's bound box, which is the undeformed mesh; both tools now measure
-the deformed one, and a picture from either can no longer crop a limb by
-accident.
+the deformed one. The close-up modes of either tool still crop on purpose -
+that is what a close-up is - so only an unflagged whole-figure picture is
+evidence that the biped is whole.
 
 The joint is turned about its own head in the model's own space, which is what
 a joint does, so the pieces below it follow instead of being left behind.

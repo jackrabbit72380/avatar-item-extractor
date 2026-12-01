@@ -28,7 +28,6 @@ import os
 import subprocess
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
 
 # One fixed view of the left shoulder: orthographic, forty-five degrees round
 # from the front, centred on the shoulder joint. The window is the part of the

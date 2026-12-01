@@ -1520,6 +1520,17 @@ python3 tools/test_shoulder_gap.py "…/source/UNSC Marine Armor - halo.blend" -
 blender -b --factory-startup --python tools/render_figure.py -- "…/UNSC Marine Armor - halo.blend" /tmp/shots 80 60
 ```
 
+```sh
+python3 tools/test_shoulder_clearance.py "…/UNSC Marine Armor - halo.blend"
+```
+
+The gap as a distance rather than a picture: the closest vertex that rides an
+arm to the closest vertex that rides the torso, at rest and at eighty of
+shoulder with sixty of elbow. The shipped geometry measures 0.73 at rest and
+2.53 at eighty on the left, and 0.09 and 0.35 on the right - so the left
+shoulder is the one that opens, and a build that makes either side worse fails.
+`--bar` sets the limit, default 3.0.
+
 Draws the whole figure — head to boot, every piece — at rest and at eighty of
 shoulder and sixty of elbow, from the front, the side and three-quarters, and
 fits the camera to the deformed mesh rather than to the object's bound box. The
