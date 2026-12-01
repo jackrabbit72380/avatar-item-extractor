@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v281.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v283.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1368,7 +1368,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v281.bat` and
+`Extract UNSC Marine Armor Avatar-v283.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1386,10 +1386,14 @@ Before a build becomes a release, run every check that can stop it:
 python3 tools/release-check.py "/tmp/build"
 ```
 
-That is the `.jms` skinning and weights, the collision model against v263's
-stored copy, the shoulder by pixel and the shoulder by distance, all on the
-build folder that is about to be packed, and it exits non-zero if any of them
-fails. The collision step is there because from v264 to v278 the collision
+That is the `.jms` skinning and weights, the collision model (every body part has
+a box, and the file is the one pinned in `tools/fixtures`), the shoulder by pixel,
+the shoulder by distance and the clear distance between the leg plates, all on
+the build folder that is about to be packed, and it exits non-zero if any of them
+fails. The leg-seam bar is the number the shipped build measures today, so it is a
+regression guard and not a target: the legs are still 5.30 units apart at the
+right knee, which is one of the three breaks the model is accused of, and a build
+that closes one has to lower its bar in the same change. The collision step is there because from v264 to v278 the collision
 model carried two extra boxes over the shoulders and nothing in the repository
 noticed; every other check reads the model that is drawn. It exists because each of v264, v266 and v268
 shipped with a check passing that should have stopped it - not because the
@@ -1399,7 +1403,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v281.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v283.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1449,9 +1453,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v281.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v283.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v281.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v283.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
@@ -1594,8 +1598,13 @@ and each one was given a weight and put into the collision box of the bone it
 rode (the `.jms` writer already skipped them, so the shape drawn was never
 affected - the collision model was). They are deleted before the export
 (`drop_loose_points`), which changes no face, so nothing that is drawn changes,
-and the collision model is built from what is left: **15 boxes**, where two of
-the 17 earlier releases had were held up by stray points alone.
+and the collision model is built from what is left. That took two boxes away -
+including the hips, because no drawn point of this model was ever weighted to the
+pelvis - so a bone that must be solid and carries no weights now takes a box from
+the drawn points nearest it (`COLLISION_BODY_PARTS`), and the model ships
+**16 boxes**. Nothing is weighted differently for it: nailing the belt to the
+pelvis instead tore 42 edges at forty-five degrees of thigh, so that is not how
+the box was got back.
 
 ```sh
 python3 tools/test_halo_shape.py "…superhigh.jms" "…/UNSC Marine Armor.obj"
@@ -1897,10 +1906,11 @@ into `physics\`, which `tool.exe` scans, for the one verb that reads it there:
 |---|---|---|
 | `<item> collision.jms` | `tool collision-geometry "<item>"` | `tags\<item>\<item>.model_collision_geometry` |
 
-The collision model is **15 closed boxes**, one per body part that has
-geometry of its own, each from the vertices that ride that bone at weight 0.5 or
-more (points no face uses are deleted before this, so a box cannot be held up by
-something that is not drawn): no plate-sized pieces, no
+The collision model is **16 closed boxes**, one per part of a body a shot has to
+stop at, each from the vertices that ride that bone at weight 0.5 or more, or -
+for a part that carries no weights at all, which here is the pelvis - from the
+drawn points nearest that bone (points no face uses are deleted before this, so a
+box cannot be held up by something that is not drawn): no plate-sized pieces, no
 overlapping pieces (a pair that would overlap is pulled apart along the axis it
 overlaps least, so pieces come out with a gap rather than a shared face), every
 face wound outward and every face given a material, all twelve triangles of a

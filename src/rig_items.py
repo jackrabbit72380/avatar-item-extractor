@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v281"
-BUILD = "nothing added to the armour, no loose points, the collision model from real geometry"
+VERSION = "v283"
+BUILD = "no invented geometry, no loose points, every body part with collision, weights untouched"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -9266,6 +9266,18 @@ def _jms_write(path, lines):
 # intersects anything - which is why the split is done here and not hoped for.
 COLLISION_SKIN = 0.05          # a hand's width of clearance, in Halo units
 COLLISION_MIN_SIDE = 0.5       # a piece thinner than this is not worth a box
+COLLISION_MIN_POINTS = 20      # a part of a body needs this many points at least
+
+# The parts of a body a shot has to stop at. A bone in this list that is given
+# no weights still gets a box, from the drawn points nearest it; the collar bones
+# and the neck are not in the list, because the armour has no plate on either and
+# a box there is a box over a hole.
+COLLISION_BODY_PARTS = (
+    "bip01 pelvis", "bip01 spine", "bip01 spine1", "bip01 head",
+    "bip01 l thigh", "bip01 r thigh", "bip01 l calf", "bip01 r calf",
+    "bip01 l foot", "bip01 r foot", "bip01 l upperarm", "bip01 r upperarm",
+    "bip01 l forearm", "bip01 r forearm", "bip01 l hand", "bip01 r hand",
+)
 
 
 def drop_loose_points(object_data, when):
@@ -9290,8 +9302,8 @@ def drop_loose_points(object_data, when):
     bm.free()
     mesh.update()
     log("%s: %d loose point(s) deleted %s - a point no face uses is not "
-        "geometry, and it was being exported and put into the collision model"
-        % (object_data.name, len(loose), when))
+        "geometry; the .jms writer skips it, but the collision model took its "
+        "position as if it were drawn" % (object_data.name, len(loose), when))
     return len(loose)
 
 
@@ -9306,16 +9318,8 @@ def collision_boxes(object_data, armature, index_of):
     inverse = armature.matrix_world.inverted()
     world = object_data.matrix_world
     names = {group.index: group.name for group in object_data.vertex_groups}
-    # The shoulder collar is a patch over a socket, not a body part: a player's
-    # shot should go past it into the chest, and when it became geometry the
-    # collision model grew two boxes on the collar bones and moved seven more
-    # to make room. Its points are left out of the boxes entirely, which is what
-    # keeps the collision model the one v263 shipped.
-    marks = object_data.data.attributes.get("shoulder collar")
     spans = {}
-    for index, vertex in enumerate(object_data.data.vertices):
-        if marks is not None and marks.data[index].value:
-            continue
+    for vertex in object_data.data.vertices:
         riding = sorted(((group.weight, names.get(group.group))
                          for group in vertex.groups if group.group in names),
                         reverse=True)
@@ -9331,6 +9335,39 @@ def collision_boxes(object_data, armature, index_of):
         for axis in range(3):
             low[axis] = min(low[axis], point[axis])
             high[axis] = max(high[axis], point[axis])
+    # A bone can own the space around it and no weights at all, and then the
+    # box built from weights is no box: the hips are that bone here, because the
+    # belt rides the spine and nothing is weighted to the pelvis, yet a shot at
+    # the hips has to stop at the hips. For the parts of a body that must be
+    # solid, a bone that got no points takes the drawn points nearest its own
+    # segment - not new geometry, the points already there, measured the same
+    # way. No weight changes, so no edge is torn by this.
+    if armature is not None:
+        spare = {}
+        for bone in armature.data.bones:
+            if (bone.name in COLLISION_BODY_PARTS and bone.name in index_of
+                    and index_of[bone.name] not in spans):
+                spare[index_of[bone.name]] = (
+                    inverse @ bone.head_local, inverse @ bone.tail_local)
+        if spare:
+            nearest = {}
+            for vertex in object_data.data.vertices:
+                point = inverse @ (world @ vertex.co)
+                best = None
+                for node, (start, finish) in spare.items():
+                    along = finish - start
+                    share = 0.0 if along.length_squared == 0.0 else max(
+                        0.0, min(1.0, (point - start).dot(along) / along.length_squared))
+                    gap = (point - (start + along * share)).length
+                    if best is None or gap < best[0]:
+                        best = (gap, node)
+                if best is not None:
+                    nearest.setdefault(best[1], []).append(point)
+            for node, points in nearest.items():
+                if len(points) < COLLISION_MIN_POINTS:
+                    continue
+                spans[node] = ([min(point[axis] for point in points) for axis in range(3)],
+                               [max(point[axis] for point in points) for axis in range(3)])
     boxes = []
     for node in sorted(spans):
         low, high = spans[node]

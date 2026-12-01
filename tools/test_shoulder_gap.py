@@ -3,7 +3,7 @@
 Usage:
     python3 tools/test_shoulder_gap.py "<blend>" [--bar 15065] [--beat] [--save out.png]
 
-Why this exists. The eleven checks in tools/test_halo_skin.py all pass with the
+Why this exists. The thirteen checks in tools/test_halo_skin.py all pass with the
 shoulder wide open, so a build could ship that closes nothing and every check
 would still say PASS - v264 did exactly that. What the eye sees when an arm is
 lifted is background standing between the pad, the chest and the sleeve, and
@@ -11,7 +11,7 @@ that is a picture, not an edge: it can be counted. This renders one fixed
 camera at eighty of shoulder and sixty of elbow with the world made
 transparent, then counts the clear pixels that stand INSIDE the character's own
 outline in one fixed window. On v263 and on v264 that count is 15,065; a
-shoulder ball made it 12,364. Nothing ships on the eleven checks alone again.
+shoulder ball made it 12,364. Nothing ships on the thirteen checks alone again.
 
 The count is only comparable between builds if the camera, the pose, the
 window and the resolution are exactly these, which is why they live here and
@@ -22,9 +22,9 @@ setup error. Two numbers are reported. The wide window over the upper body
 mostly counts the open space between a raised arm and the head, so it moves
 little when a shoulder is closed; the shoulder boxes are 55 px around each
 projected joint and are the ones that answer the eye. The defaults are the
-shipped build's own numbers - 15,065 wide and 2,515 in the left shoulder box,
-which is where v263 stood before any patch was built there - so a build that
-gives any of it back fails. At the bar a build passes as a
+shipped build's own numbers - 15,065 wide and 3,228 across both shoulder boxes
+(2,515 left, 713 right), which is where v263 stood before any patch was built
+there - so a build that gives any of it back fails. At the bar a build passes as a
 regression guard but has not improved on what is out now; --beat makes both
 bars strict, which is what a release that claims to fix the shoulder must show.
 --bar-shoulder sets the shoulder limit on its own.

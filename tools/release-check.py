@@ -13,13 +13,15 @@ nothing, v266 shipped with the shoulder collar 6.75 units from the joint, and
 v268 shipped with a collar check that could not fail for that. In each case
 some check passed. The checks themselves were not enough - what was missing was
 running all of them on the build that was about to be packed. This runs the
-four that answer the skin, the collision and the shoulders, and exits non-zero
-if any fails:
+five that answer the skin, the collision, the legs and the shoulders, and exits
+non-zero if any fails:
 
     tools/test_halo_skin.py        the compiled .jms, deformation and weights
-    tools/test_collision_model.py  the collision model, against v263's own copy
+    tools/test_collision_model.py  every body part has a box, and the file is
+                                   the one pinned in tools/fixtures
     tools/test_shoulder_gap.py     background seen through the shoulder, by pixel
     tools/test_shoulder_clearance.py  the arm-to-chest distance, by units
+    tools/test_leg_seams.py        the clear distance between leg plates
 
 The renderers are not run here: they make pictures, and a picture is judged by
 a person.
@@ -65,6 +67,8 @@ def main(argv):
     steps.append(("the shoulder by pixel", [sys.executable,
                                             os.path.join(HERE, "test_shoulder_gap.py"),
                                             blend]))
+    steps.append(("the legs", [sys.executable,
+                               os.path.join(HERE, "test_leg_seams.py"), build, "--quiet"]))
     steps.append(("the shoulder by distance",
                   [sys.executable, os.path.join(HERE, "test_shoulder_clearance.py"),
                    blend]))
