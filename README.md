@@ -1450,8 +1450,8 @@ because every vertex already had them.
 Its paint is v290's correction. v289 copied each corner the coordinate it held on
 its own sheet, and the two sheets are in different UV islands - the front's at
 (1.11, 0.56) to (1.49, 0.00), the inner's at (-1.62, -3.46) - so the strip
-interpolated the whole atlas between them: uv-area 1.55 and 1.79 on its two wide
-faces, a smear of every colour in the sheet. v290 gives each face one colour taken
+interpolated the whole atlas between them: uv-area 1.520752 and 1.792193 on its
+two wide faces and 0.081094 on the third, a smear of every colour in the sheet. v290 gives each face one colour taken
 from the plate's edge instead: uv-area 0.000000 on all three, measured on the
 build. The strip is under a unit wide, so the edge texel is what it should draw.
 
