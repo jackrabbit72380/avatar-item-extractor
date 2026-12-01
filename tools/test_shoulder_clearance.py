@@ -36,7 +36,10 @@ def inside_blender(argv):
     armature = next(o for o in bpy.data.objects if o.type == "ARMATURE")
     meshes = [o for o in bpy.data.objects if o.type == "MESH"]
     arm_bones = ("upperarm", "forearm", "hand")
-    body_bones = ("spine", "spine1", "clavicle", "pelvis")
+    # The collar bone is left out on purpose: it barely turns, so a piece put
+    # on it sits near the arm and would score as "torso close to the arm"
+    # without covering anything the eye can see. This measures the chest.
+    body_bones = ("spine", "spine1", "pelvis")
 
     def ids_for(mesh, test):
         names = {group.index: group.name for group in mesh.vertex_groups}

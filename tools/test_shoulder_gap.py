@@ -40,6 +40,7 @@ CAM_DIST = 120.0
 CAM_ANGLE = 45.0
 WINDOW = (120, 300, 680, 700)
 ALPHA_SOLID = 8
+SHOULDER_PIXELS = 55
 
 
 def inside_blender(argv):
@@ -106,22 +107,41 @@ def inside_blender(argv):
         ys = [y for y in range(height) if not clear[y][x]]
         columns[x] = (ys[0], ys[-1]) if ys else None
     left, top, right, bottom = WINDOW
-    count = 0
-    for y in range(top, bottom):
-        span = rows[y]
-        if not span:
-            continue
-        for x in range(max(left, span[0]), min(right, span[1])):
-            column = columns[x]
-            if clear[y][x] and column and column[0] < y < column[1]:
-                count += 1
+    def counted(region):
+        left_edge, top_edge, right_edge, bottom_edge = region
+        total = 0
+        for y in range(max(top_edge, 0), min(bottom_edge, height)):
+            span = rows[y]
+            if not span:
+                continue
+            for x in range(max(left_edge, span[0]), min(right_edge, span[1])):
+                column = columns[x]
+                if clear[y][x] and column and column[0] < y < column[1]:
+                    total += 1
+        return total
+
+    count = counted(WINDOW)
     print("GAP %d" % count)
+    # The shoulder itself: a box around each joint, projected with the same
+    # camera. The wide window above counts the open space between a raised arm
+    # and the head as well, so it barely moves when a shoulder is closed.
+    from bpy_extras.object_utils import world_to_camera_view
+    for side in ("l", "r"):
+        joint = armature.matrix_world @ armature.pose.bones[
+            "bip01 %s upperarm" % side].head
+        spot = world_to_camera_view(scene, camera, joint)
+        px, py = int(spot.x * width), int((1.0 - spot.y) * height)
+        box = (px - SHOULDER_PIXELS, py - SHOULDER_PIXELS,
+               px + SHOULDER_PIXELS, py + SHOULDER_PIXELS)
+        print("SHOULDER %s %d %d %d %d %d"
+              % (side, counted(box), px, py, SHOULDER_PIXELS, SHOULDER_PIXELS))
 
 
 def main():
     blend = None
     bar = 15065
     beat = False
+    shoulder_bar = None
     save = None
     argv = sys.argv[1:]
     while argv:
@@ -130,6 +150,8 @@ def main():
             bar = int(argv.pop(0))
         elif word == "--beat":
             beat = True
+        elif word == "--bar-shoulder":
+            shoulder_bar = int(argv.pop(0))
         elif word == "--save":
             save = argv.pop(0)
         elif not word.startswith("-") and blend is None:
@@ -152,20 +174,30 @@ def main():
          "--blend", os.path.abspath(blend), "--out", os.path.abspath(out)],
         capture_output=True, text=True, env=environment)
     number = None
+    shoulders = {}
     for line in done.stdout.splitlines():
         if line.startswith("GAP "):
             number = int(line.split()[1])
-    if number is None:
+        elif line.startswith("SHOULDER "):
+            _, side, value, _px, _py, _hw, _hh = line.split()
+            shoulders[side] = int(value)
+    if number is None or len(shoulders) != 2:
         sys.stderr.write(done.stdout[-2000:] + done.stderr[-2000:])
-        sys.stderr.write("the render did not report a count\n")
+        sys.stderr.write("the render did not report its counts\n")
         return 2
     passed = number < bar if beat else number <= bar
+    if shoulder_bar is not None and shoulders["l"] + shoulders["r"] > shoulder_bar:
+        passed = False
     verdict = "PASS" if passed else "FAIL"
     note = ""
     if passed and number == bar:
         note = " - equal to the bar, so this does not improve on it; --beat refuses it"
     print("%s shoulder gap: %d clear pixel(s) inside the outline at 80/60 "
           "(bar %d, picture %s)%s" % (verdict, number, bar, out, note))
+    shoulder_note = "" if shoulder_bar is None else " (bar %d)" % shoulder_bar
+    print("shoulder itself: left %d, right %d clear pixel(s) within %d px of the "
+          "joint%s" % (shoulders["l"], shoulders["r"], SHOULDER_PIXELS,
+                        shoulder_note))
     return 0 if passed else 1
 
 

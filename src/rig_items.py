@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v266"
-BUILD = "a collar of the suit at each shoulder joint, so a lifted arm comes out of armour"
+VERSION = "v267"
+BUILD = "the shoulder collar is on the shoulder, anchored to the rig's joint with a reach guard"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2235,6 +2235,7 @@ SHOULDER_PAD_REACH = 8.0
 SHOULDER_SOCKET_RADIUS = 3.8
 SHOULDER_SOCKET_DROP = 1.6
 SHOULDER_SOCKET_FACETS = 2
+SHOULDER_SOCKET_REACH = 4.0
 
 # How far down the sleeve the shoulder's own turn is shared out. The reference
 # draws the seam between the chest plate and the sleeve and says that is where
@@ -2595,7 +2596,7 @@ def shift_of(matrix, anchor, centre):
                                    for column in range(3)) for row in range(3))
 
 
-def the_shoulder_has_a_socket(object_data, joints, when):
+def the_shoulder_has_a_socket(object_data, armature, when):
     """Fill the joint a lifted arm leaves bare, with a collar of the suit.
 
     The sleeve turns about the shoulder joint, and its own rim sits below that
@@ -2623,8 +2624,18 @@ def the_shoulder_has_a_socket(object_data, joints, when):
     except ImportError:
         return None
     mesh = object_data.data
-    arms = [(name, Vector(joints[name][0])) for name in joints
-            if name.endswith("upperarm")]
+    if armature is None:
+        return None
+    # The joint is the posed head of the bone itself, in the model's own space.
+    # The posture the item stood up in is a different set of points - measured,
+    # its "upperarm" entry sat 6.75 units from this one - and a collar built
+    # there lands in the ribs, not on the shoulder.
+    local = object_data.matrix_world.inverted()
+    arms = []
+    for bone in armature.pose.bones:
+        if not bone.name.endswith("upperarm"):
+            continue
+        arms.append((bone.name, local @ (armature.matrix_world @ bone.head)))
     if not arms:
         return None
     for name, _spot in arms:
@@ -2646,6 +2657,15 @@ def the_shoulder_has_a_socket(object_data, joints, when):
         bone = "bip01 %s clavicle" % name.split()[1]
         near = sorted(bm.faces,
                       key=lambda face: (face.calc_center_median() - joint).length)
+        # A shoulder joint has the sleeve and the pad standing on it. If the
+        # nearest face is further away than a shoulder is wide, this point is
+        # not the shoulder: build nothing rather than a lump somewhere else.
+        reach = (near[0].calc_center_median() - joint).length if near else 1e9
+        if reach > SHOULDER_SOCKET_REACH:
+            log("%s: no plate within %.1f of %s, so no collar there - the "
+                "joint this pass was given is not on the shoulder"
+                % (object_data.name, SHOULDER_SOCKET_REACH, name))
+            continue
         material = near[0].material_index if near else 0
         middle = joint + Vector((0.0, 0.0, -SHOULDER_SOCKET_DROP))
         # calc_uvs matters: with no UV layer the collar samples one texel of
@@ -11321,7 +11341,7 @@ def main():
         # angle instead of leaving a window onto the background.
         if armature and standing and stood:
             socket = the_shoulder_has_a_socket(
-                merged, stood.get("joints") or {}, "before the export")
+                merged, armature, "before the export")
             if socket:
                 log("%s: %d shoulder collar(s), %d point(s), each on its own "
                     "collar bone at weight 1.0"
