@@ -67,8 +67,8 @@ def main(argv):
         wanted = handle.read()
     if built == wanted:
         points, triangles = shape(found)
-        print("PASS the collision model is v263's own - %d box(es), %d points, "
-              "%d triangles, %d bytes" % (17, points, triangles, len(built)))
+        print("PASS the collision model is v263's own - %d points, %d "
+              "triangles, %d bytes" % (points, triangles, len(built)))
         return 0
     have, made = shape(found), shape(fixture)
     print("FAIL the collision model is not v263's - built %d points/%d triangles, "

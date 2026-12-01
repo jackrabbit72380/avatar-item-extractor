@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v279.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v280.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1368,7 +1368,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v279.bat` and
+`Extract UNSC Marine Armor Avatar-v280.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1386,9 +1386,12 @@ Before a build becomes a release, run every check that can stop it:
 python3 tools/release-check.py "/tmp/build"
 ```
 
-That is the `.jms` skinning and weights, the shoulder by pixel and the shoulder
-by distance, all on the build folder that is about to be packed, and it exits
-non-zero if any of them fails. It exists because each of v264, v266 and v268
+That is the `.jms` skinning and weights, the collision model against v263's
+stored copy, the shoulder by pixel and the shoulder by distance, all on the
+build folder that is about to be packed, and it exits non-zero if any of them
+fails. The collision step is there because from v264 to v278 the collision
+model carried two extra boxes over the shoulders and nothing in the repository
+noticed; every other check reads the model that is drawn. It exists because each of v264, v266 and v268
 shipped with a check passing that should have stopped it - not because the
 checks were wrong, but because nothing made sure they ran on the build being
 released.
@@ -1396,7 +1399,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v279.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v280.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1446,9 +1449,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v279.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v280.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v279.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v280.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
@@ -1897,7 +1900,7 @@ into `physics\`, which `tool.exe` scans, for the one verb that reads it there:
 |---|---|---|
 | `<item> collision.jms` | `tool collision-geometry "<item>"` | `tags\<item>\<item>.model_collision_geometry` |
 
-The collision model is **14 closed boxes**, one per body part, each from the
+The collision model is **17 closed boxes**, one per body part, each from the
 vertices that ride that bone at weight 0.5 or more: no plate-sized pieces, no
 overlapping pieces (a pair that would overlap is pulled apart along the axis it
 overlaps least, so pieces come out with a gap rather than a shared face), every

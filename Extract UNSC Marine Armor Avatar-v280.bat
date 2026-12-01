@@ -1,9 +1,9 @@
 @echo off
 setlocal EnableExtensions
-title Extract UNSC Marine Armor Avatar v279
+title Extract UNSC Marine Armor Avatar v280
 
 rem ===========================================================================
-rem  Extract UNSC Marine Armor Avatar v279  -  one click
+rem  Extract UNSC Marine Armor Avatar v280  -  one click
 rem rem
 rem rem
 rem rem
@@ -813,7 +813,47 @@ rem  quietly.
 rem
 rem  NOT TESTED IN HALO: tool.exe and the game are not in this workspace. Your
 rem  render and your own in-game check decide how it reads and how it plays.
-rem  Version : v279   build 2026-12-01 - the body and the collision model of v263, plus a shoulder patch that is not a body part
+rem  v280 - the collision model is v263's again, byte for byte. The drawn model
+rem  is unchanged from v279, and so is the shoulder.
+rem
+rem  WHAT WAS WRONG: from v264 onward, the points of the shoulder patch were
+rem  counted as body when the collision model was built. Halo reads that file to
+rem  decide where a biped is hit. It carried 19 closed boxes, 684 points and 228
+rem  triangles, against v263's 17 boxes, 612 points and 204 triangles - two
+rem  boxes standing where the patch stood, and the boxes v263 had were not the
+rem  ones that came out. Nothing failed, because every check in this repository
+rem  reads the model that is drawn and not the one it is hit in. That is the
+rem  "broke everything else" worth taking seriously.
+rem
+rem  WHAT v280 DOES: the patch's points are marked when they are built and left
+rem  out of the collision model altogether - a pad over a socket is not a place a
+rem  body should be hit - so the boxes are built from the body alone, as they
+rem  were in v263. The file is 64,621 bytes, identical to v263's, checked with
+rem  cmp: 17 closed boxes, 612 points, 204 triangles, no two touching, one region
+rem  named the same as the model's.
+rem
+rem  THE DRAWN MODEL IS UNCHANGED. v280's .jms is byte-identical to v279's,
+rem  v278's and v273's: 40,686 existing points where they were against v263, 0
+rem  changed weights, 13,562 triangles in the same order, plus the 960 patch
+rem  points on the two collar bones. The shoulder still reads 146 and 0 in the two
+rem  joint boxes and 10,754 over the wide window; all fourteen controls pass.
+rem
+rem  A NEW GUARD, BECAUSE THIS SHIPPED FOR FIFTEEN RELEASES: tools/test_collision_model.py
+rem  compares the collision model a build produces with v263's stored copy, byte
+rem  for byte, and tools/release-check.py now runs it before anything is packed -
+rem  it ran here, and v278 fails it, 684 points against 612. If the collision
+rem  model ever changes again, it will not do so quietly.
+rem
+rem  STILL TRUE AND UNCHANGED: the patch is visible at rest - 27,867 pixels of a
+rem  407,243 pixel close-up figure. Every way of making it show less measured so
+rem  far gives the socket back: 3.4 units radius 712/61, dropped 2.6 units
+rem  2,443/457, top cut 1,637/72, squashed 0.60 front-to-back 224/0. The shipped
+rem  shape is the tightest that holds 146/0, and the slimmer one is one build
+rem  away if you want it.
+rem
+rem  NOT TESTED IN HALO: tool.exe and the game are not in this workspace. Your
+rem  render and your own in-game check decide how it reads and how it plays.
+rem  Version : v280   build 2026-12-01 - the body and the collision model of v263, plus a shoulder patch that is not a body part
 rem  v258 - the arms and the legs both stand every test the build has: no pose
 rem  moves nothing, the arm's points follow the arm, rigid edges keep their
 rem  length, and every joint an animation bends passes. Arms at eighty of
@@ -2511,11 +2551,11 @@ rem            v66's eyes are unchanged.
 rem ===========================================================================
 
 set "CACHE=%LOCALAPPDATA%\AvatarItemExtractor"
-set "BOOT=%CACHE%\unpack_v279.py"
+set "BOOT=%CACHE%\unpack_v280.py"
 set "OUT=%~dp0extracted"
 
 echo.
-echo   Extract UNSC Marine Armor Avatar v279
+echo   Extract UNSC Marine Armor Avatar v280
 echo   build 2026-11-25 - the node turns are written inverted, like Halo's own .jms
 echo   -------------------------
 echo.
@@ -12552,7 +12592,7 @@ xA}rNB{1E->>9*4>-3E{4ZsvS*1~{k8#v1b44TG!Pb?BTg2E(*Fjnv2WtO|5wLy0p5fLAofG$O3D
 d6><R9j+p^wRoaD!}5q9KR_=n_BJq;86=p^%UivJ}L=ir6|>c3|p)LnB_P$&EIY$b7+lMFYd<zpw
 6eWUX6h2wK!BA!`R*Af*39+Y*qI9TELCSR0FQ0x%;Tk4XYHpL@aa6yZt$#LVUZ6L-P01!af^9Sws
 pGO(>Xsuzgxioc}Ep7BJ32wFY>_{6BFQ9{3XCu&8~*$*p)a->rM@79ubY!?vQ5-<T`?dYxnti&@Q
-rNQc~4w^30SOwDlYW=MgRPEq=yRJgw97IcSKMFi-WXWk|IBN8|fa|wU$3!-du2FH)XqU+qx&dI-x
+rNQc~4w^30SOwDlYW=MgRPEq=yRJgw97IcSKMFi-WXWk|IBN8|fa|wU$3!lUu2FH)XqU+qx&dI-x
 CE3eUDsS<GNWk3VUCGR@(HMTaKr0GJx9KCQE7@45^@Ihzd&Gujmynt3J_MS-78-M2s*gw7#)$hM@
 MXWLJ-uVRLWSUe&*ZNJ;1VUfG-dZKx39YjzaKJxJ4{S)YXZGP9g;YjH)IO74RfsFC3OSwR9q|c!)
 6*XtJ^v4?5uuTn6rD$(D35kho~-2iR~Gi3kw5D7JJT<p%QtUMMxFPmfYV1d9{IYRDs09OHns2Noe
@@ -15131,4 +15171,4 @@ Fz{?Nr?0(xrf~+(x+9b5nmQnr5)elm1BvNj^oO(2Nq4&9|JCX0%mnJfLn=lDAew%(8|fS5&S+6%z
 &suc;uPyApLxWd?AEbdB|2`Q%!p6U`WUq^rrh4CpDV|mvFIFcP8e@~)JTr`E!TBO-vZ+`q^4p$z9
 L8)H0v|&L&8_shY@OMVbm82VnkO{mNt*cam^;@jJtg5eOn3iKRjT91zt!kJZ6#37K)F)(kJq~sIA
 &q+C#VD-3ekGpvgAdjDl-4Rqn;RPU!dXi+U1(K&-IFDF^E6*AC&nyKQ$^b70D&f+wFU6M`IUxSJ}
-g+XJcLBUI_N4cHn`v$;!C-Ct<i&;Ieh0Zo3#rT
+g+XJcLBUI_N4cHn`v$;!C-Ct<i&;Ieh0Stx5o&
