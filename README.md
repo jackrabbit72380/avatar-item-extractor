@@ -1423,7 +1423,7 @@ that window except one cell a tenth of a unit across at y -5.8, z 28.8.
 The pin moved with it, which is what the pin is for: the right-leg profile at
 z 29 goes from -3.081 to 5.214 - it had recorded a height that could be seen
 through - and the separation rows move by 0.297 units at z 29 (0.271 across,
-0.122 in front), 0.051 at z 28 and 0.155 at z 30. Those four rows are the only
+0.122 in front), 0.065 at z 28 and 0.155 at z 30. Those four rows are the only
 pin change. `tools/test_legs.py --fine` now passes: both legs present and closed
 at all 67 and 70 half-unit heights, profile within 0.30 of the pin, legs holding
 their distance from each other.
@@ -1434,9 +1434,10 @@ passes. v288 has one such opening above the repaired window: no front surface
 over y -5.1..-4.7 from z 29.4 up past z 31.6, so the inside of the back plate
 shows rather than the background. The pinned rows at z 30 and z 31 carry the
 negative front value that is its signature - a reader could not otherwise tell
-that shape from a hole. The new band's texture is stretched, too: its two new
-corners copy the rim's texture coordinates, so 1.40 units of plate edge texels
-are spread over it. It is the plate continued, not a repainted surface.
+that shape from a hole. The new band's texture is degenerate, measured on the build rather than assumed:
+its two new corners copy the rim's texture coordinates, so its four UVs are
+A, B, B, A - area 0.000000 - and it draws as one flat colour taken from the
+plate's edge, not a stretched copy of the paint.
 
 The release gate now runs the sweep that found this. `tools/release-check.py`
 called the leg check on the pinned one-unit grid - the grid the window slipped

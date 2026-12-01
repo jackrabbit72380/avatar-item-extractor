@@ -21,7 +21,12 @@ non-zero if any fails:
                                    the one pinned in tools/fixtures
     tools/test_shoulder_gap.py     background seen through the shoulder, by pixel
     tools/test_shoulder_clearance.py  the arm-to-chest distance, by units
-    tools/test_legs.py            the legs are closed, and their shape is pinned
+    tools/test_legs.py --fine     the legs are closed at every half unit, and
+                                  their shape is pinned
+
+The legs step runs `--fine`, not the pinned one-unit grid: v287 shipped a
+see-through window in the right thigh that the unit grid stepped over, so the
+grid that decides whether a build ships is now the half-unit sweep.
 
 The renderers are not run here: they make pictures, and a picture is judged by
 a person.
