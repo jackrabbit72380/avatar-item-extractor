@@ -27,8 +27,8 @@ Runs Blender, because the measurement needs the mesh's own edges.
 --authored measures the armour .obj the model is built from the same way and
 prints its seams beside the built ones, so "the authored plates overlap and the
 fit spread them" is a number anyone with the asset can reproduce. The .obj is
-Y-up and its own scale; the build stands 76 units tall, so its gaps are scaled by
-the ratio of the two heights before they are compared.
+Y-up and its own scale, so its gaps are scaled by the ratio of the built model's
+height to its own - the height the .blend reports, not a constant.
 """
 import os
 import re
@@ -89,6 +89,8 @@ for side in ("l", "r"):
         if gap > 0.05:
             print("SEAM|%s|%.4f|%s|%.2f|%s|%.2f"
                   % (side, gap, lower[2], lower[1], upper[2], upper[0]))
+heights = [vertex.co.z for vertex in mesh.vertices]
+print("HEIGHT|%.4f" % (max(heights) - min(heights)))
 print("DONE")
 '''
 
@@ -112,17 +114,20 @@ def measure(blend):
     os.remove(path)
     if done.returncode != 0 or "DONE" not in done.stdout:
         sys.stderr.write(done.stdout[-2000:] + done.stderr[-2000:])
-        return None
+        return None, None
     seams = []
+    height = None
     for line in done.stdout.splitlines():
+        if line.startswith("HEIGHT|"):
+            height = float(line.split("|")[1])
         if not line.startswith("SEAM|"):
             continue
         _word, side, gap, below, top, above, bottom = line.split("|")
         seams.append((side, float(gap), below, float(top), above, float(bottom)))
-    return seams
+    return seams, height
 
 
-def authored(path, height=None):
+def authored(path, height):
     """The same seams in the armour .obj the model is built from.
 
     The .obj has no bones: a piece is a leg piece if its middle stands below
@@ -142,7 +147,7 @@ def authored(path, height=None):
     up = spans.index(max(spans))
     sideways = [axis for axis in range(3) if axis != up][0]
     tallest = max(v[up] for v in verts) - min(v[up] for v in verts)
-    scale = (height or 76.0) / tallest
+    scale = height / tallest
     parent = list(range(len(verts)))
 
     def root(index):
@@ -167,7 +172,7 @@ def authored(path, height=None):
             continue
         height_of = [(verts[index][up] - min(v[up] for v in verts)) * scale for index in piece]
         place = [(verts[index][sideways] - middle) * scale for index in piece]
-        if max(height_of) > 0.55 * (height or 76.0):
+        if max(height_of) > 0.55 * height:
             continue
         if abs(sum(place) / len(place)) < 3.0:
             continue
@@ -188,25 +193,25 @@ def main(argv):
         sys.stderr.write(__doc__)
         return 2
     blend = os.path.abspath(argv[0])
-    bar = 5.30
+    bar = None
     quiet = "--quiet" in argv
     if "--bar" in argv:
         bar = float(argv[argv.index("--bar") + 1])
     if not os.path.isfile(blend):
         sys.stderr.write("no .blend at %r - nothing was built\n" % blend)
         return 2
-    seams = measure(blend)
+    seams, height = measure(blend)
     if "--authored" in argv:
         source = os.path.abspath(argv[argv.index("--authored") + 1])
         if not os.path.isfile(source):
             sys.stderr.write("no armour .obj at %r\n" % source)
             return 2
-        theirs, _scale = authored(source)
+        theirs, _scale = authored(source, height or 81.4)
         if theirs is None:
             sys.stderr.write("%r has no faces to measure\n" % source)
             return 2
-        print("authored .obj: %d seam(s) below the waist%s"
-              % (len(theirs), "".join(
+        print("authored .obj at the build's own height %.2f: %d seam(s) below "
+              "the waist%s" % (height or 0.0, len(theirs), "".join(
                   "; %s leg %.2f" % (side, gap) for side, gap in theirs)))
     if seams is None:
         print("FAIL the legs could not be measured - Blender did not finish")
@@ -218,7 +223,7 @@ def main(argv):
     failed = []
     for side in ("l", "r"):
         gaps = sorted(gap for name, gap, *_rest in seams if name == side)
-        bars = BARS[side]
+        bars = [bar] * len(BARS[side]) if bar is not None else BARS[side]
         for index, gap in enumerate(gaps):
             limit = bars[index] if index < len(bars) else 0.0
             if gap > limit + 0.005:
@@ -237,7 +242,8 @@ def main(argv):
         return 1
     print("PASS the leg armour is no wider apart than the shipped build - %d "
           "seam(s), widest %.2f units (bar %.2f)"
-          % (len(seams), max([gap for _side, gap, *_rest in seams] or [0.0]), bar))
+          % (len(seams), max([gap for _side, gap, *_rest in seams] or [0.0]),
+             bar if bar is not None else max(BARS["l"] + BARS["r"])))
     return 0
 
 

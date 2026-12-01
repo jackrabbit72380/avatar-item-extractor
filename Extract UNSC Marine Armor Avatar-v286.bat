@@ -1,9 +1,9 @@
 @echo off
 setlocal EnableExtensions
-title Extract UNSC Marine Armor Avatar v285
+title Extract UNSC Marine Armor Avatar v286
 
 rem ===========================================================================
-rem  Extract UNSC Marine Armor Avatar v285  -  one click
+rem  Extract UNSC Marine Armor Avatar v286  -  one click
 rem rem
 rem rem
 rem rem
@@ -850,6 +850,56 @@ rem  far gives the socket back: 3.4 units radius 712/61, dropped 2.6 units
 rem  2,443/457, top cut 1,637/72, squashed 0.60 front-to-back 224/0. The shipped
 rem  shape is the tightest that holds 146/0, and the slimmer one is one build
 rem  away if you want it.
+rem
+rem  NOT TESTED IN HALO: tool.exe and the game are not in this workspace. Your
+rem  render and your own in-game check decide how it reads and how it plays.
+rem  Version : v286   build 2026-12-01 - no invented geometry, no points that no face uses, the collision model from what each bone carries
+rem  WHAT IS GONE: the shoulder patch. A cap of geometry was built into the
+rem  socket a lifted arm leaves open; it is not in the armour .obj, it read as a
+rem  plate on each shoulder the model never had, and it is removed. The check
+rem  that guarded it is replaced by one that counts what rides the collar bone
+rem  and requires nothing: 0 points, both sides. The socket is open again,
+rem  exactly as the armour is authored - 15,065 pixels at eighty degrees and
+rem  sixty, 2,515 in the left shoulder box, which are v263's own numbers.
+rem
+rem  ALSO GONE: 1,759 points that no face uses, a quarter of the mesh (6,944
+rem  points). The armour .obj has none, so this build made them. The .jms writer
+rem  already skipped them, so the shape you see never carried them; the
+rem  collision model did, and measured their positions as if they were drawn.
+rem
+rem  THE COLLISION MODEL is 15 closed boxes, one per bone that carries geometry,
+rem  and it is byte for byte the model's own - 540 points, 180 triangles. Two of
+rem  the 17 boxes earlier releases had stood on stray points alone. There is no
+rem  pelvis box, because nothing drawn is weighted to the pelvis, and both ways of
+rem  building one were measured and rejected: weighting the belt to the pelvis
+rem  tore 42 edges at forty-five degrees of thigh, and a box from the drawn points
+rem  nearest the bone pushed the spine box 6.67 units and the thigh boxes 1.20 and
+rem  took the share of the model standing outside every box from 0.8% to 3.6%.
+rem  What is true of the hips is not "covered": 96% of the hip band stands inside
+rem  a box and 278 of its 7,176 points, 3.9%, stand outside every one, at the
+rem  seams where the spine's box and the thighs' boxes stop. Every release now
+rem  measures three things about this file: the size of every box, the share of
+rem  the whole model outside every box, and that each part of a body that must be
+rem  solid has one.
+rem
+rem  THE LEGS, measured, not fixed, and one attempt that failed. The built mesh
+rem  has three seams between leg plates: left 4.07 between two shin pieces, left
+rem  2.78 at the knee, right 5.30 at the knee. The armour .obj measured at the
+rem  build's own height has none at either knee - its only gap below the waist is
+rem  2.58 units at the hips, both sides - so the fit is what spread the plates.
+rem  Closing the seam by moving the plate above it down was built and measured:
+rem  the seams went to zero and the render at both knees was worse - plates
+rem  overhanging with new dark gaps above them. That build was thrown away, so
+rem  this one is unchanged, and the next pass has to move or resize the knee plate
+rem  itself rather than drop the plate above it.
+rem
+rem  THE BODY ARMOUR is checked by the thirteen controls in
+rem  tools/test_halo_skin.py - no pose moves what should not move, the arms carry
+rem  their own travel, rigid edges keep their length, and four poses plus rest are
+rem  measured for stretch, squash, torn edges and open seams. There is no check
+rem  that measures the torso plates against each other, so "the body armour is
+rem  broken" is neither confirmed nor denied by anything here; the only change to
+rem  the body in this build is that the invented shoulder patch is gone.
 rem
 rem  NOT TESTED IN HALO: tool.exe and the game are not in this workspace. Your
 rem  render and your own in-game check decide how it reads and how it plays.
@@ -2657,11 +2707,11 @@ rem            v66's eyes are unchanged.
 rem ===========================================================================
 
 set "CACHE=%LOCALAPPDATA%\AvatarItemExtractor"
-set "BOOT=%CACHE%\unpack_v285.py"
+set "BOOT=%CACHE%\unpack_v286.py"
 set "OUT=%~dp0extracted"
 
 echo.
-echo   Extract UNSC Marine Armor Avatar v285
+echo   Extract UNSC Marine Armor Avatar v286
 echo   build 2026-11-25 - the node turns are written inverted, like Halo's own .jms
 echo   -------------------------
 echo.
@@ -12698,7 +12748,7 @@ xA}rNB{1E->>9*4>-3E{4ZsvS*1~{k8#v1b44TG!Pb?BTg2E(*Fjnv2WtO|5wLy0p5fLAofG$O3D
 d6><R9j+p^wRoaD!}5q9KR_=n_BJq;86=p^%UivJ}L=ir6|>c3|p)LnB_P$&EIY$b7+lMFYd<zpw
 6eWUX6h2wK!BA!`R*Af*39+Y*qI9TELCSR0FQ0x%;Tk4XYHpL@aa6yZt$#LVUZ6L-P01!af^9Sws
 pGO(>Xsuzgxioc}Ep7BJ32wFY>_{6BFQ9{3XCu&8~*$*p)a->rM@79ubY!?vQ5-<T`?dYxnti&@Q
-rNQc~4w^30SOwDlYW=MgRPEq=yRJgw97IcSKMFi-WXWk|IBN8|fa|wU$3!lTu2FH)XqU+q*f*Mag
+rNQc~4w^30SOwDlYW=MgRPEq=yRJgw97IcSKMFi-WXWk|IBN8|fa|wU$3!lJu2FH)XqU+q*f*Mag
 j)f?)mwwBKxY?y6qu1qrJ7{vy5<sN8inRHv_NzO-9~H?srv=;5=>lfEz_r9vD&@zHGZIjmyW>^nL
 BjEq$l)1B}#>iW$I_XTipY!+6LGH;Q%yd*yAXG1jUmW#4w-LiAGK$1p<s}CYT#MNw^D#r9Lg)|FC
 w5F_UMqvK9|IVGUdb?q$iAbTE*%Xz2&oa1DtF5V$C{bRWeAa{^u{HK<FELPG?D6QpX$AygdWfTaf
@@ -15246,4 +15296,4 @@ Y2pR1}{-khri6Tp3?Bocve&zcL?b$k1_Z2xlL#p>|G^ek9c%g9y&$=U%=$1Mll@bs~90Q5zVep%?
 !AX0%;{Vm@>dXYuz$52H1R$Dzv>WLg<j!dAT7b443a}8%<X(7Smh9HCTqQbgq0ER+PP!PiFs9tzs
 h=yyow4W~Z%!C*e$+^g`7PIV2t2*<8d6iS7~T+z3!3#A_aWgcY_|tBv@q%m1u>$lDNCEi<hWojYs
 OvPdf!%p@D2}{Kt2~z@{C!evxVZLuk?vL$F&ueN*CZJiZ`)p0|M1@l~Hhwrpk?Y*NN~wJg!Fp@4*
-UdoN}P9er*Kpo0ztTH3z0VDzM?HG9du52Ct~Hx;c;<K0=jV+kmYBHJiIM*8PRH{o<eh8*VK9um
+UdoN}P9er*Kpo0ztTH3z0VDzM?HG9du52Ct~Hx;c;<K0=jV+kmYBHJiIM*8PRH{o<eh8yvp<u>

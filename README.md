@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v285.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v286.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1368,7 +1368,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v285.bat` and
+`Extract UNSC Marine Armor Avatar-v286.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1395,8 +1395,8 @@ they are regression guards and not targets: the legs are 4.07 and 2.78 units apa
 on the left and 5.30 on the right, which are the three breaks the model is accused
 of, and a build that closes one has to lower its bar in the same change. The
 authored armour has none of them - run the same tool with `--authored <armour.obj>`
-and it measures 2.41 units at the hips on both sides and nothing at either knee,
-so the fit is what spread the plates. The collision step is there because from v264 to v278 the collision
+and it measures 2.58 units at the hips on both sides and nothing at either knee,
+at the built model's own height, so the fit is what spread the plates. The collision step is there because from v264 to v278 the collision
 model carried two extra boxes over the shoulders and nothing in the repository
 noticed; every other check reads the model that is drawn. It exists because each of v264, v266 and v268
 shipped with a check passing that should have stopped it - not because the
@@ -1406,7 +1406,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v285.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v286.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1456,9 +1456,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v285.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v286.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v285.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v286.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
@@ -1609,8 +1609,10 @@ box anyway was tried and measured twice, and both ways are worse than none -
 weighting the belt to the pelvis tore 42 edges at forty-five degrees of thigh, and
 a box from the drawn points nearest the bone moved the spine box 6.67 units and
 the thigh boxes 1.20, taking the share of the model standing outside every box
-from 0.8% to 3.6%. The hips are inside the spine's box, and the collision check
-now measures exactly that.
+from 0.8% to 3.6%. What is true of the hips is smaller than "covered": 96% of the
+hip band (z 33-45) stands inside a box and 278 of its 7,176 points, 3.9%, stand
+outside every one, at the seams where the spine's box and the thigh boxes stop.
+The collision check measures the whole model's share (0.8%), not the hips'.
 
 ```sh
 python3 tools/test_halo_shape.py "…superhigh.jms" "…/UNSC Marine Armor.obj"
@@ -1915,8 +1917,9 @@ into `physics\`, which `tool.exe` scans, for the one verb that reads it there:
 The collision model is **15 closed boxes**, one per bone that carries geometry,
 each from the vertices that ride that bone at weight 0.5 or more (points no face
 uses are deleted before this, so a box cannot be held up by something that is not
-drawn). It has no pelvis box, because nothing is weighted to the pelvis; the
-check beside it measures that the hips still stand inside the boxes. no plate-sized pieces, no
+drawn). It has no pelvis box, because nothing is weighted to the pelvis; 3.9% of the hip
+band stands outside every box at the seams where the spine and thigh boxes stop,
+which is measured and stated rather than claimed away. no plate-sized pieces, no
 overlapping pieces (a pair that would overlap is pulled apart along the axis it
 overlaps least, so pieces come out with a gap rather than a shared face), every
 face wound outward and every face given a material, all twelve triangles of a
