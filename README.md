@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v289.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v290.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1368,7 +1368,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v289.bat` and
+`Extract UNSC Marine Armor Avatar-v290.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1447,6 +1447,14 @@ after, so no point was added and no point moved. Each corner keeps the texture
 coordinate it already had on its own sheet, and every vertex keeps its weights
 because every vertex already had them.
 
+Its paint is v290's correction. v289 copied each corner the coordinate it held on
+its own sheet, and the two sheets are in different UV islands - the front's at
+(1.11, 0.56) to (1.49, 0.00), the inner's at (-1.62, -3.46) - so the strip
+interpolated the whole atlas between them: uv-area 1.55 and 1.79 on its two wide
+faces, a smear of every colour in the sheet. v290 gives each face one colour taken
+from the plate's edge instead: uv-area 0.000000 on all three, measured on the
+build. The strip is under a unit wide, so the edge texel is what it should draw.
+
 The check can see this class now. `FRONT_MIN` requires the first hit from the
 front to be in front of the leg's own axis, at worst within one unit behind it.
 The threshold is read off the pin, where the only front values behind the axis
@@ -1461,11 +1469,16 @@ The pin moved by three front values and nothing else: r|29 5.214 to 5.532, r|30
 row is unchanged.
 
 What is still open, named rather than hidden: the right leg at z 20.5, where two
-of the eight rays (90 and 270 degrees) find nothing - a gap between two plate
-rims that stand about two units apart. It predates v288. Closing it would put
-surface across two units the art has no sheet in, which is the one thing these
-repairs are not allowed to do, so the check prints it as a NOTE with its height
-and angles instead of failing or ignoring it. The new band's texture is
+of the eight rays (90 and 270 degrees) find nothing. The authored `.obj` is
+closed there, so this is a fault of the build and not of the art - but it is not
+a missing patch of the thigh's kind. Measured in the band z 19.9..21.2: the left
+leg has 37 faces, the right 31, and 17 of the left's have no counterpart within a
+quarter of a unit on the right; their mirrored vertices sit up to 1.29 units from
+the right's own (median 0.73). The two knees are built differently, so copying
+the left across would move surface by more than a unit. Closing it means joining
+the right knee's own rims the way the thigh's were joined, which is the next
+repair; until then the check prints it as a NOTE with its height and angles
+instead of failing or ignoring it. The new band's texture is
 degenerate, measured on the build rather than assumed: its two new corners copy
 the rim's texture coordinates, so its four UVs are A, B, B, A - area 0.000000 -
 and it draws as one flat colour taken from the plate's edge, not a stretched
@@ -1496,7 +1509,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v289.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v290.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1546,9 +1559,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v289.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v290.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v289.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v290.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

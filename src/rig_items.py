@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v289"
-BUILD = "the front of the right thigh is closed"
+VERSION = "v290"
+BUILD = "the joined strip draws the plate's edge"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -8747,13 +8747,15 @@ def join_the_right_thigh_seam(object_data):
     leg joins, and the right leg is missing the join between them.
 
     Nothing is invented and nothing is moved. Both rims are already on the
-    build; the faces added here are those two rims joined, each corner keeping
-    the texture coordinate it already had on its own sheet. Every vertex keeps
+    build; the faces added here are those two rims joined. Every vertex keeps
     its weights because every vertex already had them, so the strip deforms
     with the plate it belongs to and cannot be dragged anywhere the rims do not
-    already go. On a build where the rims are not where they were measured this
-    does nothing and says so, rather than webbing two unrelated plates
-    together. Returns how many faces were added.
+    already go. The texture is one colour taken from the plate's edge: the two
+    rims are in different UV islands, and interpolating between them smeared
+    the whole atlas across a strip less than a unit wide. On a build where the
+    rims are not where they were measured this does nothing and says so, rather
+    than webbing two unrelated plates together. Returns how many faces were
+    added.
     """
     mesh = object_data.data
     matrix = object_data.matrix_world
@@ -8796,6 +8798,7 @@ def join_the_right_thigh_seam(object_data):
     where = {vert: matrix @ vert.co for vert in outer_rim + inner_rim}
     gaps = []
     added = 0
+    thin = 0
     seen = set()
     for first, second in zip(outer_rim, outer_rim[1:]):
         near_first = min(inner_rim, key=lambda vert: (where[vert] - where[first]).length)
@@ -8814,16 +8817,46 @@ def join_the_right_thigh_seam(object_data):
         except ValueError:
             continue
         seen.add(key)
+        # A pair where the inner rim's corner has come almost onto the line the
+        # outer rim runs on makes a sliver, not a panel: the top pair measured
+        # under a tenth of a square unit and its normal turned outboard
+        # (0.24, -0.93, -0.28) because the quad is nearly edge-on. It closes
+        # nothing the pair below it does not already close, so it is dropped
+        # rather than shipped as a face that shades oddly.
+        if face.calc_area() < 0.12:
+            working.faces.remove(face)
+            thin += 1
+            continue
         if material is not None:
             face.material_index = material
         face.smooth = True
         face.normal_update()
-        if face.normal.x < 0.0:
-            face.normal_flip()
+        # Winding follows the sheet this face continues. The sign of the
+        # normal's x alone was not enough: one of the three came out at
+        # (0.24, -0.93, -0.28), a sliver leaning outboard, while the sheets it
+        # joins face (1.00, 0.07, 0.00). The adjacent face across a shared edge
+        # is the reference that cannot be talked past.
+        for edge in face.edges:
+            beside = next((other for other in edge.link_faces
+                           if other is not face), None)
+            if beside is not None:
+                if face.normal.dot(beside.normal) < 0.0:
+                    face.normal_flip()
+                break
         if uv_layer is not None:
-            for loop in face.loops:
-                spot = (front if loop.vert in front else inner).get(loop.vert)
-                if spot is not None:
+            # One colour, taken from the plate's edge. The two rims sit in
+            # different UV islands - the front sheet's corners measure
+            # (1.11, 0.56) and (1.49, 0.00), the inner sheet's (-1.62, -3.46)
+            # and (-3.50) - so giving each corner its own sheet's coordinate
+            # dragged every island between them across the strip: uv-area 1.55
+            # and 1.79 on its two wide faces, which is a smear of everything the
+            # atlas holds, not paint. The strip is under one unit wide, so the
+            # plate's edge colour is what it has to draw.
+            spot = None
+            if front.get(first) is not None and front.get(second) is not None:
+                spot = (front[first] + front[second]) / 2.0
+            if spot is not None:
+                for loop in face.loops:
                     loop[uv_layer].uv = spot
         gaps.append((where[first], where[near_first]))
         added += 1
@@ -8833,9 +8866,10 @@ def join_the_right_thigh_seam(object_data):
     widths = [((second - start).length) for start, second in gaps]
     log("%s: joined the thigh's front sheet to the inner sheet across the "
         "measured slot - %d face(s) added between two rims that were already "
-        "there, %.2f to %.2f units apart; no point added, no point moved, and "
+        "there, %.2f to %.2f units apart%s; no point added, no point moved, and "
         "the left leg already carries the same strip"
-        % (object_data.name, added, min(widths or [0.0]), max(widths or [0.0])))
+        % (object_data.name, added, min(widths or [0.0]), max(widths or [0.0]),
+           "" if not thin else ", %d sliver(s) dropped" % thin))
     return added
 
 
