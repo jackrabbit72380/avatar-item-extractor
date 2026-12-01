@@ -91,18 +91,28 @@ def main(argv):
     # joint is a smaller collar built in the same place. Dropping it further is
     # the same collar built lower: its dome goes behind the pad while its bulk
     # stays in the armpit, where the gap is.
+    # A candidate is either scale:drop:cut (the whole ball shrunk, moved down,
+    # or cut off) or sx:sy:sz:drop (the ball squashed along the body's own
+    # axes). The second is for shaping it to the plates rather than shrinking
+    # it, which the first three cannot do without reopening the socket.
     candidates = [(1.0, 0.0, 9.9), (1.0, 0.0, 1.5), (1.0, 0.0, 0.5), (1.0, 0.0, -0.5)]
     if len(argv) > 2 and argv[2].strip():
         candidates = [tuple(float(n) for n in pair.split(":"))
                       for pair in argv[2].split(",")]
-    for scale, drop, cut in candidates:
+    for candidate in candidates:
+        if len(candidate) == 4:
+            sx, sy, sz, drop = candidate
+            scale, cut = 1.0, 9.9
+        else:
+            scale, drop, cut = candidate
+            sx = sy = sz = scale
         bpy.ops.wm.open_mainfile(filepath=blend)
         obj = next(o for o in bpy.data.objects if o.type == "MESH")
         armature = next(o for o in bpy.data.objects if o.type == "ARMATURE")
         points = collar_points(obj, armature)
         if len(points) != 2:
-            print("candidate %.2f/%.1f/%.1f: found %d collar(s), not 2 - skipped"
-                  % (scale, drop, cut, len(points)))
+            print("candidate %s: found %d collar(s), not 2 - skipped"
+                  % (candidate, len(points)))
             continue
         probe = bpy.data.materials.new("collar probe")
         probe.use_nodes = True
@@ -120,7 +130,9 @@ def main(argv):
         for side, (group, middle, joint) in points.items():
             for v in group:
                 mesh_vert = obj.data.vertices[v]
-                mesh_vert.co = joint + (mesh_vert.co - joint) * scale + down
+                offset = mesh_vert.co - joint
+                mesh_vert.co = joint + Vector((offset.x * sx, offset.y * sy,
+                                               offset.z * sz)) + down
                 moving.append(v)
         # The top of the ball is what stands above the pad at rest. Cutting it
         # off leaves the bulk at the joint - where the gap opens - and removes
@@ -164,8 +176,8 @@ def main(argv):
         camera.location = (CAM_DIST * math.sin(angle), -CAM_DIST * math.cos(angle), CAM_Z)
         camera.rotation_euler = Euler((math.radians(90), 0, angle))
         scene.camera = camera
-        tag = "%03d-%02d-%02d" % (round(scale * 100), round(drop * 10),
-                                 round((cut + 9.9) * 10))
+        tag = "%03d-%03d-%03d-%02d" % (round(sx * 100), round(sy * 100),
+                                       round(sz * 100), round(drop * 10))
         saved = os.path.join(out, "cand-%s.blend" % tag)
         bpy.ops.wm.save_as_mainfile(filepath=saved)
         scene.render.filepath = os.path.join(out, "rest-%s.png" % tag)
@@ -186,7 +198,7 @@ def main(argv):
         bpy.context.view_layer.update()
         scene.render.filepath = os.path.join(out, "posed-%s.png" % tag)
         bpy.ops.render.render(write_still=True)
-        print("candidate %.2f/%0.1f/%0.1f written" % (scale, drop, cut))
+        print("candidate %s written" % (candidate,))
     return 0
 
 

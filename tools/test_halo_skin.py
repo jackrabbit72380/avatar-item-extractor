@@ -793,10 +793,12 @@ def collar_cloth_control(path, bar=0.12):
     right_u, right_v, right_spread = averages["r"]
     apart = max(abs(left_u - right_u), abs(left_v - right_v))
     uneven = abs(left_spread - right_spread)
+    paired = apart <= bar and uneven <= bar
+    mapped = left_spread >= 0.05 and right_spread >= 0.05
     found.append(("both collars wear cloth from the same place on the map",
-                  apart <= bar and uneven <= bar,
+                  paired and mapped,
                   "left %.3f/%.3f spread %.3f, right %.3f/%.3f spread %.3f - "
-                  "%.3f apart, %.3f uneven (bar %.2f)"
+                  "%.3f apart, %.3f uneven (bar %.2f), spread bar 0.05"
                   % (left_u, left_v, left_spread, right_u, right_v,
                      right_spread, apart, uneven, bar)))
     return found

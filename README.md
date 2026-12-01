@@ -1581,16 +1581,21 @@ collar bone, their middle within three units of the upper arm node's bind
 frame, composed by `src/halo_pose.py`) - because a build that lost that collar,
 or put it on the ribs as v266 did, passes every other check in the file. The
 first version of this check measured to the sleeve instead, and a collar at
-v266's own offset passed it; the sleeve moves wherever the collar does. A fourteenth control compares the two collars' average texture
-coordinate, so a collar that loses its mapping - the black ball of v264, or one
-shoulder sampling a different part of the map from the other - fails before it
-ships. It measures the average and the spread, so it can see a collar that
-jumped islands; it cannot see which small detail of the cloth each one landed
-on. A control that tests zero
-edges is a failure, not a pass. That last one is what caught a deformer that
+v266's own offset passed it; the sleeve moves wherever the collar does. A
+control that tests zero edges is a failure, not a pass. That last one is what caught a deformer that
 composed the parent's rotation twice and invented x44.96 of motion at zero pose,
 and the seam count is what caught weights relaxed per vertex instead of per
 position opening 1,107 cracks in a surface that had none.
+
+The collar has no texture island of its own - its points take their coordinates
+from the plates around the joint - which makes it the one piece a build can
+silently lose the mapping of. A fourteenth control reads the two collars'
+average texture coordinate and the spread of their points, and requires each
+collar's spread to be at least 0.05 and the two to agree within 0.12. That
+fails the black ball of v264 and the misplaced collar of v266 (both carry a
+single coordinate, so their spread is zero), and it fails one shoulder sampling
+a different part of the map from the other. It cannot see which small detail of
+the cloth a collar landed on.
 
 ```sh
 python3 tools/test_halo_shape.py "…superhigh.jms" "…/UNSC Marine Armor.obj"
