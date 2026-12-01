@@ -67,8 +67,12 @@ def main(argv):
     steps.append(("the shoulder by pixel", [sys.executable,
                                             os.path.join(HERE, "test_shoulder_gap.py"),
                                             blend]))
+    # --fine, not the pinned one-unit grid: the defect v288 had to fix was a
+    # window the unit grid stepped over, so the gate that decides whether a
+    # build ships has to run the sweep that can see it.
     steps.append(("the legs", [sys.executable,
-                               os.path.join(HERE, "test_legs.py"), blend]))
+                               os.path.join(HERE, "test_legs.py"), blend,
+                               "--fine"]))
     steps.append(("the shoulder by distance",
                   [sys.executable, os.path.join(HERE, "test_shoulder_clearance.py"),
                    blend]))

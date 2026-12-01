@@ -40,6 +40,7 @@ import halo_pose
 import hek_scripts
 import shader_guard
 from mathutils import Matrix, Quaternion, Vector, kdtree
+from mathutils.bvhtree import BVHTree
 
 # The .jms is positional and carries no section markers, so one wrong count shifts
 # everything after it and the file still reads as text. It is checked as it is
@@ -8661,7 +8662,9 @@ def close_the_thigh_opening(object_data):
 
     The band is pinned to the measured opening: on a build where it holds no rim
     edge this does nothing and says so, rather than carrying some other plate
-    somewhere it was never meant to go. Returns (edges extruded, points added).
+    somewhere it was never meant to go, and the two rays of the half-unit check
+    are cast again afterwards so the log reports a measurement rather than a
+    claim. Returns (edges extruded, points added, (front ray hit, back ray hit)).
     """
     mesh = object_data.data
     matrix = object_data.matrix_world
@@ -8682,7 +8685,7 @@ def close_the_thigh_opening(object_data):
         working.free()
         log("%s: the measured thigh opening holds no rim edge on this build - "
             "nothing carried across it" % object_data.name)
-        return 0, 0
+        return 0, 0, (False, False)
     grown = bmesh.ops.extrude_edge_only(working, edges=rim)
     fresh = [item for item in grown["geom"] if isinstance(item, bmesh.types.BMVert)]
     faces = [item for item in grown["geom"] if isinstance(item, bmesh.types.BMFace)]
@@ -8716,7 +8719,18 @@ def close_the_thigh_opening(object_data):
     working.to_mesh(mesh)
     working.free()
     mesh.update()
-    return len(rim), len(fresh)
+    # Measured, not declared: after the extrusion the two rays the half-unit
+    # check uses are cast again, from the front and from the back, at the point
+    # the opening was measured at. A band that misses says so here instead of
+    # the log claiming a fix it did not make.
+    tree = BVHTree.FromPolygons([point.co.copy() for point in mesh.vertices],
+                                [tuple(face.vertices) for face in mesh.polygons])
+    through = []
+    for side in (1.0, -1.0):
+        origin = inside @ Vector((side * 60.0, -5.75, 28.75))
+        direction = (inside.to_3x3() @ Vector((-side, 0.0, 0.0))).normalized()
+        through.append(tree.ray_cast(origin, direction, 120.0)[0] is not None)
+    return len(rim), len(fresh), tuple(through)
 
 
 def skin(object_data, armature, influences=2, rigid=False, given=None,
@@ -11107,13 +11121,16 @@ def main():
         # Halo's own text model, and the .fbx is the same thing for anything
         # that cannot read a .blend.
         if armature:
-            carried, grown = close_the_thigh_opening(merged)
+            carried, grown, through = close_the_thigh_opening(merged)
             if carried:
                 log("%s: carried the thigh's own rim across the opening seen "
                     "through the leg - %d rim edge(s) extruded into the gap, "
-                    "%d point(s) added behind the upper plate, so the leg is "
-                    "no longer see-through at y -6.5..-5.0, z 28.5..29.0"
-                    % (merged.name, carried, grown))
+                    "%d point(s) added behind the upper plate; measured after "
+                    "the extrusion, the ray from the front %s and the ray from "
+                    "the back %s the leg at y -5.75, z 28.75"
+                    % (merged.name, carried, grown,
+                       "finds" if through[0] else "still misses",
+                       "finds" if through[1] else "still misses"))
             drop_loose_points(merged, "before the export")
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe
