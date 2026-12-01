@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v288"
-BUILD = "the leg is no longer see-through"
+VERSION = "v289"
+BUILD = "the front of the right thigh is closed"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -8664,8 +8664,9 @@ def close_the_thigh_opening(object_data):
     somewhere it was never meant to go. Whether the leg is then closed is not
     decided here - tools/test_legs.py owns that, and the release gate runs its
     half-unit sweep - because a probe written into this function measured at the
-    wrong point and would have called the front-only opening above this one
-    closed. Returns (edges extruded, points added).
+    wrong point and would have called a front opening closed. That opening is
+    joined separately, by join_the_right_thigh_seam below.
+    Returns (edges extruded, points added).
     """
     mesh = object_data.data
     matrix = object_data.matrix_world
@@ -8721,6 +8722,121 @@ def close_the_thigh_opening(object_data):
     working.free()
     mesh.update()
     return len(rim), len(fresh)
+
+
+# The slot between the thigh's own two sheets, in build units: x low, x high,
+# z low, z high. Measured on v288 with a half-unit ray sweep: from z 29.6 up
+# past z 31.8 the ray from the front at y -5.0, -4.9 and -4.8 found the back
+# plate 4 units behind the leg's axis and nothing in front of it. The front
+# sheet's rim runs (4.37,-4.52,28.61) to (3.91,-5.37,33.47); the inner sheet's
+# runs (4.42,-5.23,29.25) to (3.94,-5.48,34.17); they are 0.55 to 0.75 units
+# apart, and the authored .obj is closed across them.
+INNER_SEAM = (3.60, 4.60, 28.40, 35.20)
+
+
+def join_the_right_thigh_seam(object_data):
+    """Join the thigh's front sheet to the inner sheet across the measured slot.
+
+    Measured, not guessed. A half-unit ray sweep from the front found no surface
+    at y -5.0, -4.9 and -4.8 from z 29.6 up past z 31.8 - the first thing the
+    ray hit was the back plate, about four units behind the leg's axis. The
+    authored .obj is closed over exactly those lines. More than that: the LEFT
+    leg of this same build is closed there, with three faces spanning the 0.9
+    units between its two sheets. So this is not the art and not the pose - the
+    right thigh's front sheet and inner sheet are the same two sheets the left
+    leg joins, and the right leg is missing the join between them.
+
+    Nothing is invented and nothing is moved. Both rims are already on the
+    build; the faces added here are those two rims joined, each corner keeping
+    the texture coordinate it already had on its own sheet. Every vertex keeps
+    its weights because every vertex already had them, so the strip deforms
+    with the plate it belongs to and cannot be dragged anywhere the rims do not
+    already go. On a build where the rims are not where they were measured this
+    does nothing and says so, rather than webbing two unrelated plates
+    together. Returns how many faces were added.
+    """
+    mesh = object_data.data
+    matrix = object_data.matrix_world
+    low_x, high_x, low_z, high_z = INNER_SEAM
+    working = bmesh.new()
+    working.from_mesh(mesh)
+    working.verts.ensure_lookup_table()
+    working.faces.ensure_lookup_table()
+    uv_layer = working.loops.layers.uv.active
+    front = {}
+    inner = {}
+    material = None
+    for face in working.faces:
+        normal = face.normal
+        middle = matrix @ face.calc_center_median()
+        if not (3.0 <= middle.z <= 36.0 and middle.x > 0.0 and middle.y < 0.0):
+            continue
+        is_front = normal.x > 0.9 and abs(normal.y) < 0.25
+        is_inner = normal.y > 0.85 and 0.2 < normal.x < 0.6
+        if not (is_front or is_inner):
+            continue
+        if is_front and material is None:
+            material = face.material_index
+        for loop in face.loops:
+            point = matrix @ loop.vert.co
+            if not (low_x <= point.x <= high_x and low_z <= point.z <= high_z):
+                continue
+            spot = loop[uv_layer].uv.copy() if uv_layer is not None else None
+            if is_front and -5.45 <= point.y <= -4.35:
+                front.setdefault(loop.vert, spot)
+            elif is_inner and -5.60 <= point.y <= -4.95:
+                inner.setdefault(loop.vert, spot)
+    outer_rim = sorted(front, key=lambda vert: (matrix @ vert.co).z)
+    inner_rim = sorted(inner, key=lambda vert: (matrix @ vert.co).z)
+    if len(outer_rim) < 2 or len(inner_rim) < 2:
+        working.free()
+        log("%s: the measured thigh seam holds no two rims on this build - "
+            "nothing joined across it" % object_data.name)
+        return 0
+    where = {vert: matrix @ vert.co for vert in outer_rim + inner_rim}
+    gaps = []
+    added = 0
+    seen = set()
+    for first, second in zip(outer_rim, outer_rim[1:]):
+        near_first = min(inner_rim, key=lambda vert: (where[vert] - where[first]).length)
+        near_second = min(inner_rim, key=lambda vert: (where[vert] - where[second]).length)
+        if near_first is near_second:
+            continue
+        if ((where[near_first] - where[first]).length > 1.20
+                or (where[near_second] - where[second]).length > 1.20):
+            continue
+        corners = (first, second, near_second, near_first)
+        key = tuple(sorted(vert.index for vert in corners))
+        if len(set(key)) < 3 or key in seen:
+            continue
+        try:
+            face = working.faces.new(corners)
+        except ValueError:
+            continue
+        seen.add(key)
+        if material is not None:
+            face.material_index = material
+        face.smooth = True
+        face.normal_update()
+        if face.normal.x < 0.0:
+            face.normal_flip()
+        if uv_layer is not None:
+            for loop in face.loops:
+                spot = (front if loop.vert in front else inner).get(loop.vert)
+                if spot is not None:
+                    loop[uv_layer].uv = spot
+        gaps.append((where[first], where[near_first]))
+        added += 1
+    working.to_mesh(mesh)
+    working.free()
+    mesh.update()
+    widths = [((second - start).length) for start, second in gaps]
+    log("%s: joined the thigh's front sheet to the inner sheet across the "
+        "measured slot - %d face(s) added between two rims that were already "
+        "there, %.2f to %.2f units apart; no point added, no point moved, and "
+        "the left leg already carries the same strip"
+        % (object_data.name, added, min(widths or [0.0]), max(widths or [0.0])))
+    return added
 
 
 def skin(object_data, armature, influences=2, rigid=False, given=None,
@@ -11118,6 +11234,7 @@ def main():
                     "%d point(s) added behind the upper plate; whether that "
                     "closes it is measured by tools/test_legs.py --fine, which "
                     "the release gate runs" % (merged.name, carried, grown))
+            join_the_right_thigh_seam(merged)
             drop_loose_points(merged, "before the export")
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe

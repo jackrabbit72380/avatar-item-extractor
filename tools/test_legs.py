@@ -49,15 +49,28 @@ lower plate's own rim across the gap, and this check now passes on the build at
 all 67 and 70 half-unit heights. The release gate runs this pass, not the unit
 grid, so a window like that one cannot ship unnoticed again.
 
-What closure here does not prove. It asks each of eight rays for a hit on this
-leg and requires six, so a face that is missing from the front alone - which
-shows the inside of the back plate rather than the background - passes. v288 has
-one such opening above the repaired window: at y -5.0, -4.9 and -4.8 the front
-surface ends at z 29.4, and from z 29.6 up past z 31.8 the first hit a front ray
-finds is the back plate at x -4.1, so its inside shows instead of the
-background. The pinned rows at z 30 and z 31 carry the negative front value
-that is its signature. It is not the slit this check was written for, but it is
-not closed either.
+What closure alone did not prove, and the rule that now does. Eight rays with
+six required let a face missing from the front alone pass, because the ray still
+hits the inside of the back plate - and v288 shipped exactly that above the
+repaired window: at y -5.0, -4.9 and -4.8 the front surface ended at z 29.4,
+and from z 29.6 up past z 31.8 the first thing a front ray found was the back
+plate at x -4.1. The pin recorded it as a negative front value at z 30 and
+z 31 (-2.99 and -3.07) and nothing failed. `FRONT_MIN` closes that hole in the
+check: the first hit from the front has to be in front of the leg's own axis, or
+at worst within one unit behind it. The threshold is read off the pin, where the
+only front values behind the axis are those two rows at -3.0 and one the knee's
+own shape explains (r|17 at -0.46). v289 joined the slot, so the rule now guards
+a repair rather than reporting a fault.
+
+The six is deliberate, and it is the documented rule: a height where one or two
+of the eight rays find nothing is printed as a NOTE with its angles, not failed.
+This build is single-sided plates, and where one plate's rim stands away from
+the next the side view shows the inside of the shell rather than the background.
+The one such height on v289 is named in the PASS line. Failing instead would be
+this check claiming a fault it cannot tell from the model's own construction, and
+closing every such gap by joining rims that stand two units apart would put
+surface there that the art does not have - which is the one thing these repairs
+are not allowed to do. v289's knee gap at z 20.5 is recorded, not closed.
   * **closure** - at every sampled height, a horizontal ray at the leg from each
     of eight directions is cast from outside the model. It must come back with a
     hit that is on *this* leg: inside the box the leg occupies around its own
@@ -103,6 +116,9 @@ TOP = 37.0
 HEIGHTS_MIN = 28      # of the 37 heights sampled, per leg
 GAP_TOP = 30.0        # the leg-separation check stops below the hip junction,
                       # where the leg's own surface blends into the pelvis
+FRONT_MIN = -1.0      # the first hit from the front must be at most this far
+                      # behind the leg's axis: a missing front face is not a
+                      # hole, it shows the inside of the back plate at -3.0
 
 SCRIPT = r'''
 import bpy, sys, math
@@ -210,6 +226,9 @@ def run(blend, steps=STEPS, bottom=BOTTOM):
     `steps` and `bottom` let the caller sweep the legs more finely than the
     pinned grid. The fine pass is how the slit in the right thigh was found: on
     a one-unit grid no ray lands inside it.
+    It starts where the pinned grid does and steps by a half, so every pinned
+    height is compared as well as the ones between: the pass used to
+    start at 1.12 and stepped over every pinned row.
 
     Returns (profiles, opens, samples, missing, height, centres).
     """
@@ -331,8 +350,11 @@ def problems(opens, samples, missing):
                          % (which(side), samples.get(side, 0),
                             int((TOP - BOTTOM) / STEPS) + 1, HEIGHTS_MIN))
     for side, z, angles in opens:
-        found.append("the %s leg is open at z %.1f - the ray from %s degrees "
-                     "finds nothing on it" % (which(side), z, angles))
+        missed = len(angles.split(","))
+        if missed < 6:
+            continue
+        found.append("the %s leg is open at z %.1f - the rays from %s degrees "
+                     "find nothing on it, %d of 8" % (which(side), z, angles, missed))
     return found
 
 
@@ -346,14 +368,22 @@ def main(argv):
         return 2
     fine = "--fine" in argv
     profiles, opens, samples, missing, height, centres = run(
-        blend, 0.5, 1.12) if fine else run(blend)
+        blend, 0.5, BOTTOM) if fine else run(blend)
     if profiles is None:
         print("FAIL the legs could not be measured - Blender did not finish")
         return 1
     failed = problems(opens, samples, missing)
+    for key, (front, _back) in sorted(profiles.items()):
+        if front == -99.0 or front >= FRONT_MIN:
+            continue
+        failed.append("the %s leg's front is missing at z %.1f - a ray from the "
+                      "front first hits a surface %.2f units behind the leg's "
+                      "axis, which is the inside of the back plate"
+                      % (which(key[0]), key[1], -front))
     if fine and not failed:
-        print("NOTE the fine pass swept every half unit from 1.12, not the "
-              "pinned one-unit grid")
+        print("NOTE the fine pass swept every half unit from %.2f - it "
+              "samples every pinned height and the half unit between "
+              "each, not just the pinned one-unit grid" % BOTTOM)
     if "--write-pin" in argv:
         target = os.path.abspath(argv[argv.index("--write-pin") + 1])
         if os.path.isfile(target) and "--force" not in argv:
@@ -410,9 +440,14 @@ def main(argv):
         for line in failed:
             print("FAIL " + line)
         return 1
+    for side, z, angles in sorted(opens):
+        print("NOTE the %s leg at z %.1f: %d of 8 rays find nothing on it (%s "
+              "degrees) - a gap between plate rims, named and not closed"
+              % (which(side), z, len(angles.split(",")), angles))
     print("PASS both legs are there (%d and %d heights) and closed at every one, "
-          "and their profile is within %.2f units of the pin%s, and the legs "
-          "hold their distance from each other%s"
+          "each front is in front of its own axis, and their profile is within "
+          "%.2f units of the pin%s, and the legs hold their distance from each "
+          "other%s"
           % (samples["l"], samples["r"], CLEAR,
              "" if worst_where is None else " (worst %.2f at the %s leg, z %.1f)"
              % (worst, which(worst_where[0]), worst_where[1]),

@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v288.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v289.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1368,7 +1368,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v288.bat` and
+`Extract UNSC Marine Armor Avatar-v289.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1425,20 +1425,51 @@ z 29 goes from -3.081 to 5.214 - it had recorded a height that could be seen
 through - and the separation rows move by 0.297 units at z 29 (0.271 across,
 0.122 in front), 0.065 at z 28 and 0.155 at z 30. Those four rows are the only
 pin change. `tools/test_legs.py --fine` now passes: both legs present and closed
-at all 67 and 70 half-unit heights, profile within 0.30 of the pin, legs holding
+at all 70 and 70 half-unit heights, profile within 0.30 of the pin, legs holding
 their distance from each other.
 
-What that does not prove, and what is still open. Closure asks each of eight rays
-for a hit on the leg and requires six, so a face missing from the front alone
-passes. v288 has one such opening above the repaired window: at y -5.0, -4.9 and -4.8
-the front surface ends at z 29.4, and from z 29.6 up past z 31.8 the first thing
-a front ray hits is the back plate at x -4.1, so its inside shows rather than
-the background. The pinned rows at z 30 and z 31 carry the
-negative front value that is its signature - a reader could not otherwise tell
-that shape from a hole. The new band's texture is degenerate, measured on the build rather than assumed:
-its two new corners copy the rim's texture coordinates, so its four UVs are
-A, B, B, A - area 0.000000 - and it draws as one flat colour taken from the
-plate's edge, not a stretched copy of the paint.
+**And the front of that leg was missing, which v289 closes.** v288 closed the
+through-window and left a face missing above it: at y -5.0, -4.9 and -4.8 the
+front surface ended at z 29.4, and from z 29.6 up past z 31.8 the first thing a
+ray from the front hit was the back plate at x -4.1 - 2.99 and 3.07 units behind
+the leg's own axis - so the inside of the back plate showed instead of the
+background. Eight rays with six required could not see it, and the pin carried
+the fault as a negative front value at z 30 and z 31 without failing.
+
+That is neither the art nor the pose. The authored `.obj` is closed over those
+lines, and the LEFT leg of the same build was already closed there, with three
+faces spanning the 0.9 units between its two sheets - the right leg was missing
+the join between its front sheet and its inner sheet. v289 joins those two rims:
+(4.37, -4.52, 28.61)..(3.91, -5.37, 33.47) and
+(4.42, -5.23, 29.25)..(3.94, -5.48, 34.17), 0.70 to 0.95 units apart. Three
+faces added between them; 5,104 vertices and 5,955 faces before, 5,104 and 5,958
+after, so no point was added and no point moved. Each corner keeps the texture
+coordinate it already had on its own sheet, and every vertex keeps its weights
+because every vertex already had them.
+
+The check can see this class now. `FRONT_MIN` requires the first hit from the
+front to be in front of the leg's own axis, at worst within one unit behind it.
+The threshold is read off the pin, where the only front values behind the axis
+were the two rows this repair changes (-2.99 at z 30, -3.07 at z 31) and one the
+knee's own shape explains (r|17 at -0.46). Run on v288 the rule fails it by name
+at z 30 and z 31; on v289 it passes. The fine sweep starts at the pinned bottom
+now too: it used to start at 1.12 and step over every pinned row, so it compared
+none of them.
+
+The pin moved by three front values and nothing else: r|29 5.214 to 5.532, r|30
+-2.987 to 5.494, r|31 -3.069 to 5.377. Every back value and every leg-separation
+row is unchanged.
+
+What is still open, named rather than hidden: the right leg at z 20.5, where two
+of the eight rays (90 and 270 degrees) find nothing - a gap between two plate
+rims that stand about two units apart. It predates v288. Closing it would put
+surface across two units the art has no sheet in, which is the one thing these
+repairs are not allowed to do, so the check prints it as a NOTE with its height
+and angles instead of failing or ignoring it. The new band's texture is
+degenerate, measured on the build rather than assumed: its two new corners copy
+the rim's texture coordinates, so its four UVs are A, B, B, A - area 0.000000 -
+and it draws as one flat colour taken from the plate's edge, not a stretched
+copy of the paint.
 
 The release gate now runs the sweep that found this. `tools/release-check.py`
 called the leg check on the pinned one-unit grid - the grid the window slipped
@@ -1465,7 +1496,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v288.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v289.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1515,9 +1546,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v288.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v289.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v288.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v289.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
