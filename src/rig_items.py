@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v272"
-BUILD = "the collar at 3.8 measured against 3.4, and its colour kept inside the map"
+VERSION = "v273"
+BUILD = "the shoulder collar wears the plates' own camo and shading"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2666,26 +2666,56 @@ def the_shoulder_has_a_socket(object_data, armature, when):
                 "joint this pass was given is not on the shoulder"
                 % (object_data.name, SHOULDER_SOCKET_REACH, name))
             continue
-        material = near[0].material_index if near else 0
-        middle = joint + Vector((0.0, 0.0, -SHOULDER_SOCKET_DROP))
-        # The collar takes the colour of the plate it stands on, not a colour
-        # of its own. A sphere carrying its own UVs spread across the base map
-        # sampled the light tan part of it and read as bare skin on the
-        # shoulder; one with no UVs at all sampled a single dark texel and read
-        # as a black ball (v264). So every loop of the collar is set to the
-        # middle of the nearest existing face's own UVs: same texture, same
-        # place in it, same colour as the armour around it.
+        # The collar takes the plates' own surface, not a colour of its own.
+        # Every point of it is mapped from the nearest face under that point,
+        # so the camo carries on across the collar as it does across the
+        # plates, and its faces are shaded the way the plate it stands on is
+        # shaded. Flat colour and smooth shading are what made earlier versions
+        # read as a plastic ball on the shoulder: see v264's black ball and
+        # v267-v272's cream and olive ones.
+        from mathutils.geometry import closest_point_on_tri
+
         uv_layer = bm.loops.layers.uv.active
-        source_uv = None
-        if uv_layer is not None and near:
-            corners = [loop[uv_layer].uv.copy() for loop in near[0].loops]
-            source_uv = sum(corners, Vector((0.0, 0.0))) / len(corners)
-            # Kept inside the map on purpose: the armour's own faces reach
-            # outside it and rely on wrap, but the collar samples one texel and
-            # a pipeline that clamps instead of wrapping would take the corner
-            # colour from it rather than the plate's. Wrapping it here samples
-            # the same texel either way.
-            source_uv = Vector((source_uv.x % 1.0, source_uv.y % 1.0))
+        skin = []
+        for face in near[:200]:
+            if len(face.verts) < 3:
+                continue
+            corners = [vert.co.copy() for vert in face.verts]
+            if uv_layer is not None:
+                uvs = [loop[uv_layer].uv.copy() for loop in face.loops]
+            else:
+                uvs = None
+            skin.append((corners, uvs))
+        smooth = near[0].smooth
+        material = near[0].material_index if near else 0
+
+        def nearest_uv(point):
+            """The texture coordinate the nearest plate would show at point."""
+            if not skin or uv_layer is None:
+                return None
+            best = None
+            for corners, uvs in skin:
+                hit = closest_point_on_tri(point, corners[0], corners[1], corners[2])
+                gap = (hit - point).length
+                if best is None or gap < best[0]:
+                    best = (gap, corners, uvs, hit)
+            _gap, corners, uvs, hit = best
+            a, b, c = corners[0], corners[1], corners[2]
+            edge0, edge1, edge2 = b - a, c - a, hit - a
+            d00 = edge0.dot(edge0)
+            d01 = edge0.dot(edge1)
+            d11 = edge1.dot(edge1)
+            d20 = edge2.dot(edge0)
+            d21 = edge2.dot(edge1)
+            denominator = d00 * d11 - d01 * d01
+            if abs(denominator) < 1e-12:
+                return uvs[0].copy()
+            v = (d11 * d20 - d01 * d21) / denominator
+            w = (d00 * d21 - d01 * d20) / denominator
+            u = 1.0 - v - w
+            return u * uvs[0] + v * uvs[1] + w * uvs[2]
+
+        middle = joint + Vector((0.0, 0.0, -SHOULDER_SOCKET_DROP))
         made = bmesh.ops.create_icosphere(
             bm, subdivisions=SHOULDER_SOCKET_FACETS,
             radius=SHOULDER_SOCKET_RADIUS,
@@ -2694,11 +2724,15 @@ def the_shoulder_has_a_socket(object_data, armature, when):
             calc_uvs=False)["verts"]
         for vert in made:
             vert[layer][indices[bone]] = 1.0
+        mapped = {vert: nearest_uv(vert.co) for vert in made}
         for face in {face for vert in made for face in vert.link_faces}:
             face.material_index = material
-            if source_uv is not None:
+            face.smooth = smooth
+            if uv_layer is not None:
                 for loop in face.loops:
-                    loop[uv_layer].uv = source_uv
+                    uv = mapped.get(loop.vert)
+                    if uv is not None:
+                        loop[uv_layer].uv = uv
         collars += 1
         added += len(made)
     bm.to_mesh(mesh)
