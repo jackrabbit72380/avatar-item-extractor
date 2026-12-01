@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v263"
-BUILD = "the pieces that stand inside a shoulder pad ride its arm, so the pad stays one plate"
+VERSION = "v264"
+BUILD = "the openings at the shoulder are closed from inside on the bone each ring rides"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -11216,6 +11216,21 @@ def main():
                     log("models: removed %s, left in models\\ by an earlier "
                         "build - models\\ holds the .jms and nothing else, and "
                         "the .blend lives in source\\" % stale)
+        # The shoulder a lifted arm opens. Every open ring within reach of an
+        # arm joint is closed from inside with a cone to that joint, on the one
+        # bone its own ring rides - the pass that closed the armhole when the
+        # sleeve was still cut free of the chest. The cut is gone, but the
+        # openings are still in the suit and so is the fault it was written
+        # for: measured here, the pad's top stands 2.59 below the joint and the
+        # sleeve's rim 2.6 below it, so at eighty degrees the background stands
+        # between the pad, the chest and the arm.
+        if armature and standing and stood:
+            plugged = the_armhole_is_closed_behind_the_sleeve(
+                merged, stood.get("joints") or {}, "before the export")
+            if plugged:
+                log("%s: %d opening(s) near the shoulder closed from inside "
+                    "with %d point(s), each on the single bone its own ring "
+                    "rides" % (merged.name, plugged[0], plugged[1]))
         # Halo rig: the item on the biped, arms loaded, as a .blend that opens
         # straight onto it so it can simply be exported from there. The .jms is
         # Halo's own text model, and the .fbx is the same thing for anything
