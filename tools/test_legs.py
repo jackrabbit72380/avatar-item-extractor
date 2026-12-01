@@ -52,10 +52,12 @@ grid, so a window like that one cannot ship unnoticed again.
 What closure here does not prove. It asks each of eight rays for a hit on this
 leg and requires six, so a face that is missing from the front alone - which
 shows the inside of the back plate rather than the background - passes. v288 has
-one such opening above the repaired window: the front is missing over
-y -5.1..-4.7 from z 29.4 up past z 31.6, and the pinned rows at z 30 and z 31
-carry the negative front value that is its signature. It is not background and
-it is not the slit this check was written for, but it is not closed either.
+one such opening above the repaired window: at y -5.0, -4.9 and -4.8 the front
+surface ends at z 29.4, and from z 29.6 up past z 31.8 the first hit a front ray
+finds is the back plate at x -4.1, so its inside shows instead of the
+background. The pinned rows at z 30 and z 31 carry the negative front value
+that is its signature. It is not the slit this check was written for, but it is
+not closed either.
   * **closure** - at every sampled height, a horizontal ray at the leg from each
     of eight directions is cast from outside the model. It must come back with a
     hit that is on *this* leg: inside the box the leg occupies around its own

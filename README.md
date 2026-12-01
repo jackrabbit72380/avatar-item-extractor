@@ -1430,9 +1430,10 @@ their distance from each other.
 
 What that does not prove, and what is still open. Closure asks each of eight rays
 for a hit on the leg and requires six, so a face missing from the front alone
-passes. v288 has one such opening above the repaired window: no front surface
-over y -5.1..-4.7 from z 29.4 up past z 31.6, so the inside of the back plate
-shows rather than the background. The pinned rows at z 30 and z 31 carry the
+passes. v288 has one such opening above the repaired window: at y -5.0, -4.9 and -4.8
+the front surface ends at z 29.4, and from z 29.6 up past z 31.8 the first thing
+a front ray hits is the back plate at x -4.1, so its inside shows rather than
+the background. The pinned rows at z 30 and z 31 carry the
 negative front value that is its signature - a reader could not otherwise tell
 that shape from a hole. The new band's texture is degenerate, measured on the build rather than assumed:
 its two new corners copy the rim's texture coordinates, so its four UVs are

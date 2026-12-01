@@ -901,8 +901,10 @@ rem  both legs present and closed at all 67 and 70 half-unit heights, profile
 rem  within 0.30 of the pin, legs holding their distance from each other - but
 rem  closure asks each of eight rays for a hit and requires six, so a face
 rem  missing from the front alone still passes. There is one such opening above
-rem  the repaired window: no front surface over y -5.1..-4.7 from z 29.4 up past
-rem  z 31.6. You see the inside of the back plate there, not the background, and
+rem  the repaired window: at y -5.0, -4.9 and -4.8 the front surface ends at
+rem  z 29.4 and from z 29.6 up past z 31.8 the first thing a front ray hits is
+rem  the back plate, at x -4.1. You see the inside of the back plate there, not
+rem  the background, and
 rem  the pinned rows at z 30 and z 31 carry the negative front value that is its
 rem  signature. It is not closed in v288. The band's texture, measured on the
 rem  build rather than assumed: its two new corners copy the rim's texture
