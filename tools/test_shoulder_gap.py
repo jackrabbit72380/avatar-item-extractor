@@ -18,11 +18,15 @@ window and the resolution are exactly these, which is why they live here and
 not in a scratch script.
 
 Exit 0 when the count is at or below the bar, 1 when it is above, 2 on a
-setup error. The bar defaults to v263's 15,065 - the number every shipped build
-has measured since. At the bar a build passes as a regression guard but has not
-improved on what is out now; --beat makes the bar strict, so only a number below
-15,065 passes, which is what a release that claims to fix the shoulder has to
-show.
+setup error. Two numbers are reported. The wide window over the upper body
+mostly counts the open space between a raised arm and the head, so it moves
+little when a shoulder is closed; the shoulder boxes are 55 px around each
+projected joint and are the ones that answer the eye. The defaults are the
+shipped build's own numbers - 10,754 wide and 146 in the two shoulder boxes -
+so a build that gives any of it back fails. At the bar a build passes as a
+regression guard but has not improved on what is out now; --beat makes both
+bars strict, which is what a release that claims to fix the shoulder must show.
+--bar-shoulder sets the shoulder limit on its own.
 """
 import os
 import subprocess
@@ -139,9 +143,9 @@ def inside_blender(argv):
 
 def main():
     blend = None
-    bar = 15065
+    bar = 10754
     beat = False
-    shoulder_bar = None
+    shoulder_bar = 146
     save = None
     argv = sys.argv[1:]
     while argv:

@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v267.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v268.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1368,7 +1368,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v267.bat` and
+`Extract UNSC Marine Armor Avatar-v268.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1383,7 +1383,7 @@ skinned to them, and without them nothing can be rigged.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v267.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v268.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1433,9 +1433,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v267.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v268.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v267.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v268.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
@@ -1539,15 +1539,18 @@ picture from it has no legs in it and can cut a raised hand off at the top of
 the frame, which reads as a model with its legs or arms missing when it is the
 frame that is missing them. Use this one to answer "is the biped whole".
 
-The one check that the eleven above cannot make: whether background shows
-through the shoulder. It opens the built `.blend`, holds the arms at eighty of
-shoulder and sixty of elbow, renders one fixed orthographic camera with the
-world made transparent, and counts the clear pixels that stand inside the
-model's own outline in the window of the shoulder. v263 and v264 both measure
-15,065; a shoulder ball measures 12,364. The bar defaults to 15,065, so a
-candidate has to beat the model that is out now, and `--bar` lowers it as the
-number comes down. It needs the `.blend`, a camera and a render, so unlike the
-other checks it does not run without Blender.
+The one check the skinning tests cannot make: whether background shows through
+the shoulder. It opens the built `.blend`, holds the arms at eighty of shoulder
+and sixty of elbow, renders one fixed orthographic camera with the world made
+transparent, and counts clear pixels twice: in a wide window over the upper
+body, and in a 55-pixel box around each projected shoulder joint. The boxes are
+the ones that answer the eye - the wide window mostly counts the open space
+between a raised arm and the head. Measured on the releases: v265 was 15,065
+wide with 2,515 and 713 in the boxes; v267 is 10,754 wide with 146 and 0. Both
+defaults are the shipped build's own numbers, so a build that gives any of it
+back fails; `--beat` makes them strict, and `--bar` / `--bar-shoulder` set them
+by hand. It needs the `.blend`, a camera and a render, so unlike the other
+checks it does not run without Blender.
 
 Poses the compiled `.jms` with Halo's own rule - each vertex moved by
 `node_matrix(posed) x inverse(node_matrix(bind))`, exactly as `objects/models.c`
@@ -1559,7 +1562,11 @@ measures x1.00002 at rest rather than exactly x1.000.
 
 Its controls run first and the pose numbers are not printed unless they pass: no
 pose must move nothing, the arm's vertices must carry at least half of the arm's
-own travel, and rigid edges must keep their length - a control that tests zero
+own travel, rigid edges must keep their length, and a collar of the suit must
+stand at each shoulder joint (points whose own bone is the collar bone, their
+middle within four units of the sleeve's own points) - because a build that
+lost that collar, or put it on the ribs as v266 did, passes every other check
+in the file. A control that tests zero
 edges is a failure, not a pass. That last one is what caught a deformer that
 composed the parent's rotation twice and invented x44.96 of motion at zero pose,
 and the seam count is what caught weights relaxed per vertex instead of per

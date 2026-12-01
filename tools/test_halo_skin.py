@@ -694,6 +694,49 @@ def pad_split(path):
             max(seat_rest.values(), default=0.0), missing)
 
 
+def collar_control(path, reach=4.0, fewest=30):
+    """A collar of the suit stands at each shoulder joint, on the arm's end.
+
+    The collar fills the joint a lifted arm opens, and it rides the collar bone
+    so the arm swings out of it instead of carrying it away. A build that loses
+    it - or that puts it on the ribs, which is what shipped as v266 - passes
+    every other check in this file, because nothing else looks at what stands
+    at the joint. So: there must be points whose own bone is the collar bone,
+    and their middle must sit against the sleeve's shoulder end. The node
+    positions in a .jms are local translations, not world points, so the arm's
+    end is taken from the arm's own vertices rather than from the node.
+    """
+    names, _first, _sib, _turns, _spots, points, weights, _triangles = parse(path)
+    index = {name: k for k, name in enumerate(names)}
+    found = []
+    for side in ("l", "r"):
+        collar, sleeve = [], []
+        for k, held in enumerate(weights):
+            owner = max(held, key=lambda node: held[node])
+            if owner == index.get("bip01 %s clavicle" % side):
+                collar.append(k)
+            elif owner == index.get("bip01 %s upperarm" % side):
+                sleeve.append(k)
+        if len(collar) < fewest:
+            found.append(("a suit collar stands at the shoulder joint", False,
+                          "%s side: %d point(s) ride the collar bone, bar %d"
+                          % (side, len(collar), fewest)))
+            continue
+        if not sleeve:
+            found.append(("a suit collar stands at the shoulder joint", False,
+                          "%s side: no point rides the upper arm, so there is "
+                          "nothing for a collar to stand against" % side))
+            continue
+        middle = [sum(points[k][axis] for k in collar) / len(collar)
+                  for axis in range(3)]
+        nearest = min(math.dist(points[k], middle) for k in sleeve)
+        found.append(("a suit collar stands at the shoulder joint",
+                      nearest <= reach,
+                      "%s side: %d point(s), middle %.2f from the sleeve's own "
+                      "points (bar %.1f)" % (side, len(collar), nearest, reach)))
+    return found
+
+
 def controls(path, tolerance=1e-3):
     """Both checks, each one answering pass or fail - never "no data, so fine"."""
     found = []
@@ -716,6 +759,7 @@ def controls(path, tolerance=1e-3):
     else:
         found.append(("rigid edges keep their length", worst <= 1.0 + tolerance,
                       "worst x%.7f over %d edges" % (worst, seen)))
+    found.extend(collar_control(path))
     return found
 
 
