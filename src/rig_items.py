@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v265"
-BUILD = "the shoulder plug is taken back out: it closed rims the picture never showed and cost stretch for nothing"
+VERSION = "v266"
+BUILD = "a collar of the suit at each shoulder joint, so a lifted arm comes out of armour"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2224,6 +2224,18 @@ PADS_ON_THE_ARM = True
 # this reaches the pad and nothing further down the sleeve.
 SHOULDER_PAD_REACH = 8.0
 
+# The collar that fills the shoulder joint. A lifted arm turns about a point
+# that stands above its own sleeve, so the sleeve swings out and leaves the
+# joint bare: measured on the shipped build, the closest arm point stands 0.73
+# from the torso at rest and 2.53 at eighty of shoulder. A sphere does not care
+# which way the arm turns, so a collar of the suit centred on the joint covers
+# the same gap at every angle. It rides the collar bone - the one bone the arm's
+# turn does not move - and it is faceted like the rest of the armour, with the
+# colour of the plates around it, so it reads as the shoulder of the suit.
+SHOULDER_SOCKET_RADIUS = 3.8
+SHOULDER_SOCKET_DROP = 1.6
+SHOULDER_SOCKET_FACETS = 2
+
 # How far down the sleeve the shoulder's own turn is shared out. The reference
 # draws the seam between the chest plate and the sleeve and says that is where
 # the arm bends. The chest plate and the collar are rigid and the sleeve rides
@@ -2581,6 +2593,81 @@ def shift_of(matrix, anchor, centre):
     """The shift that goes with a 3x3 map: p -> matrix * (p - centre) + anchor."""
     return tuple(anchor[row] - sum(matrix[row][column] * centre[column]
                                    for column in range(3)) for row in range(3))
+
+
+def the_shoulder_has_a_socket(object_data, joints, when):
+    """Fill the joint a lifted arm leaves bare, with a collar of the suit.
+
+    The sleeve turns about the shoulder joint, and its own rim sits below that
+    joint, so every degree of lift swings the rim outward: the arm's closest
+    point to the torso is 0.73 units at rest and 2.53 at eighty, and the mouth
+    of the sleeve faces the camera with the background behind it. That gap is
+    what reads in game as an arm coming off at the shoulder, and no amount of
+    closing the sleeve's own open rim changes it - the rim is not what the eye
+    sees, the space between the sleeve and the chest is.
+
+    A sphere centred on the joint does not care which way the arm turns, so it
+    covers that space at every angle. The collar is put on the collar bone, the
+    one bone the arm's turn does not move, at weight 1.0 on every point: one
+    node leaves the engine nothing to blend, so the collar can neither bend nor
+    be dragged out of place by the arm. Its faces take the colour of the plates
+    around the joint and its facets are as coarse as the rest of the armour, so
+    what is revealed when the arm lifts is a shoulder and not a black ball.
+    Nothing already in the model is moved: the collar is new geometry inside the
+    shell the plates already share.
+
+    Returns (collars, points added) or None when there is no arm to work on.
+    """
+    try:
+        import bmesh
+    except ImportError:
+        return None
+    mesh = object_data.data
+    arms = [(name, Vector(joints[name][0])) for name in joints
+            if name.endswith("upperarm")]
+    if not arms:
+        return None
+    for name, _spot in arms:
+        bone = "bip01 %s clavicle" % name.split()[1]
+        if object_data.vertex_groups.get(bone) is None:
+            object_data.vertex_groups.new(name=bone)
+    indices = {group.name: group.index for group in object_data.vertex_groups}
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    layer = bm.verts.layers.deform.active
+    if layer is None:
+        bm.free()
+        return None
+    bm.verts.ensure_lookup_table()
+    bm.faces.ensure_lookup_table()
+    collars = 0
+    added = 0
+    for name, joint in arms:
+        bone = "bip01 %s clavicle" % name.split()[1]
+        near = sorted(bm.faces,
+                      key=lambda face: (face.calc_center_median() - joint).length)
+        material = near[0].material_index if near else 0
+        middle = joint + Vector((0.0, 0.0, -SHOULDER_SOCKET_DROP))
+        # calc_uvs matters: with no UV layer the collar samples one texel of
+        # the base map and comes out black, which is a black ball on the
+        # shoulder however right its shape is. The sphere's own UVs spread it
+        # across the armour's map, so it takes the suit's colour.
+        made = bmesh.ops.create_icosphere(
+            bm, subdivisions=SHOULDER_SOCKET_FACETS,
+            radius=SHOULDER_SOCKET_RADIUS,
+            matrix=(Matrix.Translation(middle)
+                    @ Matrix.Diagonal((0.9, 1.0, 1.0, 1.0))),
+            calc_uvs=True)["verts"]
+        for vert in made:
+            vert[layer][indices[bone]] = 1.0
+        for face in {face for vert in made for face in vert.link_faces}:
+            face.material_index = material
+        collars += 1
+        added += len(made)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+    return collars, added
 
 
 def pads_ride_the_arm(object_data, points, spans, when):
@@ -11229,6 +11316,16 @@ def main():
                     log("models: removed %s, left in models\\ by an earlier "
                         "build - models\\ holds the .jms and nothing else, and "
                         "the .blend lives in source\\" % stale)
+        # The joint a lifted arm leaves bare: a collar of the suit on the collar
+        # bone, at the shoulder joint, so the sleeve swings out of armour at any
+        # angle instead of leaving a window onto the background.
+        if armature and standing and stood:
+            socket = the_shoulder_has_a_socket(
+                merged, stood.get("joints") or {}, "before the export")
+            if socket:
+                log("%s: %d shoulder collar(s), %d point(s), each on its own "
+                    "collar bone at weight 1.0"
+                    % (merged.name, socket[0], socket[1]))
         # Halo rig: the item on the biped, arms loaded, as a .blend that opens
         # straight onto it so it can simply be exported from there. The .jms is
         # Halo's own text model, and the .fbx is the same thing for anything
