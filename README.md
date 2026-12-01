@@ -1380,6 +1380,19 @@ skinned to them, and without them nothing can be rigged.
 | `src/rig/master chief skeleton.blend` | Halo's 19-bone biped, the target of the body fit |
 | `src/rig/fp arms.blend` | Halo's 37-bone first-person arm set |
 
+Before a build becomes a release, run every check that can stop it:
+
+```sh
+python3 tools/release-check.py "/tmp/build"
+```
+
+That is the `.jms` skinning and weights, the shoulder by pixel and the shoulder
+by distance, all on the build folder that is about to be packed, and it exits
+non-zero if any of them fails. It exists because each of v264, v266 and v268
+shipped with a check passing that should have stopped it - not because the
+checks were wrong, but because nothing made sure they ran on the build being
+released.
+
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
