@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v268.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v269.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1368,7 +1368,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v268.bat` and
+`Extract UNSC Marine Armor Avatar-v269.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1383,7 +1383,7 @@ skinned to them, and without them nothing can be rigged.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v268.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v269.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1433,9 +1433,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v268.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v269.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v268.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v269.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
@@ -1563,10 +1563,12 @@ measures x1.00002 at rest rather than exactly x1.000.
 Its controls run first and the pose numbers are not printed unless they pass: no
 pose must move nothing, the arm's vertices must carry at least half of the arm's
 own travel, rigid edges must keep their length, and a collar of the suit must
-stand at each shoulder joint (points whose own bone is the collar bone, their
-middle within four units of the sleeve's own points) - because a build that
-lost that collar, or put it on the ribs as v266 did, passes every other check
-in the file. A control that tests zero
+stand at each shoulder joint (at least thirty points whose own bone is the
+collar bone, their middle within three units of the upper arm node's bind
+frame, composed by `src/halo_pose.py`) - because a build that lost that collar,
+or put it on the ribs as v266 did, passes every other check in the file. The
+first version of this check measured to the sleeve instead, and a collar at
+v266's own offset passed it; the sleeve moves wherever the collar does. A control that tests zero
 edges is a failure, not a pass. That last one is what caught a deformer that
 composed the parent's rotation twice and invented x44.96 of motion at zero pose,
 and the seam count is what caught weights relaxed per vertex instead of per

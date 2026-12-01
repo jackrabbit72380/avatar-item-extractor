@@ -694,46 +694,48 @@ def pad_split(path):
             max(seat_rest.values(), default=0.0), missing)
 
 
-def collar_control(path, reach=4.0, fewest=30):
-    """A collar of the suit stands at each shoulder joint, on the arm's end.
+def collar_control(path, reach=3.0, fewest=30):
+    """A collar of the suit stands at each shoulder joint.
 
     The collar fills the joint a lifted arm opens, and it rides the collar bone
     so the arm swings out of it instead of carrying it away. A build that loses
     it - or that puts it on the ribs, which is what shipped as v266 - passes
     every other check in this file, because nothing else looks at what stands
-    at the joint. So: there must be points whose own bone is the collar bone,
-    and their middle must sit against the sleeve's shoulder end. The node
-    positions in a .jms are local translations, not world points, so the arm's
-    end is taken from the arm's own vertices rather than from the node.
+    at the joint.
+
+    The joint comes from the upper arm node's bind frame, composed out of the
+    .jms node block by src/halo_pose.py: the same maths the game applies, not a
+    second copy of it. The first version of this check measured the collar to
+    the sleeve's nearest point, and a collar at v266's own offset passed it,
+    because the sleeve moves wherever the collar does. A node's spot in a .jms
+    is a translation in its parent's frame and not a world point, so it cannot
+    be compared with a vertex directly; its bind frame can.
     """
-    names, _first, _sib, _turns, _spots, points, weights, _triangles = parse(path)
+    names, first, sib, turns, spots, points, weights, _triangles = parse(path)
     index = {name: k for k, name in enumerate(names)}
+    worlds, _parent = bind_worlds(first, sib, turns, spots)
     found = []
     for side in ("l", "r"):
-        collar, sleeve = [], []
-        for k, held in enumerate(weights):
-            owner = max(held, key=lambda node: held[node])
-            if owner == index.get("bip01 %s clavicle" % side):
-                collar.append(k)
-            elif owner == index.get("bip01 %s upperarm" % side):
-                sleeve.append(k)
+        joint = "bip01 %s upperarm" % side
+        collar_bone = index.get("bip01 %s clavicle" % side)
+        if joint not in index:
+            found.append(("a suit collar stands at the shoulder joint", False,
+                          "no %s node in the file" % joint))
+            continue
+        collar = [k for k, held in enumerate(weights)
+                  if max(held, key=lambda node: held[node]) == collar_bone]
         if len(collar) < fewest:
             found.append(("a suit collar stands at the shoulder joint", False,
                           "%s side: %d point(s) ride the collar bone, bar %d"
                           % (side, len(collar), fewest)))
             continue
-        if not sleeve:
-            found.append(("a suit collar stands at the shoulder joint", False,
-                          "%s side: no point rides the upper arm, so there is "
-                          "nothing for a collar to stand against" % side))
-            continue
         middle = [sum(points[k][axis] for k in collar) / len(collar)
                   for axis in range(3)]
-        nearest = min(math.dist(points[k], middle) for k in sleeve)
+        gap = math.dist(middle, worlds[index[joint]][1])
         found.append(("a suit collar stands at the shoulder joint",
-                      nearest <= reach,
-                      "%s side: %d point(s), middle %.2f from the sleeve's own "
-                      "points (bar %.1f)" % (side, len(collar), nearest, reach)))
+                      gap <= reach,
+                      "%s side: %d point(s), middle %.2f from the joint (bar %.1f)"
+                      % (side, len(collar), gap, reach)))
     return found
 
 
