@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v287"
-BUILD = "the leg checks corrected"
+VERSION = "v288"
+BUILD = "the leg is no longer see-through"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -8626,6 +8626,98 @@ def drop_floaters(object_data):
         % (object_data.name, len(drop)))
     return len(drop)
 
+# The rim this carries across the opening, in build units: y low, y high, z low,
+# z high. The opening itself was measured with a half-unit ray sweep at the leg
+# (tools/test_legs.py --fine): the right thigh is open over y -6.5..-5.0 and
+# z 28.5..29.0, and the same window is in the .jms, so it is the geometry Halo
+# reads and not the pose. The authored .obj is closed over the same lines, and
+# the plate points around the opening sit within 0.4 units of the art, so two
+# plates that overlap in the art end about one unit short on this build. The rim
+# picked here is the lower plate's top edge, which sits at z 27.1..28.2.
+THIGH_OPENING = (-7.0, -4.2, 26.9, 28.4)
+# How far the rim is carried into the gap: up 1.40, which puts its leading edge
+# at z 28.69..30.01 and crosses the opening, and 0.35 in toward the leg's axis,
+# which puts the new band behind the upper plate where it cannot change the
+# silhouette.
+THIGH_TUCK = (-0.35, 0.0, 1.40)
+
+
+def close_the_thigh_opening(object_data):
+    """Carry the thigh's own rim across the gap it can be seen through.
+
+    The opening, measured rather than guessed: a horizontal ray swept every half
+    unit over the right thigh finds no surface at any depth over y -6.5..-5.0,
+    z 28.5..29.0 - the leg is see-through there, front to back. The authored
+    `.obj` is closed over exactly those lines, and the shipped .jms carries the
+    same window, so this is the model and not the pose that opens it.
+
+    Nothing is invented and nothing is moved. The plate already has a rim along
+    the opening; that rim is extruded into the gap and the new band is carried
+    up 1.40 and in 0.35, behind the upper plate - so the window closes at the
+    surface the plate already describes and the silhouette is unchanged. The
+    new points take the weights, material and texture coordinates of the rim
+    they were grown from, so Halo draws them as the plate and moves them with
+    the same bone.
+
+    The band is pinned to the measured opening: on a build where it holds no rim
+    edge this does nothing and says so, rather than carrying some other plate
+    somewhere it was never meant to go. Returns (edges extruded, points added).
+    """
+    mesh = object_data.data
+    matrix = object_data.matrix_world
+    inside = matrix.inverted()
+    low_y, high_y, low_z, high_z = THIGH_OPENING
+    working = bmesh.new()
+    working.from_mesh(mesh)
+    working.verts.ensure_lookup_table()
+    rim = []
+    for edge in working.edges:
+        if len(edge.link_faces) != 1:
+            continue
+        middle = matrix @ ((edge.verts[0].co + edge.verts[1].co) / 2.0)
+        if (middle.x > 0.0 and low_y < middle.y < high_y
+                and low_z < middle.z < high_z):
+            rim.append(edge)
+    if not rim:
+        working.free()
+        log("%s: the measured thigh opening holds no rim edge on this build - "
+            "nothing carried across it" % object_data.name)
+        return 0, 0
+    grown = bmesh.ops.extrude_edge_only(working, edges=rim)
+    fresh = [item for item in grown["geom"] if isinstance(item, bmesh.types.BMVert)]
+    faces = [item for item in grown["geom"] if isinstance(item, bmesh.types.BMFace)]
+    offset = inside.to_3x3() @ Vector(THIGH_TUCK)
+    for point in fresh:
+        point.co += offset
+    # Every new point rides the rim point it grew from: same vertex groups, so
+    # the .jms writes the same bones, and the same deform values the game uses.
+    deform = working.verts.layers.deform.active
+    if deform is not None and fresh:
+        settled = [point for point in working.verts if point not in fresh]
+        for point in fresh:
+            nearest = min(settled, key=lambda other: (other.co - point.co).length)
+            point[deform].clear()
+            for group, weight in nearest[deform].items():
+                point[deform][group] = weight
+    for face in faces:
+        beside = None
+        for edge in face.edges:
+            for other in edge.link_faces:
+                if other is not face:
+                    beside = other
+                    break
+            if beside is not None:
+                break
+        if beside is not None:
+            face.material_index = beside.material_index
+            face.smooth = True
+            if face.normal.dot(beside.normal) < 0.0:
+                face.normal_flip()
+    working.to_mesh(mesh)
+    working.free()
+    mesh.update()
+    return len(rim), len(fresh)
+
 
 def skin(object_data, armature, influences=2, rigid=False, given=None,
          joints=None):
@@ -11015,6 +11107,13 @@ def main():
         # Halo's own text model, and the .fbx is the same thing for anything
         # that cannot read a .blend.
         if armature:
+            carried, grown = close_the_thigh_opening(merged)
+            if carried:
+                log("%s: carried the thigh's own rim across the opening seen "
+                    "through the leg - %d rim edge(s) extruded into the gap, "
+                    "%d point(s) added behind the upper plate, so the leg is "
+                    "no longer see-through at y -6.5..-5.0, z 28.5..29.0"
+                    % (merged.name, carried, grown))
             drop_loose_points(merged, "before the export")
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe

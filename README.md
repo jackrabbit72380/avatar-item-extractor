@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v287.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v288.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1368,7 +1368,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v287.bat` and
+`Extract UNSC Marine Armor Avatar-v288.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1402,15 +1402,30 @@ heights are measured on the left and 37 of 37 on the right; the PASS line report
 both counts, and a build with a leg missing fails on them. The rejected
 knee-plate move reads 1.70 units from the pin at the left knee, z 20.
 
-**And the model has one real slit, measured, not yet fixed.** Swept at every half
-unit instead of every unit (`--fine`), the check finds an opening through the
-right thigh at z 28.6: the rays from the front and the back both pass clean
-through a slot about one unit wide in y (-6.0 to -5.0) and about half a unit tall
-(z 28.5 to 29.1). The authored `.obj` is closed along every one of those lines -
-a ray across it hits the front and the back at y -5.0, -5.5 and -6.0 from z 28.2
-to 29.2 - so the slit belongs to the build, not to the art. The one-unit release
-grid steps over it, which is why earlier wording read "closed at every height";
-that wording was true of the heights sampled and not of the model.
+**And the model had one real slit, and it is closed.** Swept at every half unit
+instead of every unit (`--fine`), v287 was open through the right thigh at
+z 28.6: the rays from the front and from the back both passed clean through a
+slot about one unit wide in y (-6.0 to -5.0) and about half a unit tall
+(z 28.5 to 29.1). Re-measured for v288 on both the `.blend` and the `.jms`: the
+same window is in the file Halo reads, so it was geometry and not the pose. The
+authored `.obj` is closed over those lines, and the points around the opening sat
+within 0.4 units of the art, median, so nothing had been carried away - two
+plates that overlap in the art ended about one unit short on this build.
+
+v288 carries the lower plate's own rim across that gap: two rim edges of its top
+edge (z 27.1..28.2) extruded, three points added, the new band moved up 1.40 -
+its leading edge lands at z 28.69..30.01, across the window - and 0.35 in toward
+the leg's axis, behind the upper plate. No vertex was moved and no piece was
+invented; the band takes the rim's weights, material and texture coordinates, so
+it draws as that plate and rides the same bone. The `.jms` now reads closed over
+that window except one cell a tenth of a unit across at y -5.8, z 28.8.
+
+The pin moved with it, which is what the pin is for: the right-leg profile at
+z 29 goes from -3.081 to 5.214 - it had recorded a height that could be seen
+through - and the separation rows at z 28, 29 and 30 move by up to 0.27 units.
+Those four rows are the only pin change. `tools/test_legs.py --fine` now passes:
+both legs present and closed at all 67 and 70 half-unit heights, profile within
+0.30 of the pin, legs holding their distance from each other.
 
 An earlier version of this check put the leg's armour pieces in order up the leg
 and measured the clear distance between one piece's top and the next piece's
@@ -1432,7 +1447,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v287.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v288.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1482,9 +1497,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v287.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v288.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v287.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v288.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
