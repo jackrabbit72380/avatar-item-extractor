@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v270"
-BUILD = "the shoulder collar takes the colour of the plate it stands on"
+VERSION = "v272"
+BUILD = "the collar at 3.8 measured against 3.4, and its colour kept inside the map"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2680,6 +2680,12 @@ def the_shoulder_has_a_socket(object_data, armature, when):
         if uv_layer is not None and near:
             corners = [loop[uv_layer].uv.copy() for loop in near[0].loops]
             source_uv = sum(corners, Vector((0.0, 0.0))) / len(corners)
+            # Kept inside the map on purpose: the armour's own faces reach
+            # outside it and rely on wrap, but the collar samples one texel and
+            # a pipeline that clamps instead of wrapping would take the corner
+            # colour from it rather than the plate's. Wrapping it here samples
+            # the same texel either way.
+            source_uv = Vector((source_uv.x % 1.0, source_uv.y % 1.0))
         made = bmesh.ops.create_icosphere(
             bm, subdivisions=SHOULDER_SOCKET_FACETS,
             radius=SHOULDER_SOCKET_RADIUS,
