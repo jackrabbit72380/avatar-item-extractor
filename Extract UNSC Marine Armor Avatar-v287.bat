@@ -862,10 +862,21 @@ rem  piece's bottom. A leg is made of overlapping plates: a plate that stops at
 rem  14.16 and one that starts at 18.24 are not a hole when the shin plate spans
 rem  both, and on this build it does. Measured the way the eye sees it - a
 rem  horizontal ray at the leg from eight directions, at every unit of height
-rem  from the sole to the hip - the leg is closed at all 32 heights measured on
-rem  each leg, and no ray passes through it. (37 are sampled; five are skipped on
-rem  each leg where its own vertices are too few to aim the rays at, and the
-rem  check's PASS line says how many it measured.)
+rem  from the sole to the hip - the leg is closed at every height measured on
+rem  each leg: 36 of the 37 on the left, 37 of the 37 on the right. (The one
+rem  skipped height is left out where its own vertices are too few to aim the
+rem  rays at; the check's PASS line reports both counts.)
+rem
+rem  AND THERE IS ONE SLIT THIS BUILD DOES HAVE. Swept every half unit instead
+rem  of every unit, tools/test_legs.py --fine finds a real opening through the
+rem  right thigh at z 28.6: the rays from the front and the back both pass clean
+rem  through it, over a slot about one unit wide (y -6.0 to -5.0) and about half
+rem  a unit tall (z 28.5 to 29.1). The authored .obj is closed along every one of
+rem  those lines - a ray across it hits the front and the back at y -5.0, -5.5
+rem  and -6.0, z 28.2 to 29.2 - so the slit is in the build, not in the art, and
+rem  it is not fixed in this version. The one-unit grid the release runs on steps
+rem  over it; that is why the earlier wording read "closed at every height". It
+rem  was true of the heights sampled and not of the model.
 rem
 rem  The valley above each knee pad is in the asset. On this build the knee
 rem  pad's front stands 6.25 units out from the leg's own axis at z 21 and the
@@ -876,11 +887,13 @@ rem  above it in the asset too, so calling that band a break was measuring the
 rem  armour's own shape as a fault. No geometry has changed in v287.
 rem
 rem  WHAT REPLACES IT: tools/test_legs.py measures that closure, and pins the
-rem  leg's front and back profile at every unit in tools/fixtures/UNSC Marine
-rem  Armor legs.txt, so a later pass that moves a knee pad, stretches a
-rem  thigh or opens a seam fails instead of shipping quietly; a build with a leg
-rem  missing fails too, because both legs have to give a profile at 28 of the 37
-rem  heights. The rejected
+rem  leg's front and back profile and the distance between the two legs at every
+rem  unit in tools/fixtures/UNSC Marine Armor legs.txt, so a later pass that moves
+rem  a knee pad, stretches a thigh, opens a seam or carries a leg off the body
+rem  fails instead of shipping quietly; a build with a leg missing fails too,
+rem  because both legs have to give a profile at 28 of the 37 heights, and
+rem  --fine sweeps every half unit to catch anything the unit grid steps over.
+rem  The rejected
 rem  knee-plate move reads 1.70 units from the pin at the left knee, z 20, and
 rem  fails there.
 rem

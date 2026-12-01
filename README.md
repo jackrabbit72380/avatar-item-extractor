@@ -1393,14 +1393,24 @@ packed, and it exits non-zero if any of them fails.
 
 The leg check asks the question the eye asks: is the leg closed? At every unit of
 height from the sole to the hip it casts a horizontal ray at the leg from each of
-eight directions and requires a hit: 32 heights per leg on this build, 256
-rays each, and none of them passes through. Five of the 37 heights sampled are
-skipped where the leg's own vertices are too few to aim at, and the PASS line
-reports how many were measured. It then pins the leg's front and back profile (how far
-the surface stands out from the leg's own bone line) in
-`tools/fixtures/UNSC Marine Armor legs.txt`, so a pass that moves a knee pad
-or stretches a thigh fails in the same change instead of shipping quietly. The
-rejected knee-plate move reads 1.70 units from the pin at the left knee, z 20.
+eight directions and requires a hit, then pins the leg's front and back profile
+(how far the surface stands out from the leg's own bone line) and the distance
+between the two legs in `tools/fixtures/UNSC Marine Armor legs.txt`, so a pass
+that moves a knee pad, stretches a thigh, or carries a leg off the body fails in
+the same change instead of shipping quietly. On the shipped build 36 of the 37
+heights are measured on the left and 37 of 37 on the right; the PASS line reports
+both counts, and a build with a leg missing fails on them. The rejected
+knee-plate move reads 1.70 units from the pin at the left knee, z 20.
+
+**And the model has one real slit, measured, not yet fixed.** Swept at every half
+unit instead of every unit (`--fine`), the check finds an opening through the
+right thigh at z 28.6: the rays from the front and the back both pass clean
+through a slot about one unit wide in y (-6.0 to -5.0) and about half a unit tall
+(z 28.5 to 29.1). The authored `.obj` is closed along every one of those lines -
+a ray across it hits the front and the back at y -5.0, -5.5 and -6.0 from z 28.2
+to 29.2 - so the slit belongs to the build, not to the art. The one-unit release
+grid steps over it, which is why earlier wording read "closed at every height";
+that wording was true of the heights sampled and not of the model.
 
 An earlier version of this check put the leg's armour pieces in order up the leg
 and measured the clear distance between one piece's top and the next piece's
