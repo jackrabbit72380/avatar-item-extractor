@@ -13,9 +13,11 @@ nothing, v266 shipped with the shoulder collar 6.75 units from the joint, and
 v268 shipped with a collar check that could not fail for that. In each case
 some check passed. The checks themselves were not enough - what was missing was
 running all of them on the build that was about to be packed. This runs the
-three that answer the shoulders and the skin, and exits non-zero if any fails:
+four that answer the skin, the collision and the shoulders, and exits non-zero
+if any fails:
 
     tools/test_halo_skin.py        the compiled .jms, deformation and weights
+    tools/test_collision_model.py  the collision model, against v263's own copy
     tools/test_shoulder_gap.py     background seen through the shoulder, by pixel
     tools/test_shoulder_clearance.py  the arm-to-chest distance, by units
 
@@ -56,7 +58,10 @@ def main(argv):
                          % build)
         return 2
     steps = [("the compiled .jms", [sys.executable,
-                                    os.path.join(HERE, "test_halo_skin.py"), jms])]
+                                    os.path.join(HERE, "test_halo_skin.py"), jms]),
+             ("the collision model", [sys.executable,
+                                      os.path.join(HERE, "test_collision_model.py"),
+                                      build])]
     steps.append(("the shoulder by pixel", [sys.executable,
                                             os.path.join(HERE, "test_shoulder_gap.py"),
                                             blend]))

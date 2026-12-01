@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v278"
-BUILD = "the same body as v263 to the byte, plus the shoulder patch"
+VERSION = "v279"
+BUILD = "the body and the collision model of v263, plus a shoulder patch that is not a body part"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2651,6 +2651,11 @@ def the_shoulder_has_a_socket(object_data, armature, when):
         return None
     bm.verts.ensure_lookup_table()
     bm.faces.ensure_lookup_table()
+    # A mark, so the passes after this one can tell the collar from the body.
+    # The collision model is the one that matters: a shoulder pad is not a
+    # place a body should be hit, and a patch that fills a socket is even less.
+    mark = (bm.verts.layers.int.get("shoulder collar")
+            or bm.verts.layers.int.new("shoulder collar"))
     collars = 0
     added = 0
     for name, joint in arms:
@@ -2724,6 +2729,7 @@ def the_shoulder_has_a_socket(object_data, armature, when):
             calc_uvs=False)["verts"]
         for vert in made:
             vert[layer][indices[bone]] = 1.0
+            vert[mark] = 1
         mapped = {vert: nearest_uv(vert.co) for vert in made}
         for face in {face for vert in made for face in vert.link_faces}:
             face.material_index = material
@@ -9428,8 +9434,16 @@ def collision_boxes(object_data, armature, index_of):
     inverse = armature.matrix_world.inverted()
     world = object_data.matrix_world
     names = {group.index: group.name for group in object_data.vertex_groups}
+    # The shoulder collar is a patch over a socket, not a body part: a player's
+    # shot should go past it into the chest, and when it became geometry the
+    # collision model grew two boxes on the collar bones and moved seven more
+    # to make room. Its points are left out of the boxes entirely, which is what
+    # keeps the collision model the one v263 shipped.
+    marks = object_data.data.attributes.get("shoulder collar")
     spans = {}
-    for vertex in object_data.data.vertices:
+    for index, vertex in enumerate(object_data.data.vertices):
+        if marks is not None and marks.data[index].value:
+            continue
         riding = sorted(((group.weight, names.get(group.group))
                          for group in vertex.groups if group.group in names),
                         reverse=True)
