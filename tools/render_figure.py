@@ -4,12 +4,14 @@ Usage:
     blender -b --factory-startup --python tools/render_figure.py -- \
         "model.blend" /tmp/shots [shoulder] [elbow]
 
-tools/render_pose.py frames the upper body on purpose, so every picture it
-makes cuts the legs off at the waist and can crop an arm at the frame edge. That
-is fine for judging a shoulder and useless for judging a model: a picture with
-no legs in it reads as a model with no legs. This one fits the camera to the
-whole figure - every mesh piece, head to boots - and draws it lit, at rest and
-in a pose, from the front, the side and three-quarters.
+This one fits the camera to the whole figure - every mesh piece, head to boots -
+and draws it lit, at rest and in a pose, from the front, the side and
+three-quarters. tools/render_pose.py is the close-up tool: it zooms on a joint
+or a pad on purpose, so its framing is not evidence that the biped is whole.
+Pictures that showed no legs or a handless arm were made by fitting the camera
+to the object's bound box, which is the undeformed mesh; both tools now measure
+the deformed one, and a picture from either can no longer crop a limb by
+accident.
 
 The joint is turned about its own head in the model's own space, which is what
 a joint does, so the pieces below it follow instead of being left behind.
@@ -131,7 +133,7 @@ def main():
     clear_pose(armature)
     bpy.context.view_layer.update()
     low, high = figure_bounds()
-    print("figure: %d mesh piece(s), x %.1f-%.1f  y %.1f-%.1f  z %.1f-%.1f"
+    print("figure: %d mesh object(s), x %.1f-%.1f  y %.1f-%.1f  z %.1f-%.1f"
           % (sum(1 for o in bpy.data.objects if o.type == "MESH"),
              low.x, high.x, low.y, high.y, low.z, high.z))
     for across, label in ((90, "rest front"), (45, "rest quarter"),
@@ -140,7 +142,9 @@ def main():
     for side, sign in (("l", 1.0), ("r", -1.0)):
         turn(armature, "bip01 %s upperarm" % side, shoulder * sign, "X")
     for side in ("l", "r"):
-        turn(armature, "bip01 %s forearm" % side, elbow, "X")
+        # Y, not X: X turns the forearm round its own length, which draws a
+        # twist the skeleton never asks for and the harness never measures.
+        turn(armature, "bip01 %s forearm" % side, elbow, "Y")
     bpy.context.view_layer.update()
     low, high = figure_bounds()
     for across, label in ((90, "posed front"), (45, "posed quarter"),
@@ -149,4 +153,5 @@ def main():
              "figure-%s-%gs-%ge" % (label.replace(" ", "-"), shoulder, elbow))
 
 
-main()
+if __name__ == "__main__":
+    main()
