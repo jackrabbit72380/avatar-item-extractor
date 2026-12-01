@@ -944,9 +944,9 @@ rem  v289 joined the right thigh's front sheet to its inner sheet and got the
 rem  paint wrong. Each corner kept the texture coordinate it held on its own
 rem  sheet, but those two sheets are in different UV islands - the front's at
 rem  (1.11, 0.56) to (1.49, 0.00), the inner's at (-1.62, -3.46) - so the strip
-rem  interpolated the whole atlas between them. Measured on the v289 build: the
-rem  two wide faces had uv-area 1.55 and 1.79, which is a smear of every colour
-rem  the sheet holds, not paint.
+rem  interpolated the whole atlas between them. Measured on the v289 build its
+rem  three faces had uv-area 1.520752, 1.792193 and 0.081094 - a smear of every
+rem  colour the sheet holds, not paint.
 rem
 rem  v290 gives each of the three faces one colour taken from the plate's edge:
 rem  uv-area 0.000000 on all three, measured. The strip is under a unit wide, so
