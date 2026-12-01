@@ -1,7 +1,7 @@
 """Measure how far each sleeve stands clear of the torso, at rest and posed.
 
 Usage:
-    python3 tools/test_shoulder_clearance.py "<blend>" [--bar 3.0]
+    python3 tools/test_shoulder_clearance.py "<blend>" [--bar 6.4]
 
 The shoulder fault the user can see is a gap: the sleeve turns about a joint
 that sits above its own rim, so every degree of lift swings the rim outward and
@@ -15,8 +15,11 @@ It prints, per side, the closest distance between any vertex that rides the arm
 with sixty of elbow - the pose the harness and the shoulder-gap gate use.
 
 Exit 0 when every side is at or under the bar, 1 above it, 2 on a setup error.
-The bar defaults to 3.0 units: v263's shipped geometry measures 0.73 at rest and
-2.53 at eighty on the left, so a build that opens further than three units has
+The bar defaults to 6.4 units: the shipped geometry measures 1.06 at rest and
+6.38 at eighty - the socket the armour leaves open where a lifted arm leaves the
+chest, which is what the armour itself is. A patch built into that socket once
+brought the posed distance down to 2.53, and the bar was 3.0; the patch is gone,
+so the bar is the armour's own number again on the left, so a build that opens further than three units has
 made the gap worse. A fix has to come in under both numbers, not just under the
 bar.
 """
@@ -107,7 +110,7 @@ def inside_blender(argv):
 
 def main():
     blend = None
-    bar = 3.0
+    bar = 6.4
     argv = sys.argv[1:]
     while argv:
         word = argv.pop(0)

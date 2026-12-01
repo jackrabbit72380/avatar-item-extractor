@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v280"
-BUILD = "the body and the collision model of v263, plus a shoulder patch that is not a body part"
+VERSION = "v281"
+BUILD = "nothing added to the armour, no loose points, the collision model from real geometry"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2232,10 +2232,6 @@ SHOULDER_PAD_REACH = 8.0
 # the same gap at every angle. It rides the collar bone - the one bone the arm's
 # turn does not move - and it is faceted like the rest of the armour, with the
 # colour of the plates around it, so it reads as the shoulder of the suit.
-SHOULDER_SOCKET_RADIUS = 3.8
-SHOULDER_SOCKET_DROP = 1.6
-SHOULDER_SOCKET_FACETS = 2
-SHOULDER_SOCKET_REACH = 4.0
 
 # How far down the sleeve the shoulder's own turn is shared out. The reference
 # draws the seam between the chest plate and the sleeve and says that is where
@@ -2594,157 +2590,6 @@ def shift_of(matrix, anchor, centre):
     """The shift that goes with a 3x3 map: p -> matrix * (p - centre) + anchor."""
     return tuple(anchor[row] - sum(matrix[row][column] * centre[column]
                                    for column in range(3)) for row in range(3))
-
-
-def the_shoulder_has_a_socket(object_data, armature, when):
-    """Fill the joint a lifted arm leaves bare, with a collar of the suit.
-
-    The sleeve turns about the shoulder joint, and its own rim sits below that
-    joint, so every degree of lift swings the rim outward: the arm's closest
-    point to the torso is 0.73 units at rest and 2.53 at eighty, and the mouth
-    of the sleeve faces the camera with the background behind it. That gap is
-    what reads in game as an arm coming off at the shoulder, and no amount of
-    closing the sleeve's own open rim changes it - the rim is not what the eye
-    sees, the space between the sleeve and the chest is.
-
-    A sphere centred on the joint does not care which way the arm turns, so it
-    covers that space at every angle. The collar is put on the collar bone, the
-    one bone the arm's turn does not move, at weight 1.0 on every point: one
-    node leaves the engine nothing to blend, so the collar can neither bend nor
-    be dragged out of place by the arm. Its faces take the colour of the plates
-    around the joint and its facets are as coarse as the rest of the armour, so
-    what is revealed when the arm lifts is a shoulder and not a black ball.
-    Nothing already in the model is moved: the collar is new geometry inside the
-    shell the plates already share.
-
-    Returns (collars, points added) or None when there is no arm to work on.
-    """
-    try:
-        import bmesh
-    except ImportError:
-        return None
-    mesh = object_data.data
-    if armature is None:
-        return None
-    # The joint is the posed head of the bone itself, in the model's own space.
-    # The posture the item stood up in is a different set of points - measured,
-    # its "upperarm" entry sat 6.75 units from this one - and a collar built
-    # there lands in the ribs, not on the shoulder.
-    local = object_data.matrix_world.inverted()
-    arms = []
-    for bone in armature.pose.bones:
-        if not bone.name.endswith("upperarm"):
-            continue
-        arms.append((bone.name, local @ (armature.matrix_world @ bone.head)))
-    if not arms:
-        return None
-    for name, _spot in arms:
-        bone = "bip01 %s clavicle" % name.split()[1]
-        if object_data.vertex_groups.get(bone) is None:
-            object_data.vertex_groups.new(name=bone)
-    indices = {group.name: group.index for group in object_data.vertex_groups}
-    bm = bmesh.new()
-    bm.from_mesh(mesh)
-    layer = bm.verts.layers.deform.active
-    if layer is None:
-        bm.free()
-        return None
-    bm.verts.ensure_lookup_table()
-    bm.faces.ensure_lookup_table()
-    # A mark, so the passes after this one can tell the collar from the body.
-    # The collision model is the one that matters: a shoulder pad is not a
-    # place a body should be hit, and a patch that fills a socket is even less.
-    mark = (bm.verts.layers.int.get("shoulder collar")
-            or bm.verts.layers.int.new("shoulder collar"))
-    collars = 0
-    added = 0
-    for name, joint in arms:
-        bone = "bip01 %s clavicle" % name.split()[1]
-        near = sorted(bm.faces,
-                      key=lambda face: (face.calc_center_median() - joint).length)
-        # A shoulder joint has the sleeve and the pad standing on it. If the
-        # nearest face is further away than a shoulder is wide, this point is
-        # not the shoulder: build nothing rather than a lump somewhere else.
-        reach = (near[0].calc_center_median() - joint).length if near else 1e9
-        if reach > SHOULDER_SOCKET_REACH:
-            log("%s: no plate within %.1f of %s, so no collar there - the "
-                "joint this pass was given is not on the shoulder"
-                % (object_data.name, SHOULDER_SOCKET_REACH, name))
-            continue
-        # The collar takes the plates' own surface, not a colour of its own.
-        # Every point of it is mapped from the nearest face under that point,
-        # so the camo carries on across the collar as it does across the
-        # plates, and its faces are shaded the way the plate it stands on is
-        # shaded. Flat colour and smooth shading are what made earlier versions
-        # read as a plastic ball on the shoulder: see v264's black ball and
-        # v267-v272's cream and olive ones.
-        from mathutils.geometry import closest_point_on_tri
-
-        uv_layer = bm.loops.layers.uv.active
-        skin = []
-        for face in near[:200]:
-            if len(face.verts) < 3:
-                continue
-            corners = [vert.co.copy() for vert in face.verts]
-            if uv_layer is not None:
-                uvs = [loop[uv_layer].uv.copy() for loop in face.loops]
-            else:
-                uvs = None
-            skin.append((corners, uvs))
-        smooth = near[0].smooth
-        material = near[0].material_index if near else 0
-
-        def nearest_uv(point):
-            """The texture coordinate the nearest plate would show at point."""
-            if not skin or uv_layer is None:
-                return None
-            best = None
-            for corners, uvs in skin:
-                hit = closest_point_on_tri(point, corners[0], corners[1], corners[2])
-                gap = (hit - point).length
-                if best is None or gap < best[0]:
-                    best = (gap, corners, uvs, hit)
-            _gap, corners, uvs, hit = best
-            a, b, c = corners[0], corners[1], corners[2]
-            edge0, edge1, edge2 = b - a, c - a, hit - a
-            d00 = edge0.dot(edge0)
-            d01 = edge0.dot(edge1)
-            d11 = edge1.dot(edge1)
-            d20 = edge2.dot(edge0)
-            d21 = edge2.dot(edge1)
-            denominator = d00 * d11 - d01 * d01
-            if abs(denominator) < 1e-12:
-                return uvs[0].copy()
-            v = (d11 * d20 - d01 * d21) / denominator
-            w = (d00 * d21 - d01 * d20) / denominator
-            u = 1.0 - v - w
-            return u * uvs[0] + v * uvs[1] + w * uvs[2]
-
-        middle = joint + Vector((0.0, 0.0, -SHOULDER_SOCKET_DROP))
-        made = bmesh.ops.create_icosphere(
-            bm, subdivisions=SHOULDER_SOCKET_FACETS,
-            radius=SHOULDER_SOCKET_RADIUS,
-            matrix=(Matrix.Translation(middle)
-                    @ Matrix.Diagonal((0.9, 1.0, 1.0, 1.0))),
-            calc_uvs=False)["verts"]
-        for vert in made:
-            vert[layer][indices[bone]] = 1.0
-            vert[mark] = 1
-        mapped = {vert: nearest_uv(vert.co) for vert in made}
-        for face in {face for vert in made for face in vert.link_faces}:
-            face.material_index = material
-            face.smooth = smooth
-            if uv_layer is not None:
-                for loop in face.loops:
-                    uv = mapped.get(loop.vert)
-                    if uv is not None:
-                        loop[uv_layer].uv = uv
-        collars += 1
-        added += len(made)
-    bm.to_mesh(mesh)
-    bm.free()
-    mesh.update()
-    return collars, added
 
 
 def pads_ride_the_arm(object_data, points, spans, when):
@@ -9423,6 +9268,33 @@ COLLISION_SKIN = 0.05          # a hand's width of clearance, in Halo units
 COLLISION_MIN_SIDE = 0.5       # a piece thinner than this is not worth a box
 
 
+def drop_loose_points(object_data, when):
+    """Delete points that no face uses.
+
+    A vertex with no face is not geometry: nothing draws it, and the .jms writer
+    already skips it - but it still gets a weight, and the collision model takes
+    its position into the box of whatever bone it rides. The shipped builds had
+    1,759 of them out of 6,944 points - the armour .obj has none, so they were
+    made here - and two of the collision model's 17 boxes were held up by them
+    alone. Deleting them is exact: no face changes, so nothing that is drawn
+    changes; what changes is the collision model, which becomes the body's own.
+    """
+    import bmesh
+    mesh = object_data.data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    loose = [vert for vert in bm.verts if not vert.link_faces]
+    if loose:
+        bmesh.ops.delete(bm, geom=loose, context="VERTS")
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+    log("%s: %d loose point(s) deleted %s - a point no face uses is not "
+        "geometry, and it was being exported and put into the collision model"
+        % (object_data.name, len(loose), when))
+    return len(loose)
+
+
 def collision_boxes(object_data, armature, index_of):
     """One closed box per bone, in Halo's space, none of them touching.
 
@@ -11138,21 +11010,12 @@ def main():
                     log("models: removed %s, left in models\\ by an earlier "
                         "build - models\\ holds the .jms and nothing else, and "
                         "the .blend lives in source\\" % stale)
-        # The joint a lifted arm leaves bare: a collar of the suit on the collar
-        # bone, at the shoulder joint, so the sleeve swings out of armour at any
-        # angle instead of leaving a window onto the background.
-        if armature and standing and stood:
-            socket = the_shoulder_has_a_socket(
-                merged, armature, "before the export")
-            if socket:
-                log("%s: %d shoulder collar(s), %d point(s), each on its own "
-                    "collar bone at weight 1.0"
-                    % (merged.name, socket[0], socket[1]))
         # Halo rig: the item on the biped, arms loaded, as a .blend that opens
         # straight onto it so it can simply be exported from there. The .jms is
         # Halo's own text model, and the .fbx is the same thing for anything
         # that cannot read a .blend.
         if armature:
+            drop_loose_points(merged, "before the export")
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe
                 # compiles: that is the tag. A copy parked in source\ as well

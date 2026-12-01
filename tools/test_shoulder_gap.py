@@ -22,8 +22,9 @@ setup error. Two numbers are reported. The wide window over the upper body
 mostly counts the open space between a raised arm and the head, so it moves
 little when a shoulder is closed; the shoulder boxes are 55 px around each
 projected joint and are the ones that answer the eye. The defaults are the
-shipped build's own numbers - 10,754 wide and 146 in the two shoulder boxes -
-so a build that gives any of it back fails. At the bar a build passes as a
+shipped build's own numbers - 15,065 wide and 2,515 in the left shoulder box,
+which is where v263 stood before any patch was built there - so a build that
+gives any of it back fails. At the bar a build passes as a
 regression guard but has not improved on what is out now; --beat makes both
 bars strict, which is what a release that claims to fix the shoulder must show.
 --bar-shoulder sets the shoulder limit on its own.
@@ -143,9 +144,9 @@ def inside_blender(argv):
 
 def main():
     blend = None
-    bar = 10754
+    bar = 15065
     beat = False
-    shoulder_bar = 146
+    shoulder_bar = 3228
     save = None
     argv = sys.argv[1:]
     while argv:

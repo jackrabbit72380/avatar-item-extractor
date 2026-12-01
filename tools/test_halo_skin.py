@@ -694,113 +694,28 @@ def pad_split(path):
             max(seat_rest.values(), default=0.0), missing)
 
 
-def collar_control(path, reach=3.0, fewest=30):
-    """A collar of the suit stands at each shoulder joint.
+def no_invented_shoulder_control(path, bar=0):
+    """Nothing of the suit rides the collar bones.
 
-    The collar fills the joint a lifted arm opens, and it rides the collar bone
-    so the arm swings out of it instead of carrying it away. A build that loses
-    it - or that puts it on the ribs, which is what shipped as v266 - passes
-    every other check in this file, because nothing else looks at what stands
-    at the joint.
-
-    The joint comes from the upper arm node's bind frame, composed out of the
-    .jms node block by src/halo_pose.py: the same maths the game applies, not a
-    second copy of it. The first version of this check measured the collar to
-    the sleeve's nearest point, and a collar at v266's own offset passed it,
-    because the sleeve moves wherever the collar does. A node's spot in a .jms
-    is a translation in its parent's frame and not a world point, so it cannot
-    be compared with a vertex directly; its bind frame can.
+    The armour .obj this model is built from has no piece on the collar bones -
+    it is plates on the chest, sleeves on the arms and pads on the shoulders.
+    For several releases a patch was built there to close the socket a lifted
+    arm opens, and it was visible at rest: a cap on each shoulder that is not
+    part of the armour and never was. Whatever closes that socket has to be the
+    armour's own surface, so this check counts what rides the collar bone and
+    refuses anything.
     """
-    names, first, sib, turns, spots, points, weights, _triangles = parse(path)
-    index = {name: k for k, name in enumerate(names)}
-    worlds, _parent = bind_worlds(first, sib, turns, spots)
-    found = []
-    for side in ("l", "r"):
-        joint = "bip01 %s upperarm" % side
-        collar_bone = index.get("bip01 %s clavicle" % side)
-        if joint not in index:
-            found.append(("a suit collar stands at the shoulder joint", False,
-                          "no %s node in the file" % joint))
-            continue
-        collar = [k for k, held in enumerate(weights)
-                  if max(held, key=lambda node: held[node]) == collar_bone]
-        if len(collar) < fewest:
-            found.append(("a suit collar stands at the shoulder joint", False,
-                          "%s side: %d point(s) ride the collar bone, bar %d"
-                          % (side, len(collar), fewest)))
-            continue
-        middle = [sum(points[k][axis] for k in collar) / len(collar)
-                  for axis in range(3)]
-        gap = math.dist(middle, worlds[index[joint]][1])
-        found.append(("a suit collar stands at the shoulder joint",
-                      gap <= reach,
-                      "%s side: %d point(s), middle %.2f from the joint (bar %.1f)"
-                      % (side, len(collar), gap, reach)))
-    return found
-
-
-def collar_cloth_control(path, bar=0.12):
-    """Both collars wear cloth from the same place on the map.
-
-    The collar is the one piece of this model with no texture island of its
-    own: its points take their coordinates from the plates around the joint.
-    v273 picked the nearest face to each point, which is a coin toss between a
-    plate carrying the unit's trim and a plain dark strap - the left shoulder
-    came out trimmed, the right plain, and a player sees one shoulder wearing
-    something the other is not. v264 showed the same blind spot in the other
-    direction with a collar that sampled one black texel.
-
-    The check is the average texture coordinate of each collar: if the two
-    shoulders are wearing the same cloth, those averages agree. It measures the
-    .jms the game compiles - no render, no eye.
-    """
-    lines = [line.rstrip("\r\n") for line in open(path, encoding="latin-1")]
     names, first, sib, turns, spots, points, weights, _tris = parse(path)
     index = {name: k for k, name in enumerate(names)}
-    head = lines[0].split("\t")
-    if len(head) < 3:
-        head = lines[0].split()
-    count = int(head[2])
-    at = 1 + count
-    at += 1 + int(lines[at])
-    at += 1 + int(lines[at])
-    at += 1 + int(lines[at])
-    verts = int(lines[at])
-    at += 1
-    uvs = []
-    for k in range(verts):
-        field = lines[at + k].split("\t")
-        if len(field) < 11:
-            field = lines[at + k].split()
-        uvs.append((float(field[9]), float(field[10])))
     found = []
-    averages = {}
     for side in ("l", "r"):
         bone = index.get("bip01 %s clavicle" % side)
-        collar = [k for k, held in enumerate(weights)
-                  if max(held, key=lambda node: held[node]) == bone]
-        if not collar:
-            found.append(("both collars wear cloth from the same place on the map",
-                          False, "%s side: no collar points" % side))
-            return found
-        mean_u = sum(uvs[k][0] % 1.0 for k in collar) / len(collar)
-        mean_v = sum(uvs[k][1] % 1.0 for k in collar) / len(collar)
-        spread = (sum((uvs[k][0] % 1.0 - mean_u) ** 2
-                      + (uvs[k][1] % 1.0 - mean_v) ** 2 for k in collar)
-                  / len(collar)) ** 0.5
-        averages[side] = (mean_u, mean_v, spread)
-    left_u, left_v, left_spread = averages["l"]
-    right_u, right_v, right_spread = averages["r"]
-    apart = max(abs(left_u - right_u), abs(left_v - right_v))
-    uneven = abs(left_spread - right_spread)
-    paired = apart <= bar and uneven <= bar
-    mapped = left_spread >= 0.05 and right_spread >= 0.05
-    found.append(("both collars wear cloth from the same place on the map",
-                  paired and mapped,
-                  "left %.3f/%.3f spread %.3f, right %.3f/%.3f spread %.3f - "
-                  "%.3f apart, %.3f uneven (bar %.2f), spread bar 0.05"
-                  % (left_u, left_v, left_spread, right_u, right_v,
-                     right_spread, apart, uneven, bar)))
+        riders = [k for k, held in enumerate(weights)
+                  if bone is not None and max(held, key=lambda node: held[node]) == bone]
+        found.append(("nothing of the suit rides the collar bone",
+                      len(riders) <= bar,
+                      "%s side: %d point(s) on the collar bone (bar %d)"
+                      % (side, len(riders), bar)))
     return found
 
 
@@ -826,8 +741,7 @@ def controls(path, tolerance=1e-3):
     else:
         found.append(("rigid edges keep their length", worst <= 1.0 + tolerance,
                       "worst x%.7f over %d edges" % (worst, seen)))
-    found.extend(collar_control(path))
-    found.extend(collar_cloth_control(path))
+    found.extend(no_invented_shoulder_control(path))
     return found
 
 

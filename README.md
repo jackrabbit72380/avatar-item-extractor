@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v280.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v281.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1368,7 +1368,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v280.bat` and
+`Extract UNSC Marine Armor Avatar-v281.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1399,7 +1399,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v280.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v281.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1449,9 +1449,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v280.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v281.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v280.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v281.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
@@ -1578,27 +1578,24 @@ measures x1.00002 at rest rather than exactly x1.000.
 
 Its controls run first and the pose numbers are not printed unless they pass: no
 pose must move nothing, the arm's vertices must carry at least half of the arm's
-own travel, rigid edges must keep their length, and a collar of the suit must
-stand at each shoulder joint (at least thirty points whose own bone is the
-collar bone, their middle within three units of the upper arm node's bind
-frame, composed by `src/halo_pose.py`) - because a build that lost that collar,
-or put it on the ribs as v266 did, passes every other check in the file. The
-first version of this check measured to the sleeve instead, and a collar at
-v266's own offset passed it; the sleeve moves wherever the collar does. A
-control that tests zero edges is a failure, not a pass. That last one is what caught a deformer that
+own travel, rigid edges must keep their length, and nothing of the suit may ride the collar
+bone (zero points whose own bone is the collar bone, both sides) - because a
+patch built into the socket a lifted arm opens is not part of the armour: it is
+a cap on each shoulder that the model never had, visible at rest, and every
+other check in the file passes with it in place. A control that tests zero
+edges is a failure, not a pass. That last one is what caught a deformer that
 composed the parent's rotation twice and invented x44.96 of motion at zero pose,
 and the seam count is what caught weights relaxed per vertex instead of per
 position opening 1,107 cracks in a surface that had none.
 
-The collar has no texture island of its own - its points take their coordinates
-from the plates around the joint - which makes it the one piece a build can
-silently lose the mapping of. A fourteenth control reads the two collars'
-average texture coordinate and the spread of their points, and requires each
-collar's spread to be at least 0.05 and the two to agree within 0.12. That
-fails the black ball of v264 and the misplaced collar of v266 (both carry a
-single coordinate, so their spread is zero), and it fails one shoulder sampling
-a different part of the map from the other. It cannot see which small detail of
-the cloth a collar landed on.
+A build also has to stop carrying points that no face uses. The armour `.obj`
+has none; the build had **1,759** of them out of 6,944 - a quarter of the model -
+and each one was given a weight and put into the collision box of the bone it
+rode (the `.jms` writer already skipped them, so the shape drawn was never
+affected - the collision model was). They are deleted before the export
+(`drop_loose_points`), which changes no face, so nothing that is drawn changes,
+and the collision model is built from what is left: **15 boxes**, where two of
+the 17 earlier releases had were held up by stray points alone.
 
 ```sh
 python3 tools/test_halo_shape.py "…superhigh.jms" "…/UNSC Marine Armor.obj"
@@ -1900,8 +1897,10 @@ into `physics\`, which `tool.exe` scans, for the one verb that reads it there:
 |---|---|---|
 | `<item> collision.jms` | `tool collision-geometry "<item>"` | `tags\<item>\<item>.model_collision_geometry` |
 
-The collision model is **17 closed boxes**, one per body part, each from the
-vertices that ride that bone at weight 0.5 or more: no plate-sized pieces, no
+The collision model is **15 closed boxes**, one per body part that has
+geometry of its own, each from the vertices that ride that bone at weight 0.5 or
+more (points no face uses are deleted before this, so a box cannot be held up by
+something that is not drawn): no plate-sized pieces, no
 overlapping pieces (a pair that would overlap is pulled apart along the axis it
 overlaps least, so pieces come out with a gap rather than a shared face), every
 face wound outward and every face given a material, all twelve triangles of a
