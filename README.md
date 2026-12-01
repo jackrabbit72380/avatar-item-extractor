@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v286.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v287.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1368,7 +1368,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v286.bat` and
+`Extract UNSC Marine Armor Avatar-v287.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1388,15 +1388,25 @@ python3 tools/release-check.py "/tmp/build"
 
 That is the `.jms` skinning and weights, the collision model (every body part has
 a box, and the file is the one pinned in `tools/fixtures`), the shoulder by pixel,
-the shoulder by distance and the clear distance between the leg plates, all on
-the build folder that is about to be packed, and it exits non-zero if any of them
-fails. The leg-seam bars are the numbers the shipped build measures today, so
-they are regression guards and not targets: the legs are 4.07 and 2.78 units apart
-on the left and 5.30 on the right, which are the three breaks the model is accused
-of, and a build that closes one has to lower its bar in the same change. The
-authored armour has none of them - run the same tool with `--authored <armour.obj>`
-and it measures 2.58 units at the hips on both sides and nothing at either knee,
-at the built model's own height, so the fit is what spread the plates. The collision step is there because from v264 to v278 the collision
+the shoulder by distance and the legs, all on the build folder that is about to be
+packed, and it exits non-zero if any of them fails.
+
+The leg check asks the question the eye asks: is the leg closed? At every unit of
+height from the ankle to the hip it casts a horizontal ray at the leg from each of
+eight directions and requires a hit - 64 heights and 512 rays on this build, none
+of which passes through. It then pins the leg's front and back profile (how far
+the surface stands out from the leg's own bone line) in
+`tools/fixtures/UNSC Marine Armor legs v287.txt`, so a pass that moves a knee pad
+or stretches a thigh fails in the same change instead of shipping quietly. The
+rejected knee-plate move reads 1.70 units from the pin at the left knee, z 20.
+
+An earlier version of this check put the leg's armour pieces in order up the leg
+and measured the clear distance between one piece's top and the next piece's
+bottom. It reported three open seams - 4.07 and 2.78 on the left, 5.30 on the
+right - which are not gaps at all: a leg is overlapping plates, and one plate
+spans the band the other two leave. The valley above each knee pad is the asset's
+own shape. Its `.obj`, at the build's own height, stands 3.62 units out from the
+leg's line at z 26 and 3.33 at z 25, against this build's 3.64 at z 26. The collision step is there because from v264 to v278 the collision
 model carried two extra boxes over the shoulders and nothing in the repository
 noticed; every other check reads the model that is drawn. It exists because each of v264, v266 and v268
 shipped with a check passing that should have stopped it - not because the
@@ -1406,7 +1416,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v286.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v287.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1456,9 +1466,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v286.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v287.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v286.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v287.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

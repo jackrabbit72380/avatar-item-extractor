@@ -21,7 +21,7 @@ non-zero if any fails:
                                    the one pinned in tools/fixtures
     tools/test_shoulder_gap.py     background seen through the shoulder, by pixel
     tools/test_shoulder_clearance.py  the arm-to-chest distance, by units
-    tools/test_leg_seams.py        the clear distance between leg plates
+    tools/test_legs.py            the legs are closed, and their shape is pinned
 
 The renderers are not run here: they make pictures, and a picture is judged by
 a person.
@@ -68,8 +68,7 @@ def main(argv):
                                             os.path.join(HERE, "test_shoulder_gap.py"),
                                             blend]))
     steps.append(("the legs", [sys.executable,
-                               os.path.join(HERE, "test_leg_seams.py"), blend,
-                               "--quiet"]))
+                               os.path.join(HERE, "test_legs.py"), blend]))
     steps.append(("the shoulder by distance",
                   [sys.executable, os.path.join(HERE, "test_shoulder_clearance.py"),
                    blend]))
