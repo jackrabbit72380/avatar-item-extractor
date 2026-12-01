@@ -1,0 +1,169 @@
+"""Measure how much background shows through the shoulder of a built model.
+
+Usage:
+    python3 tools/test_shoulder_gap.py "<blend>" [--bar 15065] [--pad 400] [--save out.png]
+
+Why this exists. The eleven checks in tools/test_halo_skin.py all pass with the
+shoulder wide open, so a build could ship that closes nothing and every check
+would still say PASS - v264 did exactly that. What the eye sees when an arm is
+lifted is background standing between the pad, the chest and the sleeve, and
+that is a picture, not an edge: it can be counted. This renders one fixed
+camera at eighty of shoulder and sixty of elbow with the world made
+transparent, then counts the clear pixels that stand INSIDE the character's own
+outline in one fixed window. On v263 and on v264 that count is 15,065; a
+shoulder ball made it 12,364. Nothing ships on the eleven checks alone again.
+
+The count is only comparable between builds if the camera, the pose, the
+window and the resolution are exactly these, which is why they live here and
+not in a scratch script.
+
+Exit 0 when the count is at or below the bar, 1 when it is above, 2 on a
+setup error. The bar defaults to v263's 15,065 - the number every shipped build
+has measured since - so a candidate has to beat the model that is out now.
+"""
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+# One fixed view of the left shoulder: orthographic, forty-five degrees round
+# from the front, centred on the shoulder joint. The window is the part of the
+# frame that holds the pad, the chest and the sleeve and nothing else worth
+# counting.
+RES = (760, 820)
+ORTEO = 30.0
+CAM_Z = 57.0
+CAM_DIST = 120.0
+CAM_ANGLE = 45.0
+WINDOW = (120, 300, 680, 700)
+ALPHA_SOLID = 8
+
+
+def inside_blender(argv):
+    """The half that runs in Blender: pose, render, count, print."""
+    import math
+
+    import bpy
+    from mathutils import Euler, Matrix
+
+    args = dict(zip(argv[::2], argv[1::2]))
+    blend = args["--blend"]
+    out = args["--out"]
+    bpy.ops.wm.open_mainfile(filepath=blend)
+    armature = next(o for o in bpy.data.objects if o.type == "ARMATURE")
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = 8
+    scene.render.resolution_x, scene.render.resolution_y = RES
+    scene.render.film_transparent = True
+    camera = bpy.data.objects.new("gap camera", bpy.data.cameras.new("gap camera"))
+    scene.collection.objects.link(camera)
+    camera.data.type = "ORTHO"
+    camera.data.ortho_scale = ORTEO
+    lamp = bpy.data.objects.new("gap lamp", bpy.data.lights.new("gap lamp", "SUN"))
+    scene.collection.objects.link(lamp)
+    lamp.data.energy = 4.0
+    # Eighty of shoulder and sixty of elbow, the pose the fault was found in.
+    for side, sign in (("l", 1.0), ("r", -1.0)):
+        bone = armature.pose.bones["bip01 %s upperarm" % side]
+        head = bone.matrix.translation.copy()
+        bone.matrix = (Matrix.Translation(head)
+                       @ Matrix.Rotation(math.radians(80 * sign), 4, "X")
+                       @ Matrix.Translation(-head)) @ bone.matrix
+    for side in ("l", "r"):
+        bone = armature.pose.bones["bip01 %s forearm" % side]
+        head = bone.matrix.translation.copy()
+        bone.matrix = (Matrix.Translation(head)
+                       @ Matrix.Rotation(math.radians(60), 4, "Y")
+                       @ Matrix.Translation(-head)) @ bone.matrix
+    bpy.context.view_layer.update()
+    bpy.context.view_layer.update()
+    angle = math.radians(CAM_ANGLE)
+    camera.location = (CAM_DIST * math.sin(angle), -CAM_DIST * math.cos(angle), CAM_Z)
+    camera.rotation_euler = Euler((math.radians(90), 0, angle))
+    scene.camera = camera
+    scene.render.filepath = out
+    bpy.ops.render.render(write_still=True)
+    # Count here rather than in the runner: Blender can read its own pixels,
+    # so the gate needs no image library and no build of one.
+    picture = bpy.data.images.load(out)
+    width, height = picture.size
+    pixels = list(picture.pixels)
+    clear = [[pixels[(y * width + x) * 4 + 3] * 255.0 <= ALPHA_SOLID
+              for x in range(width)] for y in range(height)]
+    # Blender's rows run bottom up; the window is given top down.
+    clear = clear[::-1]
+    rows = {}
+    for y in range(height):
+        xs = [x for x in range(width) if not clear[y][x]]
+        rows[y] = (xs[0], xs[-1]) if xs else None
+    columns = {}
+    for x in range(width):
+        ys = [y for y in range(height) if not clear[y][x]]
+        columns[x] = (ys[0], ys[-1]) if ys else None
+    left, top, right, bottom = WINDOW
+    count = 0
+    for y in range(top, bottom):
+        span = rows[y]
+        if not span:
+            continue
+        for x in range(max(left, span[0]), min(right, span[1])):
+            column = columns[x]
+            if clear[y][x] and column and column[0] < y < column[1]:
+                count += 1
+    print("GAP %d" % count)
+
+
+def main():
+    blend = None
+    bar = 15065
+    save = None
+    argv = sys.argv[1:]
+    while argv:
+        word = argv.pop(0)
+        if word == "--bar":
+            bar = int(argv.pop(0))
+        elif word == "--save":
+            save = argv.pop(0)
+        elif not word.startswith("-") and blend is None:
+            blend = word
+        else:
+            sys.stderr.write(__doc__)
+            return 2
+    if not blend or not os.path.exists(blend):
+        sys.stderr.write("no .blend at %r\n" % blend)
+        return 2
+    blender = os.environ.get("BLENDER") or os.path.expanduser("~/tools/blender/blender")
+    if not os.path.exists(blender):
+        blender = "blender"
+    out = save or os.path.join(os.path.dirname(os.path.abspath(blend)), "shoulder-gap.png")
+    environment = dict(os.environ)
+    environment["LD_LIBRARY_PATH"] = os.path.expanduser("~/libs/usr/lib/x86_64-linux-gnu")
+    done = subprocess.run(
+        [blender, "-b", "--factory-startup", "--python-exit-code", "1",
+         "--python", os.path.abspath(__file__), "--",
+         "--blend", os.path.abspath(blend), "--out", os.path.abspath(out)],
+        capture_output=True, text=True, env=environment)
+    number = None
+    for line in done.stdout.splitlines():
+        if line.startswith("GAP "):
+            number = int(line.split()[1])
+    if number is None:
+        sys.stderr.write(done.stdout[-2000:] + done.stderr[-2000:])
+        sys.stderr.write("the render did not report a count\n")
+        return 2
+    verdict = "PASS" if number <= bar else "FAIL"
+    print("%s shoulder gap: %d clear pixel(s) inside the outline at 80/60 "
+          "(bar %d, picture %s)" % (verdict, number, bar, out))
+    return 0 if number <= bar else 1
+
+
+if __name__ == "__main__":
+    try:
+        import bpy  # noqa: F401
+        inside_blender(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+        sys.exit(0)
+    except ImportError:
+        sys.exit(main())

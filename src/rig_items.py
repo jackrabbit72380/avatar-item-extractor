@@ -3096,6 +3096,19 @@ def the_armhole_is_closed_behind_the_sleeve(object_data, joints, when):
     nothing already in the model is moved - the rings stay exactly where the
     artist put them and the cone sits inside the shoulder the plates share.
 
+    Measured again on the model as it stands, with no split in it: calling
+    this changes nothing a camera can see. tools/test_shoulder_gap.py, arms
+    at eighty of shoulder and sixty of elbow, counts the clear pixels that
+    stand inside the model's own outline in the window of the shoulder: 15,065
+    before the call and 15,065 after, 583 pixels of the frame changed and not
+    one of them background turning into armour. It also costs a stretch, x1.93
+    with 0 torn to x3.78 with 4 torn at that pose. The band a lifted arm shows
+    is not a rim at all: it is the space between three separate plates - the pad
+    on the arm, the chest on the spine and the sleeve on the arm - and no open
+    ring is missing there. Called again in v264 on the strength of the paragraph
+    above, measured, and taken back out in v265. Run the gate before believing
+    that paragraph.
+
     Returns (openings closed, points added) or None when there is no seam.
     """
     try:

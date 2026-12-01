@@ -1512,6 +1512,20 @@ unpacked build to check a shipped version.
 python3 tools/test_halo_skin.py "…/source/UNSC Marine Armor superhigh.jms"
 ```
 
+```sh
+python3 tools/test_shoulder_gap.py "…/source/UNSC Marine Armor - halo.blend" --save gap.png
+```
+
+The one check that the eleven above cannot make: whether background shows
+through the shoulder. It opens the built `.blend`, holds the arms at eighty of
+shoulder and sixty of elbow, renders one fixed orthographic camera with the
+world made transparent, and counts the clear pixels that stand inside the
+model's own outline in the window of the shoulder. v263 and v264 both measure
+15,065; a shoulder ball measures 12,364. The bar defaults to 15,065, so a
+candidate has to beat the model that is out now, and `--bar` lowers it as the
+number comes down. It needs the `.blend`, a camera and a render, so unlike the
+other checks it does not run without Blender.
+
 Poses the compiled `.jms` with Halo's own rule - each vertex moved by
 `node_matrix(posed) x inverse(node_matrix(bind))`, exactly as `objects/models.c`
 does it - and reports, at 10, 20, 45 and 80 degrees of shoulder and elbow, the
