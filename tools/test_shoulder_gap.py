@@ -1,7 +1,7 @@
 """Measure how much background shows through the shoulder of a built model.
 
 Usage:
-    python3 tools/test_shoulder_gap.py "<blend>" [--bar 15065] [--pad 400] [--save out.png]
+    python3 tools/test_shoulder_gap.py "<blend>" [--bar 15065] [--beat] [--save out.png]
 
 Why this exists. The eleven checks in tools/test_halo_skin.py all pass with the
 shoulder wide open, so a build could ship that closes nothing and every check
@@ -19,7 +19,10 @@ not in a scratch script.
 
 Exit 0 when the count is at or below the bar, 1 when it is above, 2 on a
 setup error. The bar defaults to v263's 15,065 - the number every shipped build
-has measured since - so a candidate has to beat the model that is out now.
+has measured since. At the bar a build passes as a regression guard but has not
+improved on what is out now; --beat makes the bar strict, so only a number below
+15,065 passes, which is what a release that claims to fix the shoulder has to
+show.
 """
 import os
 import subprocess
@@ -119,12 +122,15 @@ def inside_blender(argv):
 def main():
     blend = None
     bar = 15065
+    beat = False
     save = None
     argv = sys.argv[1:]
     while argv:
         word = argv.pop(0)
         if word == "--bar":
             bar = int(argv.pop(0))
+        elif word == "--beat":
+            beat = True
         elif word == "--save":
             save = argv.pop(0)
         elif not word.startswith("-") and blend is None:
@@ -154,10 +160,14 @@ def main():
         sys.stderr.write(done.stdout[-2000:] + done.stderr[-2000:])
         sys.stderr.write("the render did not report a count\n")
         return 2
-    verdict = "PASS" if number <= bar else "FAIL"
+    passed = number < bar if beat else number <= bar
+    verdict = "PASS" if passed else "FAIL"
+    note = ""
+    if passed and number == bar:
+        note = " - equal to the bar, so this does not improve on it; --beat refuses it"
     print("%s shoulder gap: %d clear pixel(s) inside the outline at 80/60 "
-          "(bar %d, picture %s)" % (verdict, number, bar, out))
-    return 0 if number <= bar else 1
+          "(bar %d, picture %s)%s" % (verdict, number, bar, out, note))
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":

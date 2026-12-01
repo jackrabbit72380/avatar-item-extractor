@@ -123,16 +123,27 @@ def colour_by_bone(objects):
 
 
 def bounds(objects):
+    """The deformed mesh, not the object's bound box.
+
+    bound_box is the undeformed mesh, so a posed arm that reaches above the rest
+    head is not in it: the camera gets fitted to a box the pose has already
+    left, and the hand goes off the top of the frame. A picture of an arm with
+    no hand on it is not a picture of a torn model, it is this bug.
+    """
     low = [1e9] * 3
     high = [-1e9] * 3
+    depsgraph = bpy.context.evaluated_depsgraph_get()
     for item in objects:
         if item.type != "MESH":
             continue
-        for corner in item.bound_box:
-            world = item.matrix_world @ Vector(corner)
+        evaluated = item.evaluated_get(depsgraph)
+        mesh = evaluated.to_mesh()
+        for vertex in mesh.vertices:
+            world = evaluated.matrix_world @ vertex.co
             for axis in range(3):
                 low[axis] = min(low[axis], world[axis])
                 high[axis] = max(high[axis], world[axis])
+        evaluated.to_mesh_clear()
     return low, high
 
 
@@ -140,13 +151,19 @@ def camera(low, high, degrees, zoom, at):
     from math import cos, radians, sin
     middle = [(low[a] + high[a]) / 2.0 for a in range(3)]
     tall = max(high[2] - low[2], 0.5)
+    wide = max(high[0] - low[0], high[1] - low[1], 0.5)
+    frame = (bpy.context.scene.render.resolution_x
+             / bpy.context.scene.render.resolution_y)
     shot = bpy.data.objects.get("shot")
     if shot is None:
         data = bpy.data.cameras.new("shot")
         shot = bpy.data.objects.new("shot", data)
         bpy.context.scene.collection.objects.link(shot)
     shot.data.type = "ORTHO"
-    shot.data.ortho_scale = tall * zoom
+    # A portrait frame gives ortho_scale to the height, so a span that is wider
+    # than the frame is tall needs the scale raised by the frame's own ratio -
+    # otherwise a raised arm is cut off at the side of the picture.
+    shot.data.ortho_scale = max(tall, wide / frame) * zoom
     spot = [middle[0], middle[1], low[2] + tall * at]
     reach = tall * 3.0
     angle = radians(degrees)
