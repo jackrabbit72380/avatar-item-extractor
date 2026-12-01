@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v283"
-BUILD = "no invented geometry, no loose points, every body part with collision, weights untouched"
+VERSION = "v285"
+BUILD = "no invented geometry, no loose points, the collision model from what each bone carries"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -9266,18 +9266,14 @@ def _jms_write(path, lines):
 # intersects anything - which is why the split is done here and not hoped for.
 COLLISION_SKIN = 0.05          # a hand's width of clearance, in Halo units
 COLLISION_MIN_SIDE = 0.5       # a piece thinner than this is not worth a box
-COLLISION_MIN_POINTS = 20      # a part of a body needs this many points at least
-
-# The parts of a body a shot has to stop at. A bone in this list that is given
-# no weights still gets a box, from the drawn points nearest it; the collar bones
-# and the neck are not in the list, because the armour has no plate on either and
-# a box there is a box over a hole.
-COLLISION_BODY_PARTS = (
-    "bip01 pelvis", "bip01 spine", "bip01 spine1", "bip01 head",
-    "bip01 l thigh", "bip01 r thigh", "bip01 l calf", "bip01 r calf",
-    "bip01 l foot", "bip01 r foot", "bip01 l upperarm", "bip01 r upperarm",
-    "bip01 l forearm", "bip01 r forearm", "bip01 l hand", "bip01 r hand",
-)
+# The pelvis carries no geometry of its own in this armour: the belt is weighted
+# to the spine, and the hip volume is inside the spine's box. Boxes built for it
+# anyway were tried and measured on 2026-12-01 and both are worse than none -
+# weighting the belt to the pelvis tore 42 edges at forty-five degrees of thigh,
+# and a box from the drawn points nearest the bone made the fit move the spine
+# box 6.67 units and the thigh boxes 1.20, so the share of the model standing
+# outside every box rose from 0.8% to 3.6%. The collision model stays what each
+# bone carries.
 
 
 def drop_loose_points(object_data, when):
@@ -9335,39 +9331,6 @@ def collision_boxes(object_data, armature, index_of):
         for axis in range(3):
             low[axis] = min(low[axis], point[axis])
             high[axis] = max(high[axis], point[axis])
-    # A bone can own the space around it and no weights at all, and then the
-    # box built from weights is no box: the hips are that bone here, because the
-    # belt rides the spine and nothing is weighted to the pelvis, yet a shot at
-    # the hips has to stop at the hips. For the parts of a body that must be
-    # solid, a bone that got no points takes the drawn points nearest its own
-    # segment - not new geometry, the points already there, measured the same
-    # way. No weight changes, so no edge is torn by this.
-    if armature is not None:
-        spare = {}
-        for bone in armature.data.bones:
-            if (bone.name in COLLISION_BODY_PARTS and bone.name in index_of
-                    and index_of[bone.name] not in spans):
-                spare[index_of[bone.name]] = (
-                    inverse @ bone.head_local, inverse @ bone.tail_local)
-        if spare:
-            nearest = {}
-            for vertex in object_data.data.vertices:
-                point = inverse @ (world @ vertex.co)
-                best = None
-                for node, (start, finish) in spare.items():
-                    along = finish - start
-                    share = 0.0 if along.length_squared == 0.0 else max(
-                        0.0, min(1.0, (point - start).dot(along) / along.length_squared))
-                    gap = (point - (start + along * share)).length
-                    if best is None or gap < best[0]:
-                        best = (gap, node)
-                if best is not None:
-                    nearest.setdefault(best[1], []).append(point)
-            for node, points in nearest.items():
-                if len(points) < COLLISION_MIN_POINTS:
-                    continue
-                spans[node] = ([min(point[axis] for point in points) for axis in range(3)],
-                               [max(point[axis] for point in points) for axis in range(3)])
     boxes = []
     for node in sorted(spans):
         low, high = spans[node]

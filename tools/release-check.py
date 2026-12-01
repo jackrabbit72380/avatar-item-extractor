@@ -68,7 +68,8 @@ def main(argv):
                                             os.path.join(HERE, "test_shoulder_gap.py"),
                                             blend]))
     steps.append(("the legs", [sys.executable,
-                               os.path.join(HERE, "test_leg_seams.py"), build, "--quiet"]))
+                               os.path.join(HERE, "test_leg_seams.py"), blend,
+                               "--quiet"]))
     steps.append(("the shoulder by distance",
                   [sys.executable, os.path.join(HERE, "test_shoulder_clearance.py"),
                    blend]))

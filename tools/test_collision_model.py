@@ -1,39 +1,47 @@
-"""The collision model a build ships covers the body and is the pinned one.
+"""The collision model covers the body, is body-sized, and is the pinned one.
 
 Usage:
     python3 tools/test_collision_model.py "<build folder>" [--fixture PATH]
 
 Why this exists. Halo reads two files for a biped: the model that is drawn and
-the collision model it is hit in. The second one is built here from the points
-that ride each bone. Nothing else in the repo looks at it, so it has shipped
-wrong twice: from v264 to v278 the shoulder patch added points on the collar
-bones and the collision model grew two boxes over the shoulders and moved seven
-others to make room, and in v281 deleting the points that no face uses took two
-boxes with them - one of them the pelvis, because no drawn point of this model
-rides the pelvis bone at all. Every other check passed both times.
+the collision model it is hit in. The second is built from the points that ride
+each bone. Nothing else in the repo looks at it, so it has shipped wrong three
+times: from v264 to v278 the shoulder patch put two boxes over the shoulders and
+moved seven others; in v281 deleting the points that no face uses took the pelvis
+box with them; in v283 a box was built for the pelvis from the drawn points
+nearest it, the splitter then pushed the spine box 6.67 units and the thigh boxes
+1.20, and the share of the model standing outside every box went from 0.8% to
+3.6%. Every other check passed during all three.
 
-So this file does two things, and the first one does not depend on any file:
+What is asserted, and only the last one depends on a stored file:
 
-  * every body part that a player can hit has a box. The list is by name, read
-    from the file's own node block, so a build cannot pass by re-copying a
-    fixture that has lost a part.
+  * every box is the size of a body part: no side longer than 60% of the model's
+    height, no volume over 25% of the model's own box, every corner inside the
+    model's box plus one unit. A box around the whole character fails, and so
+    does a box moved 400 units away.
+  * the boxes hold the body: at most 1% of the model's points stand outside
+    every box. That is the check a pelvis-shaped hole has to pass, and it is why
+    the collision model has no pelvis box - the hips are inside the spine's box,
+    and the two ways of building one measured worse (see the note in
+    src/rig_items.py).
+  * the named parts of a body that must be solid each have their own box, read
+    from the file's own node block.
   * the file is byte for byte the one pinned in tools/fixtures. A difference is
-    reported as the point and triangle counts of each file, so the change can
-    be read before it is accepted.
+    reported as the point counts of each file, so a change can be read before it
+    is accepted.
 """
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v283.jms")
+FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v285.jms")
 
-# The body parts a shot has to stop at, and the nodes that carry them. The
-# collar bones are not here: the armour has no plate of its own there, and a
-# box on a bone with nothing drawn on it is a box over a hole. The neck is not
-# here either, for the same reason - the suit's collar is chest, and the head's
-# box starts at the jaw.
+# The parts of a body a shot has to stop at, by the node that carries them. The
+# collar bones are not here: the armour has no plate of its own there, and a box
+# on a bone with nothing drawn on it is a box over a hole. The neck is not here
+# either. The pelvis is not here because it carries no geometry at all: the belt
+# rides the spine, and holding its volume is the third check's job, not this one.
 REQUIRED = (
-    ("bip01 pelvis", "the hips"),
     ("bip01 spine", "the waist"),
     ("bip01 spine1", "the chest"),
     ("bip01 head", "the head"),
@@ -51,33 +59,24 @@ REQUIRED = (
     ("bip01 r hand", "the right hand"),
 )
 
+LONGEST = 0.60       # no box may be longer than this share of the model's height
+VOLUME = 0.25        # no box may hold more than this share of the model's volume
+SLACK = 1.0          # no corner may sit further out than this
+ON_BODY = 0.01       # no more than this share of the model may stand outside
+INSIDE = 0.10        # a point this close to a box counts as in it
 
-def find(build):
+
+def find(build, endings):
     for root, _dirs, files in os.walk(build):
         for name in files:
-            if name.endswith("collision.jms"):
-                return os.path.join(root, name)
+            for ending in endings:
+                if name.endswith(ending):
+                    return os.path.join(root, name)
     return None
 
 
-def shape(path):
-    """Piece count and point count, as the file states them."""
-    lines = [line.rstrip("\r\n") for line in open(path, encoding="latin-1")]
-    head = lines[0].split("\t")
-    if len(head) < 3:
-        head = lines[0].split()
-    at = 1 + int(head[2])
-    at += 1 + int(lines[at])
-    at += 1 + int(lines[at])
-    at += 1 + int(lines[at])
-    points = int(lines[at])
-    at += 1 + points
-    triangles = int(lines[at])
-    return points, triangles
-
-
-def boxes(path):
-    """How many points of the file each node carries: a box is eight of them."""
+def read(path):
+    """Node names, the points each node carries, and the points' own box."""
     lines = [line.rstrip("\r\n") for line in open(path, encoding="latin-1")]
     head = lines[0].split("\t")
     if len(head) < 3:
@@ -91,10 +90,37 @@ def boxes(path):
     points = int(lines[at])
     at += 1
     held = {}
+    low = [float("inf")] * 3
+    high = [float("-inf")] * 3
     for index in range(points):
-        node = int(lines[at + index].split("\t")[0])
-        held[node] = held.get(node, 0) + 1
-    return names, held
+        fields = lines[at + index].split("\t")
+        node = int(fields[0])
+        where = [float(fields[1]), float(fields[2]), float(fields[3])]
+        for axis in range(3):
+            if where[axis] < low[axis]:
+                low[axis] = where[axis]
+            if where[axis] > high[axis]:
+                high[axis] = where[axis]
+        held.setdefault(node, []).append(where)
+    triangles = int(lines[at + points])
+    return names, held, (low, high), triangles
+
+
+def boxes_of(names, held):
+    """The box of each node that has one, as (name, low, high, points)."""
+    made = []
+    for node, points in held.items():
+        low = [min(point[axis] for point in points) for axis in range(3)]
+        high = [max(point[axis] for point in points) for axis in range(3)]
+        made.append((names[node] if node < len(names) else "?", low, high, len(points)))
+    return made
+
+
+def volume(low, high):
+    size = 1.0
+    for axis in range(3):
+        size *= max(0.0, high[axis] - low[axis])
+    return size
 
 
 def main(argv):
@@ -105,45 +131,101 @@ def main(argv):
     fixture = FIXTURE
     if "--fixture" in argv:
         fixture = os.path.abspath(argv[argv.index("--fixture") + 1])
-    found = find(build)
+    if not os.path.isdir(build):
+        sys.stderr.write("no build folder at %r\n" % build)
+        return 2
+    found = find(build, ("collision.jms",))
+    model = find(build, ("superhigh.jms", "super_high.jms"))
     if found is None:
         sys.stderr.write("no collision.jms under %r - nothing was built\n" % build)
+        return 2
+    if model is None:
+        sys.stderr.write("no model .jms under %r - nothing to compare against\n" % build)
         return 2
     if not os.path.isfile(fixture):
         sys.stderr.write("no fixture at %r\n" % fixture)
         return 2
 
-    names, held = boxes(found)
-    missing = [(name, part) for name, part in REQUIRED
-               if name in names and not held.get(names.index(name))]
-    absent = [name for name, _part in REQUIRED if name not in names]
-    covered = len(REQUIRED) - len(missing) - len(absent)
-    boxes_made = len([node for node in held if held[node]])
-    if missing or absent:
-        print("FAIL every body part has collision - %d of %d covered, %d boxes "
-              "in the file" % (covered, len(REQUIRED), boxes_made))
-        for name, part in missing:
+    names, held, _box, triangles = read(found)
+    made = boxes_of(names, held)
+    index = {name: number for number, name in enumerate(names)}
+
+    absent = [(name, part) for name, part in REQUIRED if name not in index]
+    uncovered = [(name, part) for name, part in REQUIRED
+                 if name in index and not held.get(index[name])]
+    if absent or uncovered:
+        print("FAIL every part that must be solid has a box - %d of %d do, %d "
+              "boxes in the file" % (len(REQUIRED) - len(absent) - len(uncovered),
+                                     len(REQUIRED), len(made)))
+        for name, part in absent + uncovered:
             print("  FAIL %s (%s) has no box" % (part, name))
-        for name in absent:
-            print("  FAIL the file has no node named %r" % name)
         return 1
-    print("PASS every body part has collision - %d of %d covered, %d boxes in "
-          "the file" % (covered, len(REQUIRED), boxes_made))
+    print("PASS every part that must be solid has a box - %d of %d, %d boxes in "
+          "the file" % (len(REQUIRED), len(REQUIRED), len(made)))
+
+    _names, points, (low, high), _triangles = read(model)
+    height = max(high[axis] - low[axis] for axis in range(3))
+    whole = volume(low, high)
+    big = []
+    for name, one, two, _points in made:
+        span = max(two[axis] - one[axis] for axis in range(3))
+        if span > LONGEST * height:
+            big.append("%s is %.1f long, over %.0f%% of the model's %.1f"
+                       % (name, span, LONGEST * 100, height))
+        if volume(one, two) > VOLUME * whole:
+            big.append("%s holds %.0f%% of the model's own box"
+                       % (name, 100.0 * volume(one, two) / whole))
+        for axis in range(3):
+            if one[axis] < low[axis] - SLACK or two[axis] > high[axis] + SLACK:
+                big.append("%s runs past the model on axis %d" % (name, axis))
+                break
+    if big:
+        print("FAIL every box is the size of a body part - %d box(es) out of size"
+              % len(big))
+        for line in big:
+            print("  FAIL " + line)
+        return 1
+
+    outside = 0
+    worst = None
+    for piece in points.values():
+        for point in piece:
+            if not inside(made, point):
+                outside += 1
+                if worst is None or point[2] < worst[2]:
+                    worst = point
+    share = float(outside) / max(1, sum(len(piece) for piece in points.values()))
+    if share > ON_BODY:
+        print("FAIL the boxes hold the body - %.1f%% of the model stands outside "
+              "every box (%.1f%% allowed)%s"
+              % (share * 100, ON_BODY * 100,
+                 "" if worst is None else ", lowest at x %.1f y %.1f z %.1f"
+                 % (worst[0], worst[1], worst[2])))
+        return 1
+    print("PASS the boxes hold the body - %.1f%% of the model stands outside every "
+          "box (%.1f%% allowed)" % (share * 100, ON_BODY * 100))
 
     with open(found, "rb") as handle:
         built = handle.read()
     with open(fixture, "rb") as handle:
         wanted = handle.read()
     if built == wanted:
-        points, triangles = shape(found)
-        print("PASS the collision model is the pinned one - %d points, %d "
-              "triangles, %d bytes" % (points, triangles, len(built)))
+        print("PASS the collision model is the pinned one - %d boxes, %d points, "
+              "%d triangles, %d bytes"
+              % (len(made), sum(points for _n, _l, _h, points in made),
+                 triangles, len(built)))
         return 0
-    have, made = shape(found), shape(fixture)
-    print("FAIL the collision model is not the pinned one - built %d points/%d triangles, "
-          "the fixture %d/%d, %d bytes against %d"
-          % (have[0], have[1], made[0], made[1], len(built), len(wanted)))
+    print("FAIL the collision model is not the pinned one - built %d bytes, the "
+          "fixture %d bytes" % (len(built), len(wanted)))
     return 1
+
+
+def inside(made, point):
+    for _name, low, high, _points in made:
+        if all(low[axis] - INSIDE <= point[axis] <= high[axis] + INSIDE
+               for axis in range(3)):
+            return True
+    return False
 
 
 if __name__ == "__main__":
