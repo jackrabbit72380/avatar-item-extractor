@@ -1405,8 +1405,12 @@ and measured the clear distance between one piece's top and the next piece's
 bottom. It reported three open seams - 4.07 and 2.78 on the left, 5.30 on the
 right - which are not gaps at all: a leg is overlapping plates, and one plate
 spans the band the other two leave. The valley above each knee pad is the asset's
-own shape. Its `.obj`, at the build's own height, stands 3.62 units out from the
-leg's line at z 26 and 3.33 at z 25, against this build's 3.64 at z 26. The collision step is there because from v264 to v278 the collision
+own shape: on this build the knee pad's front stands 6.25 units out from the
+leg's own axis at z 21 and the leg's front at z 26 stands 4.93, a valley about
+1.2 units deep, and the authored `.obj` read the same way has one 1.23-1.31
+units deep at the same heights. The check also fails a build with a leg missing:
+both legs have to give a profile at 28 of the 37 heights, and it refuses to run at
+all without its pin. The collision step is there because from v264 to v278 the collision
 model carried two extra boxes over the shoulders and nothing in the repository
 noticed; every other check reads the model that is drawn. It exists because each of v264, v266 and v268
 shipped with a check passing that should have stopped it - not because the
