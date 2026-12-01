@@ -95,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v269"
-BUILD = "the same shoulder collar, and a check that fails if it is off the joint"
+VERSION = "v270"
+BUILD = "the shoulder collar takes the colour of the plate it stands on"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2668,20 +2668,31 @@ def the_shoulder_has_a_socket(object_data, armature, when):
             continue
         material = near[0].material_index if near else 0
         middle = joint + Vector((0.0, 0.0, -SHOULDER_SOCKET_DROP))
-        # calc_uvs matters: with no UV layer the collar samples one texel of
-        # the base map and comes out black, which is a black ball on the
-        # shoulder however right its shape is. The sphere's own UVs spread it
-        # across the armour's map, so it takes the suit's colour.
+        # The collar takes the colour of the plate it stands on, not a colour
+        # of its own. A sphere carrying its own UVs spread across the base map
+        # sampled the light tan part of it and read as bare skin on the
+        # shoulder; one with no UVs at all sampled a single dark texel and read
+        # as a black ball (v264). So every loop of the collar is set to the
+        # middle of the nearest existing face's own UVs: same texture, same
+        # place in it, same colour as the armour around it.
+        uv_layer = bm.loops.layers.uv.active
+        source_uv = None
+        if uv_layer is not None and near:
+            corners = [loop[uv_layer].uv.copy() for loop in near[0].loops]
+            source_uv = sum(corners, Vector((0.0, 0.0))) / len(corners)
         made = bmesh.ops.create_icosphere(
             bm, subdivisions=SHOULDER_SOCKET_FACETS,
             radius=SHOULDER_SOCKET_RADIUS,
             matrix=(Matrix.Translation(middle)
                     @ Matrix.Diagonal((0.9, 1.0, 1.0, 1.0))),
-            calc_uvs=True)["verts"]
+            calc_uvs=False)["verts"]
         for vert in made:
             vert[layer][indices[bone]] = 1.0
         for face in {face for vert in made for face in vert.link_faces}:
             face.material_index = material
+            if source_uv is not None:
+                for loop in face.loops:
+                    loop[uv_layer].uv = source_uv
         collars += 1
         added += len(made)
     bm.to_mesh(mesh)
