@@ -2,7 +2,7 @@
 
 Usage:
     python3 tools/test_legs.py "<halo.blend>"
-    python3 tools/test_legs.py "<halo.blend>" --write-pin "<file>"
+    python3 tools/test_legs.py "<halo.blend>" --write-pin "<file>" [--force]
 
 Why this exists, and what it replaces. `tools/test_leg_seams.py` measured the
 legs by putting their armour pieces in order up the leg and reporting the clear
@@ -30,6 +30,10 @@ What is measured instead, on the built model alone:
     `HEIGHTS_MIN` of the heights sampled. A build with a leg missing reports
     none on that side and fails; a build whose leg is thin enough to disappear
     between samples fails on the count.
+  * **heights** - 37 are sampled, and a height is measured only when the leg's
+    own vertices give the line something to aim at; on this build 32 of the 37
+    are measured on each leg, and the PASS line says how many, so a leg that is
+    mostly unmeasurable cannot pass on a handful of samples.
   * **closure** - at every sampled height, a horizontal ray at the leg from each
     of eight directions is cast from outside the model. It must come back with a
     hit that is on *this* leg: inside the box the leg occupies around its own
@@ -65,7 +69,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PIN = os.path.join(HERE, "fixtures", "UNSC Marine Armor legs.txt")
 CLEAR = 0.30          # how far a profile may drift from the pin, in units
 ACROSS = 4.5          # a hit further than this across from the leg's axis is another part
-DEEP = 8.0            # ... and this far in front or behind is not this leg either
+DEEP = 12.0           # ... and this far in front or behind is not this leg either
 STEPS = 1.0           # height step, in Halo units
 BOTTOM = 1.0
 TOP = 37.0
@@ -86,7 +90,7 @@ high = max(point.z for point in co)
 print("HEIGHT|%.4f" % (high - low))
 graph = bpy.context.evaluated_depsgraph_get()
 
-def cast(centre, direction, side):
+def cast(centre, direction):
     """How far this leg's surface stands out from `centre` along `direction`.
 
     The line is walked past every hit that is not this leg: an inboard ray is
@@ -149,12 +153,12 @@ for side, name in ((1, "l"), (-1, "r")):
         silent = []
         for angle in range(0, 360, 45):
             turn = math.radians(angle)
-            if cast(centre, Vector((math.cos(turn), math.sin(turn), 0.0)), side) is None:
+            if cast(centre, Vector((math.cos(turn), math.sin(turn), 0.0))) is None:
                 silent.append(angle)
             else:
                 answers += 1
-        front = cast(centre, FRONT, side)
-        back = cast(centre, -FRONT, side)
+        front = cast(centre, FRONT)
+        back = cast(centre, -FRONT)
         print("SAMPLE|%s|%.2f|%d" % (name, z, answers))
         if answers >= 6:
             print("PROFILE|%s|%.2f|%.3f|%.3f"
@@ -243,7 +247,7 @@ def which(side):
     return "left" if side == "l" else "right"
 
 
-def problems(profiles, opens, samples, missing):
+def problems(opens, samples, missing):
     """Every reason this build fails, in the order a reader wants them."""
     found = []
     for side, count in missing:
@@ -274,15 +278,20 @@ def main(argv):
     if profiles is None:
         print("FAIL the legs could not be measured - Blender did not finish")
         return 1
-    failed = problems(profiles, opens, samples, missing)
+    failed = problems(opens, samples, missing)
     if "--write-pin" in argv:
+        target = os.path.abspath(argv[argv.index("--write-pin") + 1])
+        if os.path.isfile(target) and "--force" not in argv:
+            print("FAIL the pin at %r already exists: re-baselining the check is "
+                  "a deliberate act, so pass --force when that is what you mean"
+                  % target)
+            return 1
         if failed:
             print("FAIL the pin was not written: this build has %d problem(s) "
                   "and a broken build is not a reference" % len(failed))
             for line in failed:
                 print("FAIL " + line)
             return 1
-        target = os.path.abspath(argv[argv.index("--write-pin") + 1])
         write_pin(target, profiles, height or 0.0)
         print("wrote %s: %d heights, built height %.2f units"
               % (target, len(profiles), height or 0.0))

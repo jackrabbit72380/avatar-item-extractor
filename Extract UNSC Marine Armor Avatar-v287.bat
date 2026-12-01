@@ -862,8 +862,10 @@ rem  piece's bottom. A leg is made of overlapping plates: a plate that stops at
 rem  14.16 and one that starts at 18.24 are not a hole when the shin plate spans
 rem  both, and on this build it does. Measured the way the eye sees it - a
 rem  horizontal ray at the leg from eight directions, at every unit of height
-rem  from the ankle to the hip - the leg is closed at all 64 heights, both legs.
-rem  No ray passes through it.
+rem  from the sole to the hip - the leg is closed at all 32 heights measured on
+rem  each leg, and no ray passes through it. (37 are sampled; five are skipped on
+rem  each leg where its own vertices are too few to aim the rays at, and the
+rem  check's PASS line says how many it measured.)
 rem
 rem  The valley above each knee pad is in the asset. On this build the knee
 rem  pad's front stands 6.25 units out from the leg's own axis at z 21 and the
@@ -960,6 +962,9 @@ rem  took the share of the model standing outside every box from 0.8% to 3.6%.
 rem  The check now measures that share on every build (0.8%, bar 1.0%) and the
 rem  size of every box, so a box around the whole character cannot pass again.
 rem
+rem  (This paragraph was written for v286. The tool it names was replaced in
+rem  v287 by tools/test_legs.py, and its three "seams" were not gaps - one plate
+rem  spans the band between the other two. See the v287 block at the top.)
 rem  THE LEGS, measured, not fixed. tools/test_leg_seams.py measures the built
 rem  mesh piece by piece and finds three seams: left 4.07 between two shin
 rem  pieces, left 2.78 at the knee, right 5.30 at the knee. The same tool with

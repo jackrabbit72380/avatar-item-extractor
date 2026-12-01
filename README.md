@@ -1392,11 +1392,13 @@ the shoulder by distance and the legs, all on the build folder that is about to 
 packed, and it exits non-zero if any of them fails.
 
 The leg check asks the question the eye asks: is the leg closed? At every unit of
-height from the ankle to the hip it casts a horizontal ray at the leg from each of
-eight directions and requires a hit - 64 heights and 512 rays on this build, none
-of which passes through. It then pins the leg's front and back profile (how far
+height from the sole to the hip it casts a horizontal ray at the leg from each of
+eight directions and requires a hit: 32 heights per leg on this build, 256
+rays each, and none of them passes through. Five of the 37 heights sampled are
+skipped where the leg's own vertices are too few to aim at, and the PASS line
+reports how many were measured. It then pins the leg's front and back profile (how far
 the surface stands out from the leg's own bone line) in
-`tools/fixtures/UNSC Marine Armor legs v287.txt`, so a pass that moves a knee pad
+`tools/fixtures/UNSC Marine Armor legs.txt`, so a pass that moves a knee pad
 or stretches a thigh fails in the same change instead of shipping quietly. The
 rejected knee-plate move reads 1.70 units from the pin at the left knee, z 20.
 
