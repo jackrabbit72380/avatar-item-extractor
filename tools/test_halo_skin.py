@@ -739,6 +739,69 @@ def collar_control(path, reach=3.0, fewest=30):
     return found
 
 
+def collar_cloth_control(path, bar=0.12):
+    """Both collars wear cloth from the same place on the map.
+
+    The collar is the one piece of this model with no texture island of its
+    own: its points take their coordinates from the plates around the joint.
+    v273 picked the nearest face to each point, which is a coin toss between a
+    plate carrying the unit's trim and a plain dark strap - the left shoulder
+    came out trimmed, the right plain, and a player sees one shoulder wearing
+    something the other is not. v264 showed the same blind spot in the other
+    direction with a collar that sampled one black texel.
+
+    The check is the average texture coordinate of each collar: if the two
+    shoulders are wearing the same cloth, those averages agree. It measures the
+    .jms the game compiles - no render, no eye.
+    """
+    lines = [line.rstrip("\r\n") for line in open(path, encoding="latin-1")]
+    names, first, sib, turns, spots, points, weights, _tris = parse(path)
+    index = {name: k for k, name in enumerate(names)}
+    head = lines[0].split("\t")
+    if len(head) < 3:
+        head = lines[0].split()
+    count = int(head[2])
+    at = 1 + count
+    at += 1 + int(lines[at])
+    at += 1 + int(lines[at])
+    at += 1 + int(lines[at])
+    verts = int(lines[at])
+    at += 1
+    uvs = []
+    for k in range(verts):
+        field = lines[at + k].split("\t")
+        if len(field) < 11:
+            field = lines[at + k].split()
+        uvs.append((float(field[9]), float(field[10])))
+    found = []
+    averages = {}
+    for side in ("l", "r"):
+        bone = index.get("bip01 %s clavicle" % side)
+        collar = [k for k, held in enumerate(weights)
+                  if max(held, key=lambda node: held[node]) == bone]
+        if not collar:
+            found.append(("both collars wear cloth from the same place on the map",
+                          False, "%s side: no collar points" % side))
+            return found
+        mean_u = sum(uvs[k][0] % 1.0 for k in collar) / len(collar)
+        mean_v = sum(uvs[k][1] % 1.0 for k in collar) / len(collar)
+        spread = (sum((uvs[k][0] % 1.0 - mean_u) ** 2
+                      + (uvs[k][1] % 1.0 - mean_v) ** 2 for k in collar)
+                  / len(collar)) ** 0.5
+        averages[side] = (mean_u, mean_v, spread)
+    left_u, left_v, left_spread = averages["l"]
+    right_u, right_v, right_spread = averages["r"]
+    apart = max(abs(left_u - right_u), abs(left_v - right_v))
+    uneven = abs(left_spread - right_spread)
+    found.append(("both collars wear cloth from the same place on the map",
+                  apart <= bar and uneven <= bar,
+                  "left %.3f/%.3f spread %.3f, right %.3f/%.3f spread %.3f - "
+                  "%.3f apart, %.3f uneven (bar %.2f)"
+                  % (left_u, left_v, left_spread, right_u, right_v,
+                     right_spread, apart, uneven, bar)))
+    return found
+
+
 def controls(path, tolerance=1e-3):
     """Both checks, each one answering pass or fail - never "no data, so fine"."""
     found = []
@@ -762,6 +825,7 @@ def controls(path, tolerance=1e-3):
         found.append(("rigid edges keep their length", worst <= 1.0 + tolerance,
                       "worst x%.7f over %d edges" % (worst, seen)))
     found.extend(collar_control(path))
+    found.extend(collar_cloth_control(path))
     return found
 
 
