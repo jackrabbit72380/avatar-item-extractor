@@ -1516,6 +1516,18 @@ python3 tools/test_halo_skin.py "…/source/UNSC Marine Armor superhigh.jms"
 python3 tools/test_shoulder_gap.py "…/source/UNSC Marine Armor - halo.blend" --save gap.png
 ```
 
+```sh
+blender -b --factory-startup --python tools/render_figure.py -- "…/UNSC Marine Armor - halo.blend" /tmp/shots 80 60
+```
+
+Draws the whole figure — head to boot, every piece — at rest and at eighty of
+shoulder and sixty of elbow, from the front, the side and three-quarters, and
+fits the camera to the deformed mesh rather than to the object's bound box. The
+other renderer, `tools/render_pose.py`, frames the upper body on purpose: a
+picture from it has no legs in it and can cut a raised hand off at the top of
+the frame, which reads as a model with its legs or arms missing when it is the
+frame that is missing them. Use this one to answer "is the biped whole".
+
 The one check that the eleven above cannot make: whether background shows
 through the shoulder. It opens the built `.blend`, holds the arms at eighty of
 shoulder and sixty of elbow, renders one fixed orthographic camera with the
