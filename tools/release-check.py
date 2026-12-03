@@ -81,6 +81,11 @@ def main(argv):
     steps.append(("the shoulder by distance",
                   [sys.executable, os.path.join(HERE, "test_shoulder_clearance.py"),
                    blend]))
+    # The armour is symmetric and the built biped is not - 28.7 mm at the 95th
+    # percentile against the item's 0.01 - and that fault shipped because no
+    # gate measured it. This one does, and names the plates it belongs to.
+    steps.append(("the mirror", [sys.executable,
+                                 os.path.join(HERE, "test_mirror.py"), blend]))
     failed = 0
     for label, command in steps:
         print("\n== %s" % label)

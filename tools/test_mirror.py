@@ -12,21 +12,27 @@ the fault the eye reads as one arm coming off the shoulder and one leg standing
 in the wrong place, and it has been measured by hand in a scratch script that
 then vanished more than once. This is the committed measure of it.
 
-It prints:
+A single number cannot say what to fix, so each shell is measured two ways and
+the difference between them is the diagnosis:
 
-  * the whole mesh's mirror distance - median, 95th percentile, worst, and how
-    many vertices are more than the bar away;
-  * the worst shells by name, because a number is a place on the body: each
-    shell's vertex count, the bone most of it rides, and its own worst mirror
-    distance. A shell that is one plate and rides one bone should read 0.00 mm
-    against its own mirror: anything else is a shell that is not where its
-    mirror is, and that is the part to look at.
+  * DISPLACED - how far the shell's middle stands from the mirror image of its
+    partner's middle. A plate that is the same shape as its partner but stands
+    somewhere else was placed wrong: the fault is in the bone that carries it.
+  * BENT - how much the shell's own edge lengths differ from its partner's,
+    which no placement can change. A plate whose shape differs from its
+    partner's was deformed: the fault is in a pass that moves vertices.
+  * and for a shell that straddles the middle of the body, whose partner is
+    itself, how far its own vertices stand from their own mirror image - the
+    same BENT question asked of one piece instead of a pair.
+
+It prints the whole mesh's mirror distance, then the worst shells with all
+three figures, then the count of shells over the bar.
 
 Exit 0 when the worst vertex is at or under the bar, 1 above it, 2 on a setup
-error. The bar defaults to 75 mm: the shipped geometry measures 71.8, which is
-what a regression guard holds at. A real fix has to come in under it, and the
-bar then comes down to the new number - which is how this file is meant to be
-used, one measured improvement at a time.
+error (no .blend, or an argument with no value). The bar defaults to 75 mm: the
+shipped geometry measures 71.8, and this follows the same convention as
+tools/test_shoulder_clearance.py - the bar holds the shipped number so a
+regression cannot pass, and comes down to the new number when a fix lands.
 """
 import os
 import subprocess
@@ -38,101 +44,217 @@ def inside_blender(argv):
 
     import bpy
 
-    args = dict(zip(argv[::2], argv[1::2]))
-    bar = float(args.get("--bar", 75.0))
-    bpy.ops.wm.open_mainfile(filepath=args["--blend"])
+    arguments = {}
+    index = 0
+    while index < len(argv):
+        word = argv[index]
+        if word in ("--bar", "--limit", "--blend"):
+            if index + 1 >= len(argv):
+                print("ERROR %s needs a value" % word)
+                return
+            arguments[word] = argv[index + 1]
+            index += 2
+        else:
+            arguments.setdefault("--blend", word)
+            index += 1
+    bar = float(arguments.get("--bar", 75.0))
+    limit = int(arguments.get("--limit", 12))
+    blend = arguments.get("--blend")
+    if not blend:
+        print("ERROR no .blend given")
+        return
+    bpy.ops.wm.open_mainfile(filepath=blend)
     objects = [item for item in bpy.data.objects
                if item.type == "MESH" and not item.name.startswith("front")]
+    objects = [item for item in objects if len(item.data.vertices) >= 100]
     if not objects:
-        print("no mesh to measure")
+        print("ERROR no mesh to measure")
         return
     for object_data in objects:
-        mesh = object_data.data
-        world = object_data.matrix_world
-        points = numpy.array([world @ vertex.co for vertex in mesh.vertices])
-        if len(points) < 100:
+        measure(object_data, numpy, bar, limit)
+
+
+def measure(object_data, numpy, bar, limit):
+    mesh = object_data.data
+    world = object_data.matrix_world
+    points = numpy.array([world @ vertex.co for vertex in mesh.vertices])
+    count = len(points)
+
+    # The lateral axis is the one the model is symmetric about: the one whose
+    # mirror puts each point nearest another point. Reading it rather than
+    # assuming it keeps this working on the item's own y-up metres and on the
+    # biped's z-up units alike.
+    best = None
+    for axis in (1, 0):
+        mirror = points.copy()
+        mirror[:, axis] *= -1.0
+        away = numpy.full(count, 1e9)
+        for start in range(0, count, 400):
+            stop = min(count, start + 400)
+            span = numpy.linalg.norm(mirror[start:stop, None, :]
+                                     - points[None, :, :], axis=2)
+            away[start:stop] = span.min(axis=1)
+        if best is None or numpy.median(away) < numpy.median(best[1]):
+            best = (axis, away)
+    axis, away = best
+    # 1 Halo unit is 3.048 cm; the item is in metres. The scale is read off the
+    # model's own height rather than passed in.
+    tall = float(points[:, 2].max() - points[:, 2].min())
+    to_mm = 1000.0 if tall < 10.0 else 1000.0 / (100.0 / 3.048)
+    away = away * to_mm
+    print("%s: %d vertices, mirror in %s" % (object_data.name[:24], count, "yx"[axis == 0]))
+    print("  median %.3f mm, p95 %.2f mm, p99 %.2f mm, worst %.2f mm; "
+          "over %g mm: %d of %d"
+          % (numpy.median(away), numpy.percentile(away, 95),
+             numpy.percentile(away, 99), away.max(), bar,
+             int((away > bar).sum()), count))
+
+    parent = list(range(count))
+
+    def root(index):
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    for edge in mesh.edges:
+        first, second = root(edge.vertices[0]), root(edge.vertices[1])
+        if first != second:
+            parent[second] = first
+    shells = {}
+    for index in range(count):
+        shells.setdefault(root(index), []).append(index)
+    names = {group.index: group.name for group in object_data.vertex_groups}
+
+    # Edge lengths are placement-free: two shells of the same plate have the
+    # same spectrum wherever each of them was put, so the difference between
+    # the spectra is the shape difference and nothing else.
+    lengths = {}
+    for edge in mesh.edges:
+        first = root(edge.vertices[0])
+        if root(edge.vertices[1]) != first:
             continue
-        # The lateral axis is the one the model is symmetric about: the one
-        # whose mirror puts each point nearest another point. Reading it rather
-        # than assuming it keeps this working on the item's own y-up metres and
-        # on the biped's z-up units alike.
-        best = None
-        for axis in (1, 0):
-            mirror = points.copy()
-            mirror[:, axis] *= -1.0
-            away = numpy.full(len(points), 1e9)
-            for start in range(0, len(points), 400):
-                stop = min(len(points), start + 400)
-                span = numpy.linalg.norm(mirror[start:stop, None, :]
-                                         - points[None, :, :], axis=2)
-                away[start:stop] = span.min(axis=1)
-            if best is None or numpy.median(away) < numpy.median(best[1]):
-                best = (axis, away)
-        axis, away = best
-        # 1 Halo unit is 3.048 cm; the item is in metres. The scale is the same
-        # for every distance below, so it is read off the model's own height.
-        tall = float(points[:, 2].max() - points[:, 2].min())
-        millimetres = 1000.0 if tall < 10.0 else 1000.0 / (100.0 / 3.048)
-        away = away * millimetres
-        print("%s: %d vertices, mirror in %s" % (object_data.name[:24],
-                                                 len(points), "yx"[axis == 0]))
-        print("  median %.3f mm, p95 %.2f mm, p99 %.2f mm, worst %.2f mm; "
-              "over %g mm: %d of %d"
-              % (numpy.median(away), numpy.percentile(away, 95),
-                 numpy.percentile(away, 99), away.max(), bar,
-                 int((away > bar).sum()), len(away)))
+        lengths.setdefault(first, []).append(
+            float((points[edge.vertices[0]] - points[edge.vertices[1]]).dot(
+                points[edge.vertices[0]] - points[edge.vertices[1]])) ** 0.5 * to_mm)
 
-        # Name the worst shells: a number is a place on the body.
-        parent = list(range(len(points)))
+    pieces = []
+    for key, members in shells.items():
+        votes = {}
+        for index in members:
+            for entry in mesh.vertices[index].groups:
+                if entry.weight > 0.0:
+                    name = names.get(entry.group, "?")
+                    votes[name] = votes.get(name, 0.0) + entry.weight
+        pieces.append({
+            "members": members,
+            "middle": numpy.mean(points[members], axis=0),
+            "low": float(min(points[index][1] for index in members)),
+            "high": float(max(points[index][1] for index in members)),
+            "bone": (max(votes, key=votes.get) if votes else "?"),
+            "worst": max(away[index] for index in members),
+            "edge": sorted(lengths.get(key, [])),
+        })
 
-        def root(index):
-            while parent[index] != index:
-                parent[index] = parent[parent[index]]
-                index = parent[index]
-            return index
-
-        for edge in mesh.edges:
-            first, second = root(edge.vertices[0]), root(edge.vertices[1])
-            if first != second:
-                parent[second] = first
-        shells = {}
-        for index in range(len(points)):
-            shells.setdefault(root(index), []).append(index)
-        names = {group.index: group.name for group in object_data.vertex_groups}
-        rows = []
-        for members in shells.values():
-            if len(members) < 8:
+    # Pair each shell with the shell nearest its own mirror image. The pieces
+    # are separate plates, so this is a few hundred comparisons, not a search
+    # over the whole mesh.
+    for piece in pieces:
+        piece["partner"] = None
+        piece["displaced"] = 0.0
+        piece["bent"] = 0.0
+        piece["self"] = None
+    ordered = sorted(pieces, key=lambda piece: piece["middle"][1])
+    for piece in pieces:
+        target = numpy.array([piece["middle"][0],
+                              -piece["middle"][1],
+                              piece["middle"][2]])
+        # A shell that spans the middle of the body is its own partner: there is
+        # no other half for it, so the question is whether it is bent in itself.
+        if piece["low"] < -1.0 and piece["high"] > 1.0:
+            piece["self"] = piece["worst"]
+            piece["partner"] = piece
+            continue
+        nearest, distance = None, 1e9
+        for other in ordered:
+            # The partner is on the other side of the middle, and is the same
+            # size: a three-vertex triangle matched against an unrelated
+            # seven-vertex pad compares two different shapes and reports a
+            # fiction.
+            if (other is piece
+                    or other["middle"][1] * piece["middle"][1] >= 0.0):
                 continue
-            votes = {}
-            for index in members:
-                for entry in mesh.vertices[index].groups:
-                    if entry.weight > 0.0:
-                        name = names.get(entry.group, "?")
-                        votes[name] = votes.get(name, 0.0) + entry.weight
-            bone = max(votes, key=votes.get) if votes else "?"
-            worst = max(away[index] for index in members)
-            rows.append((worst, len(members), bone))
-        rows.sort(reverse=True)
-        print("  worst shells (worst vertex, vertices, the bone most of it rides):")
-        for worst, count, bone in rows[:8]:
-            print("    %7.2f mm  %4d pts  %s"
-                  % (worst, count, bone.replace("bip01 ", "")))
-        if rows:
-            print("  %d shell(s) over the bar of %g mm"
-                  % (sum(1 for worst, _count, _bone in rows if worst > bar), bar))
-        print("  %s: worst vertex %.2f mm against a bar of %g mm"
-              % ("PASS" if away.max() <= bar else "FAIL", away.max(), bar))
+            if (len(other["edge"]) != len(piece["edge"])
+                    or len(piece["edge"]) < 8):
+                continue
+            span = float(numpy.linalg.norm(
+                other["middle"] - numpy.array([piece["middle"][0],
+                                               -piece["middle"][1],
+                                               piece["middle"][2]])))
+            if span < distance:
+                nearest, distance = other, span
+        if nearest is None or distance > 30.0:
+            continue
+        piece["partner"] = nearest
+        piece["displaced"] = distance
+        if len(piece["edge"]) >= 8 and len(piece["edge"]) == len(nearest["edge"]):
+            steps = 9
+            span = []
+            for step in range(steps):
+                where = step / (steps - 1.0)
+                one = piece["edge"][int(round(where * (len(piece["edge"]) - 1)))]
+                two = nearest["edge"][int(round(where * (len(nearest["edge"]) - 1)))]
+                span.append(abs(one - two))
+            piece["bent"] = max(span)
+
+    print("  %d shells measured, %d self-mirror (on the middle of the body), "
+          "%d with no partner within 30 mm"
+          % (len(pieces), sum(1 for piece in pieces if piece["self"] is not None),
+             sum(1 for piece in pieces
+                 if piece["partner"] is None and piece["self"] is None)))
+    print("  worst shells: DISPLACED = the plate stands off its mirror, "
+          "BENT = the plate's own shape differs")
+    rows = sorted(pieces, key=lambda piece: max(piece["worst"], piece["displaced"]),
+                  reverse=True)
+    print("  %9s %8s %9s %9s  %s" % ("worst pt", "DISPLACED", "BENT", "points",
+                                     "the bone most of it rides"))
+    for piece in rows[:limit]:
+        if piece["self"] is not None:
+            bent = "self %.2f" % piece["self"]
+        elif piece["partner"] is None:
+            bent = "no pair"
+        elif piece["bent"]:
+            bent = "%.2f" % piece["bent"]
+        else:
+            bent = "-"
+        print("  %9.2f %8.2f %9s %9d  %s"
+              % (piece["worst"], piece["displaced"], bent, len(piece["members"]),
+                 piece["bone"].replace("bip01 ", "")))
+    displaced = [piece for piece in pieces if piece["displaced"] > bar]
+    bent = [piece for piece in pieces
+            if (piece["self"] is not None and piece["self"] > bar)
+            or (piece["self"] is None and piece["bent"] > bar)]
+    print("  over the bar of %g mm: %d shell(s) displaced, %d shell(s) bent"
+          % (bar, len(displaced), len(bent)))
+    print("  %s: worst vertex %.2f mm against a bar of %g mm"
+          % ("PASS" if away.max() <= bar else "FAIL", away.max(), bar))
 
 
 def main():
-    blend = None
     argv = sys.argv[1:]
+    blend = None
     extra = []
     while argv:
         word = argv.pop(0)
-        if word == "--bar":
+        if word in ("--bar", "--limit"):
+            if not argv:
+                sys.stderr.write("%s needs a value\n" % word)
+                return 2
             extra += [word, argv.pop(0)]
-        elif not word.startswith("-") and blend is None:
+        elif word.startswith("-"):
+            sys.stderr.write(__doc__)
+            return 2
+        elif blend is None:
             blend = word
         else:
             sys.stderr.write(__doc__)
@@ -154,7 +276,7 @@ def main():
     for line in done.stdout.splitlines():
         if "against a bar" in line:
             continue
-        if line.startswith(("  ", "no mesh")) or "vertices, mirror in" in line:
+        if line.startswith(("  ", "ERROR ", "no mesh")) or "vertices, mirror in" in line:
             print(line)
     if not verdict:
         sys.stderr.write(done.stdout[-2000:] + done.stderr[-2000:])
