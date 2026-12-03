@@ -19,11 +19,14 @@ the difference between them is the diagnosis:
     partner's middle. A plate that is the same shape as its partner but stands
     somewhere else was placed wrong: the fault is in the bone that carries it.
   * BENT - how much the shell's own edge lengths differ from its partner's,
-    which no placement can change. A plate whose shape differs from its
-    partner's was deformed: the fault is in a pass that moves vertices.
+    which no placement can change. A plate whose edge lengths differ from its
+    partner's was deformed: the fault is in a pass that moves vertices. Edge
+    lengths are the weaker half of shape - a bent plate can keep them - so two
+    spectra that match do not prove the plates are the same.
   * and for a shell that straddles the middle of the body, whose partner is
-    itself, how far its own vertices stand from their own mirror image - the
-    same BENT question asked of one piece instead of a pair.
+    itself, how far its worst vertex stands from the nearest vertex anywhere in
+    the mirror image of the model - a lower bound on how far that piece is bent
+    inside itself, since the nearest mirror vertex may belong to another plate.
 
 It prints the whole mesh's mirror distance, then the worst shells with all
 three figures, then the count of shells over the bar.
@@ -207,13 +210,22 @@ def measure(object_data, numpy, bar, limit):
                 span.append(abs(one - two))
             piece["bent"] = max(span)
 
-    print("  %d shells measured, %d self-mirror (on the middle of the body), "
-          "%d with no partner within 30 mm"
+    # Every count says what it is a count of: the shells that could not be
+    # paired are three different things and blaming distance for all of them
+    # would be the kind of quiet fiction this file exists to stop.
+    small = [piece for piece in pieces if piece["self"] is None
+             and piece["partner"] is None and len(piece["edge"]) < 8]
+    unpaired = [piece for piece in pieces if piece["self"] is None
+                and piece["partner"] is None and len(piece["edge"]) >= 8]
+    paired = [piece for piece in pieces if piece["partner"] is not None
+              and piece["self"] is None]
+    print("  %d shells measured: %d span the middle (measured against "
+          "themselves), %d too small to pair (fewer than 8 edges), "
+          "%d with no partner within 30 mm, %d paired"
           % (len(pieces), sum(1 for piece in pieces if piece["self"] is not None),
-             sum(1 for piece in pieces
-                 if piece["partner"] is None and piece["self"] is None)))
+             len(small), len(unpaired), len(paired)))
     print("  worst shells: DISPLACED = the plate stands off its mirror, "
-          "BENT = the plate's own shape differs")
+          "BENT = its own edge lengths differ")
     rows = sorted(pieces, key=lambda piece: max(piece["worst"], piece["displaced"]),
                   reverse=True)
     print("  %9s %8s %9s %9s  %s" % ("worst pt", "DISPLACED", "BENT", "points",
@@ -234,8 +246,9 @@ def measure(object_data, numpy, bar, limit):
     bent = [piece for piece in pieces
             if (piece["self"] is not None and piece["self"] > bar)
             or (piece["self"] is None and piece["bent"] > bar)]
-    print("  over the bar of %g mm: %d shell(s) displaced, %d shell(s) bent"
-          % (bar, len(displaced), len(bent)))
+    print("  over the bar of %g mm: %d of %d paired shells displaced, "
+          "%d of %d shells bent"
+          % (bar, len(displaced), len(paired), len(bent), len(pieces)))
     print("  %s: worst vertex %.2f mm against a bar of %g mm"
           % ("PASS" if away.max() <= bar else "FAIL", away.max(), bar))
 
