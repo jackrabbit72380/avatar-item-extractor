@@ -1959,6 +1959,62 @@ come from the item's own model, which is authored in the T-pose; the avatar
 export only supplies the head, face and neck. So the pose is answered in the
 build, not in the `.glb` - any pose exported from 360sona gives the same suit.
 
+### The suit stands in the avatar's own arms-down export (`--port-pose`)
+
+There is a second, stronger answer, and it is what the double-click ships when
+the port's own arms-down file is beside it (`MyAvatar_arms_down.glb`, found
+automatically, or `--port-pose <file>`). The build reads that file's skinning -
+points, four joints and weights per point, each joint's inverse bind matrix and
+each node's transform - and puts every point of the suit where the artist's own
+viewer drew it.
+
+It is not an approximation. Measured with a pure-python skinner over the two
+files: the item's **5,294** points equal the export's T-pose `POSITION` to
+**4 microns**, in the same order and the same metres, so the correspondence is
+exact rather than fitted. The scale is the one landmark the two skeletons share,
+the head joint: reference **1.1706 m** to Halo's `bip01 head` at **60.9093
+units**, i.e. **x1.586** or 52.05 units per metre, and the soles are then lifted
+to the floor.
+
+What that costs in shape is measured edge by edge, in the pose, against the
+file: **0.09 mm** at the median, **4.24 mm** at the 95th, **31.18 mm** at worst.
+Every edge inside a plate that rides one bone keeps its length to **x1.000000**
+(2,653 edges); the edges that move are the ones between the pad and the chest,
+and they close by 31 mm - the fold the reference has, and the gap the built
+shoulder used to leave open.
+
+**The head rides the export's own head joint.** The ported head is a different
+mesh from the export's (1,296 points against 648), so no point of it maps; but it
+rides the same joint, and the export's pose drops that joint **20.5 mm** and the
+head mesh **24 mm**. Left where the T-pose drew it the skull stood out of the
+helmet's crown; it is carried by the joint's drop instead and sits 2.2 cm under
+the crown, which is where the reference has it. The joint's **8.48 degree** turn
+is not applied: four degrees of it are about the middle-to-side axis, and a
+single rigid head cannot be both turned and symmetric.
+
+**The suit is made symmetric, because the reference is not.** Measured on the
+export itself, a point stands **27.5 mm** from its own mirror image at the
+median, **78.8 mm** at the 95th and **120.3 mm** at worst - the artist posed each
+arm by hand, and the right leg is 2.5 units further forward than the left. The
+suit therefore ships the same on both sides: every point with an exact mirror
+partner takes its partner's place mirrored, from the +x side, and the points a
+seam weld left without a partner ride the offset of the nearest paired point.
+Measured on the built file by `tools/test_mirror.py`: median **0.002 mm**, p95
+**1.98 mm**, worst **52.10 mm** against a 75 mm bar, **0 of 5,116** vertices over
+it - where the unmirrored reference pose measured 34.95 mm at the median and 287
+mm at worst.
+
+`tools/test_mirror.py` also had to be corrected to do it: it used to choose the
+lateral axis by which one mirrored nearer, and on an asymmetric pose the depth
+axis mirrors nearer (11 mm) than the lateral one (27 mm). It now takes the wider
+of the two axes the model does not stand up.
+
+Known and measured, not fixed: with the arms raised to 80/60 the pauldrons ride
+the arms off the chest and the armpit opens - `tools/test_shoulder_gap.py` counts
+**17,226** clear pixels against a 15,065 bar (the shipped v294 build counts
+15,065 itself, so the defect is the one that shipped, 14% wider). Rolling the
+pads outward closes it, and that is exactly what moves them off the reference.
+
 ### Fitting the limbs onto Halo's bones (`--fit-limbs`)
 
 Turning the body into Halo's pose keeps every plate's shape and size, so the

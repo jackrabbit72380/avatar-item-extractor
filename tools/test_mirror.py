@@ -83,23 +83,25 @@ def measure(object_data, numpy, bar, limit):
     points = numpy.array([world @ vertex.co for vertex in mesh.vertices])
     count = len(points)
 
-    # The lateral axis is the one the model is symmetric about: the one whose
-    # mirror puts each point nearest another point. Reading it rather than
-    # assuming it keeps this working on the item's own y-up metres and on the
-    # biped's z-up units alike.
-    best = None
-    for axis in (1, 0):
-        mirror = points.copy()
-        mirror[:, axis] *= -1.0
-        away = numpy.full(count, 1e9)
-        for start in range(0, count, 400):
-            stop = min(count, start + 400)
-            span = numpy.linalg.norm(mirror[start:stop, None, :]
-                                     - points[None, :, :], axis=2)
-            away[start:stop] = span.min(axis=1)
-        if best is None or numpy.median(away) < numpy.median(best[1]):
-            best = (axis, away)
-    axis, away = best
+    # The lateral axis is the wider of the two axes the model does not stand
+    # up: a standing body is wider across the shoulders than it is deep, in the
+    # item's y-up metres and in the biped's z-up units alike. It used to be read
+    # off which axis mirrored nearer, and that reads wrong the moment the pose
+    # is not symmetric - on the arms-down export the depth axis mirrors nearer
+    # (11 mm) than the lateral one (27 mm), so the tool measured front to back
+    # and called an asymmetric arm symmetric.
+    extent = points.max(axis=0) - points.min(axis=0)
+    up = int(numpy.argmax(extent))
+    sideways = [side for side in range(3) if side != up]
+    axis = max(sideways, key=lambda side: extent[side])
+    mirror = points.copy()
+    mirror[:, axis] *= -1.0
+    away = numpy.full(count, 1e9)
+    for start in range(0, count, 400):
+        stop = min(count, start + 400)
+        span = numpy.linalg.norm(mirror[start:stop, None, :]
+                                 - points[None, :, :], axis=2)
+        away[start:stop] = span.min(axis=1)
     # 1 Halo unit is 3.048 cm; the item is in metres. The scale is read off the
     # model's own height rather than passed in.
     tall = float(points[:, 2].max() - points[:, 2].min())
