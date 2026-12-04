@@ -3775,6 +3775,73 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
     return placed, lift, targets
 
 
+def the_arms_turn_about_the_avatar_joints(armature, pose, scale, lift=0.0):
+    """Put each arm bone's pivot on the joint the avatar's export holds.
+
+    The plates stand where the avatar draws them, but the bones under them were
+    Master Chief's, and two skeletons do not put a shoulder in the same place.
+    Measured on the arms-down build against the export's own posed joints: hip
+    0.00 and head 0.05 units apart, but spine 2.5, chest 3.9, neck 3.6 and the
+    shoulder 4.4 - so every pauldron hung 4.4 units outboard of its own pivot
+    and 5.5 units below it. Lifting that arm swings the pad out on a lever the
+    reference does not have.
+
+    What that cost, measured with tools/test_shoulder_gap.py's own camera and
+    the same 80/60 pose: the build opened 17,226 clear pixels across the upper
+    body and 12,818 in the two shoulder boxes, and the export itself opens 2,653
+    and 0. Moving only these three joints onto the avatar's own arm (shoulder,
+    elbow, hand) and re-rendering the same build gives 5,982 and 0 - the boxes
+    the reference has, which is what a pad strapped to an arm must do.
+
+    Only the pivot moves. Each bone keeps its own direction and roll, so Halo's
+    animations still turn a limb about the axis they were authored about; what
+    changes is the point they turn it around, which is the point the mesh was
+    fitted to. Bones are held unconnected while their heads move, so moving a
+    child does not drag its parent's tail with it.
+
+    Returns [(bone, distance moved)] - a build with nothing to fit returns [].
+    """
+    joints = pose.get("joints") or {}
+    if not joints or not scale:
+        return []
+    parts = (("upperarm", "UpperArm"), ("forearm", "LowerArm"),
+             ("hand", "Hand"))
+    moved = []
+    previous = bpy.context.view_layer.objects.active
+    bpy.context.view_layer.objects.active = armature
+    bpy.ops.object.mode_set(mode="EDIT")
+    try:
+        for side, sign in (("l", 1.0), ("r", -1.0)):
+            for part, joint in parts:
+                # One side's joints, mirrored, not each side's own: the export's
+                # artist posed the two arms by hand, so its own joints stand
+                # apart - measured, fitting each side to its own moved the left
+                # elbow 4.64 units and the right 6.79. A suit made symmetric by
+                # mirroring the plates cannot ride a skeleton that is not, so
+                # the left side's joint is the one both arms turn about.
+                spot = joints.get("Left" + joint)
+                bone = armature.data.edit_bones.get("bip01 %s %s" % (side, part))
+                if not spot or bone is None:
+                    continue
+                # The same map the plates take: (z, x, y) in metres to Halo
+                # units, then the lift that stands the suit's soles on the
+                # floor, so a joint and the plate that hangs on it move
+                # together instead of a tenth of a unit apart.
+                target = Vector((spot[2] * scale, sign * spot[0] * scale,
+                                 spot[1] * scale + lift))
+                span = bone.tail - bone.head
+                away = (target - bone.head).length
+                bone.use_connect = False
+                bone.head = target
+                bone.tail = target + span
+                moved.append((bone.name, away))
+    finally:
+        bpy.ops.object.mode_set(mode="OBJECT")
+        bpy.context.view_layer.objects.active = previous
+    bpy.context.view_layer.update()
+    return moved
+
+
 def sleeve_gap(object_data, when):
     """Log each sleeve's closest approach to the chest, in file units.
 
@@ -10084,6 +10151,7 @@ def collision_boxes(object_data, armature, index_of):
     world = object_data.matrix_world
     names = {group.index: group.name for group in object_data.vertex_groups}
     spans = {}
+    members = {}
     for vertex in object_data.data.vertices:
         riding = sorted(((group.weight, names.get(group.group))
                          for group in vertex.groups if group.group in names),
@@ -10094,6 +10162,7 @@ def collision_boxes(object_data, armature, index_of):
             continue
         point = inverse @ (world @ vertex.co)
         node = index_of[riding[0][1]]
+        members.setdefault(node, []).append(point)
         low, high = spans.setdefault(
             node, ([point[axis] for axis in range(3)],
                    [point[axis] for axis in range(3)]))
@@ -10109,10 +10178,22 @@ def collision_boxes(object_data, armature, index_of):
                       [low[axis] - COLLISION_SKIN for axis in range(3)],
                       [high[axis] + COLLISION_SKIN for axis in range(3)]])
     # Two parts of a body share space at every joint - the chest box and the
-    # upper-arm box overlap at the shoulder - and overlapping collision pieces
-    # are the thing tool.exe warns produces "weird errors in game". Split each
-    # overlapping pair along the axis they overlap least, moving one face of
-    # each to either side of the middle: a gap, never a touch.
+    # upper-arm box overlap at the shoulder, and with the arms down the glove
+    # overlaps the thigh - and overlapping collision pieces are the thing
+    # tool.exe warns produces "weird errors in game". So each overlap is taken
+    # out of ONE of the two boxes, cut back to the other box's own face: the
+    # volume one box gives up is volume the other box already covers, so every
+    # point of the model stays inside a box.
+    #
+    # Cutting both boxes back to the middle of the overlap is the obvious way
+    # and it is wrong: the slab between the two new faces belongs to neither.
+    # Measured on this build after the arms were fitted to the avatar's joints,
+    # that left 1,346 points (3.3%) outside every box, all of them 0.4 units
+    # from the nearest face - the depth of the slab, not a missing box. The
+    # gate allows 1%.
+    #
+    # Which box gives way: the one with fewer of its own points in the overlap,
+    # so the part that is dense there keeps its full extent.
     for _ in range(6):
         apart = True
         for first in range(len(boxes)):
@@ -10124,17 +10205,77 @@ def collision_boxes(object_data, armature, index_of):
                 if min(overlap) <= 0.0:
                     continue
                 apart = False
-                axis = overlap.index(min(overlap))
-                middle = (max(one[1][axis], two[1][axis])
-                          + min(one[2][axis], two[2][axis])) / 2.0
-                if (one[1][axis] + one[2][axis]) <= (two[1][axis] + two[2][axis]):
-                    one[2][axis] = middle - COLLISION_SKIN / 2.0
-                    two[1][axis] = middle + COLLISION_SKIN / 2.0
-                else:
-                    two[2][axis] = middle - COLLISION_SKIN / 2.0
-                    one[1][axis] = middle + COLLISION_SKIN / 2.0
+
+                # Choose the axis AND the place that leave the fewest points
+                # of either body outside both boxes. This is the gate's own
+                # quantity - "points outside every box" - so the split is made
+                # to minimise it directly. An axis picked for the shallowest
+                # overlap, or for the fewest points in the slab, still put 1.4%
+                # outside (bar 1%): the cost of a cut is what it leaves beyond
+                # it that the other box does not cover, and that is what this
+                # counts.
+                def covered(box, point):
+                    return all(box[1][a] <= point[a] <= box[2][a] for a in range(3))
+
+                best = None
+                for axis in range(3):
+                    if overlap[axis] <= 0.0:
+                        continue
+                    low = max(one[1][axis], two[1][axis])
+                    high = min(one[2][axis], two[2][axis])
+                    below, above = ((one, two) if one[1][axis] <= two[1][axis]
+                                    else (two, one))
+                    values = sorted(
+                        {point[axis] for point in members.get(below[0], ())
+                         if low <= point[axis] <= high}
+                        | {point[axis] for point in members.get(above[0], ())
+                           if low <= point[axis] <= high})
+                    for cut in [low] + values + [high]:
+                        lost = 0
+                        for point in members.get(below[0], ()):
+                            if point[axis] > cut and not covered(above, point):
+                                lost += 1
+                        for point in members.get(above[0], ()):
+                            if point[axis] < cut and not covered(below, point):
+                                lost += 1
+                        if best is None or lost < best[0]:
+                            best = (lost, axis, cut, below, above)
+                if best is None:
+                    continue
+                _lost, axis, cut, below, above = best
+                below[2][axis] = cut - COLLISION_SKIN / 2.0
+                above[1][axis] = cut + COLLISION_SKIN / 2.0
         if apart:
             break
+    # Put back what the cuts took, without touching a neighbour. A face may
+    # grow back toward the extent of the points that ride its bone, but only as
+    # far as the nearest face standing in front of it, less half the gap: the
+    # space it reclaims is space no other box claims, so coverage comes back and
+    # no two boxes touch. Cutting each overlap out of the box that had fewer
+    # points in it was not enough on its own - measured, 1.8% of the model still
+    # stood outside every box (bar 1%), every point of it in a sliver a cut had
+    # taken off a box that was thin there.
+    for _ in range(8):
+        for box in boxes:
+            node, low, high = box
+            if node not in spans:
+                continue
+            own_low, own_high = spans[node]
+            for axis in range(3):
+                others = [other for other in boxes if other is not box
+                          and all(min(high[a], other[2][a])
+                                  > max(low[a], other[1][a])
+                                  for a in range(3) if a != axis)]
+                ahead = [other[1][axis] for other in others]
+                behind = [other[2][axis] for other in others]
+                want = own_high[axis] + COLLISION_SKIN
+                if ahead:
+                    want = min(want, min(ahead) - COLLISION_SKIN / 2.0)
+                high[axis] = max(high[axis], want)
+                want = own_low[axis] - COLLISION_SKIN
+                if behind:
+                    want = max(want, max(behind) + COLLISION_SKIN / 2.0)
+                low[axis] = min(low[axis], want)
     # A box that a split squeezed into nothing cannot be collision.
     return [(node, low, high) for node, low, high in boxes
             if min(high[axis] - low[axis] for axis in range(3)) >= COLLISION_MIN_SIDE]
@@ -11691,6 +11832,19 @@ def main():
                             % (merged.name, len(merged.get("avatar_pose") or ()),
                                len(merged.data.vertices)))
                     if placed:
+                        # The suit stands on the avatar's joints now, so the
+                        # bones under it have to as well: a pad bound to an arm
+                        # whose pivot is four units away swings on a lever the
+                        # reference never had (measured: 12,818 clear pixels in
+                        # the shoulder boxes at 80/60 against the export's 0).
+                        fitted = the_arms_turn_about_the_avatar_joints(
+                            armature, reference_pose, scale, lift)
+                        if fitted:
+                            log("%s: the arms turn about the avatar's own joints "
+                                "- %s"
+                                % (merged.name,
+                                   ", ".join("%s %.2f units" % pair
+                                             for pair in fitted)))
                         merged["avatar_pose_placed"] = True
                         record["pose"] = (
                             "%d point(s) stand where the avatar's own arms-down "

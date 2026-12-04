@@ -85,8 +85,17 @@ are not allowed to do. v289's knee gap at z 20.5 is recorded, not closed.
     it records the shape this build was checked against, and the check refuses
     to run without it.
 
-The line the rays start from is the leg's own bone axis - hip to knee to ankle
-to sole, interpolated at each height - not a mean of the vertices in the band. A
+The pin was re-written when the suit was stood in the avatar's own arms-down
+export. The stance in that pose is wider than the T-pose the pin was first taken
+from, so every profile row moved 2.0 to 3.3 units and the two legs' separation
+changed with it - measured, 98 rows failed the old pin. The closure test, which
+is the one that answers a hole a shot can go through, still passed at every
+sampled height and both legs were present at 73 heights each; so this is a
+stance that changed by design, and the pin now records it. Re-written with
+`--write-pin` on the build that was measured, never by editing the numbers.
+
+The line the rays start from is the leg's own bone axis - hip to knee to ankle to
+sole, interpolated at each height - not a mean of the vertices in the band. A
 mean follows whatever plate is widest there (an arm hanging beside the thigh
 pulls it outboard, a knee pad pulls it forward), and a line outside the leg
 measures nothing at all.

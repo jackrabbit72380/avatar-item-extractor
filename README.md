@@ -2009,11 +2009,46 @@ lateral axis by which one mirrored nearer, and on an asymmetric pose the depth
 axis mirrors nearer (11 mm) than the lateral one (27 mm). It now takes the wider
 of the two axes the model does not stand up.
 
-Known and measured, not fixed: with the arms raised to 80/60 the pauldrons ride
-the arms off the chest and the armpit opens - `tools/test_shoulder_gap.py` counts
-**17,226** clear pixels against a 15,065 bar (the shipped v294 build counts
-15,065 itself, so the defect is the one that shipped, 14% wider). Rolling the
-pads outward closes it, and that is exactly what moves them off the reference.
+**The arms turn about the avatar's own joints.** Standing the plates on the
+export exposed the other half of the problem: the suit was in the avatar's pose
+but the bones under it were Master Chief's, and the two skeletons do not put a
+shoulder in the same place. Measured against the export's own posed joints: hip
+**0.00** and head **0.05** units apart, but spine **2.5**, chest **3.9**, neck
+**3.6** and the shoulder **4.4** - so every pauldron hung 4.4 units outboard of
+its pivot and 5.5 below it, and a lifted arm swung it out on a lever the
+reference does not have.
+
+That was measurable in the picture, so it was measured there.
+`tools/test_shoulder_gap.py`'s own camera, its own 80/60 pose, the built blend
+and the avatar's export side wall to side wall:
+
+| | upper body | left box | right box |
+|---|---|---|---|
+| the avatar's own export | 2,653 | 0 | 0 |
+| v307, plates on the reference, bones off it | 17,226 | 7,678 | 5,140 |
+| v316, arm bones on the avatar's joints | **5,804** | **0** | **0** |
+| release bar | 15,065 | 1,614 | 1,614 |
+
+The fit moves the shoulder, elbow and hand pivots onto the avatar's joints, the
+same map the plates take - `(z, x, y)` metres to Halo units, plus the lift that
+stands the soles on the floor. Only the pivot moves: each bone keeps its own
+direction and roll, so Halo's animations still turn a limb about the axis they
+were authored about. One side's joints are mirrored onto the other, because the
+export's artist posed the two arms by hand and fitting each side to its own moved
+the left elbow 4.64 units and the right 6.79 - a suit made symmetric cannot ride
+a skeleton that is not.
+
+Two gates had to be re-derived, not loosened. `tools/test_halo_skin.py` found the
+body and the pauldrons by standing outboard of a ≥90%-spine torso piece; the
+arms-down pose fuses the torso and the legs into one 17,688-point piece and lays
+the pads over the chest's own width (pads at |y| 6.23..10.73, chest 7.46), so both
+locators now use the shoulder joint - geometry, never a weight - which is 5.5
+units from a pad's middle and 10.4 from the nearest thing that is not a pad. The
+collision hull's cut between two overlapping boxes is now made where it leaves
+the fewest points outside both (measured, 3.3% → **0.9%** against the 1% bar),
+and the collision fixture and the leg pin were re-written from this build after
+their own checks passed - the legs' stance is the reference's, 2.0 to 3.3 units
+from the T-pose pin, with closure passing at all 73 heights on each leg.
 
 ### Fitting the limbs onto Halo's bones (`--fit-limbs`)
 

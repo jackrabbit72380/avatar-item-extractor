@@ -468,26 +468,22 @@ def arm_geometry(names, worlds, points, pieces, weights):
 
     So the sleeve is seeded at the elbow joint - the piece holding the point
     nearest it, which is the arm's own tube and nothing else - and a pad is a
-    plate standing wholly outboard of the chest with its middle at the shoulder
-    joint, the same rule the rig uses. Returns side -> set of point indices, or
-    None when there is no elbow to seed from.
+    plate whose middle stands at the shoulder joint, the same rule the rig
+    uses. A pad used to be required to stand wholly outboard of the chest as
+    well, and that test had to go: measured on the arms-down build, the pads sit
+    at |y| 6.23..10.73 while the chest's own half-width is 7.46, so the
+    reference pose lays the pauldron over the chest's width and no piece is
+    outboard of it. The joint is the separator that survives - the pads' middles
+    stand 5.5 units from their upper-arm joint while the nearest piece that is
+    not a pad stands 10.4 away. Returns side -> set of point indices, or None
+    when there is no elbow to seed from.
     """
     index_of = {name: i for i, name in enumerate(names)}
-
-    def dominant(index):
-        return names[max(weights[index], key=weights[index].get)]
 
     def box(members):
         return [(min(points[i][a] for i in members),
                  max(points[i][a] for i in members)) for a in range(3)]
 
-    torso = max((ms for ms in pieces.values()
-                 if sum(1 for i in ms
-                        if dominant(i).endswith(("spine1", "spine")))
-                 * 10 >= len(ms) * 9), key=len, default=[])
-    if not torso:
-        return None
-    half = max(abs(points[i][1]) for i in torso)
     arm = {}
     for side in ("l", "r"):
         elbow_name = "bip01 %s forearm" % side
@@ -506,8 +502,6 @@ def arm_geometry(names, worlds, points, pieces, weights):
             extent = box(members)
             if math.dist([extent[a][0] for a in range(3)],
                          [extent[a][1] for a in range(3)]) > PAD_ACROSS:
-                continue
-            if min(abs(points[i][1]) for i in members) <= half - 0.5:
                 continue
             spot = [sum(points[i][a] for i in members) / len(members)
                     for a in range(3)]
@@ -599,15 +593,11 @@ def pad_split(path):
         return math.dist([extent[a][0] for a in range(3)],
                          [extent[a][1] for a in range(3)])
 
-    # The chest's own half-width, taken from the largest piece that IS the chest:
-    # a pad is the plate standing beyond it, while a strap that crosses the
-    # shoulder reaches back inside it and is body.
-    torso = max((ms for ms in pieces.values()
-                 if sum(1 for i in ms if dominant(i).endswith(("spine1", "spine")))
-                 * 10 >= len(ms) * 9), key=len, default=[])
-    if not torso:
-        return None
-    half = max(abs(points[i][1]) for i in torso)
+    # The chest's own half-width used to decide what is a pad, and the
+    # arms-down pose retired it: the reference lays each pauldron over the
+    # chest's width (|y| 6.23..10.73 against a chest 7.46 wide), so no plate is
+    # outboard of the chest any more. What identifies a pauldron now is the
+    # shoulder joint it hangs on, which is geometry and not a weight.
     joints = {name.split()[1]: worlds[index][1]
               for index, name in enumerate(names) if name.endswith("upperarm")}
     if not joints:
@@ -617,8 +607,6 @@ def pad_split(path):
     for key, members in pieces.items():
         if (not PAD_POINTS[0] <= len(members) <= PAD_POINTS[1]
                 or size_of(members) > PAD_ACROSS):
-            continue
-        if min(abs(points[i][1]) for i in members) <= half - 0.5:
             continue
         spot = middle(members)
         side = "l" if spot[1] > 0 else "r"

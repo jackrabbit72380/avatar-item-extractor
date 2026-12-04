@@ -29,12 +29,21 @@ What is asserted, and only the last one depends on a stored file:
   * the file is byte for byte the one pinned in tools/fixtures. A difference is
     reported as the point counts of each file, so a change can be read before it
     is accepted.
+
+The pin moved from v285 to v316 when the suit was stood in the avatar's own
+arms-down export and its arm bones were fitted to that export's joints. Two
+things in the file follow the mesh, not a decision: the boxes are the extents
+of the points that ride each bone, and the cut between two overlapping boxes is
+now made where it leaves the fewest points outside both (measured, that is what
+brought the uncovered share from 3.3% to 0.9% against the 1% bar). Re-pinned
+after the coverage check passed on the built file, so the pin records a model
+that was measured, not one that was hoped for.
 """
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v285.jms")
+FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v316.jms")
 
 # The parts of a body a shot has to stop at, by the node that carries them. The
 # collar bones are not here: the armour has no plate of its own there, and a box
