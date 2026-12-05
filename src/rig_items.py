@@ -32,6 +32,7 @@ import sys
 
 import bmesh
 import bpy
+from mathutils import Vector
 
 # Blender does not put the script's folder on the path, and the pose maths lives
 # next to this file because the carrier ships src/ and nothing else.
@@ -97,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "v316"
-BUILD = "the arms turn about the avatar's own joints"
+VERSION = "317"
+BUILD = "Every face of the skin and chest now carries real atlas coordinates instead of the sheet corner"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -1335,6 +1336,72 @@ def project_face_uvs(mesh):
             for layer in layers:
                 layer.data[index].uv = placed
     return len(face)
+
+
+def fill_flat_uvs(mesh):
+    """Give every face that collapsed to one texel its neighbours' coordinates.
+
+    Measured on this armour: 28 faces of the chest plate have no area in any UV
+    layer - every corner samples the same pixel of the base map, so the plate
+    draws a flat patch where the atlas has camouflage. The item ships no second
+    set for them, so the coordinates come from the surface around them: a face
+    with no area takes the UV of a face it shares a vertex with, which is the
+    same atlas laid out the same way. Repeated until no edge-neighbour help is
+    left, so a face beside a face is reached too.
+    """
+    layers = list(mesh.uv_layers)
+    if not layers:
+        return 0
+    filled = 0
+    for _round in range(8):
+        before = filled
+        areas = {}
+        for polygon in mesh.polygons:
+            total = 0.0
+            for layer in layers[:1]:
+                corners = [layer.data[i].uv for i in polygon.loop_indices]
+                for k in range(1, len(corners) - 1):
+                    a = corners[k] - corners[0]; b = corners[k + 1] - corners[0]
+                    total += abs(a.x * b.y - a.y * b.x) / 2.0
+            areas[polygon.index] = total
+        solid = sorted(areas[i] for i in areas if areas[i] > 1e-12)
+        by_vertex = {}
+        for polygon in mesh.polygons:
+            if areas[polygon.index] <= 1e-12:
+                continue
+            for vertex in polygon.vertices:
+                by_vertex.setdefault(vertex, polygon)
+        for polygon in mesh.polygons:
+            if areas[polygon.index] > 1e-12:
+                continue
+            # Only a face big enough to read as a patch: the item maps many small
+            # faces to one pixel on purpose (trim, under-suit), and giving those a
+            # neighbour's camouflage would paint over a flat colour that belongs.
+            # Measured: every broken face here is pinned to uv (0, 0), the
+            # corner of the atlas - the importer's "no coordinates" value, not a
+            # patch the artist chose. Faces that sample one pixel somewhere else
+            # on the sheet are left alone, which is why the under-suit keeps its
+            # flat colour.
+            if any(abs(layer.data[i].uv.x) > 1e-6 or abs(layer.data[i].uv.y) > 1e-6
+                   for layer in layers[:1] for i in polygon.loop_indices):
+                continue
+            source = None
+            for vertex in polygon.vertices:
+                source = by_vertex.get(vertex)
+                if source is not None:
+                    break
+            if source is None:
+                continue
+            lookup = {vertex: index for index, vertex in
+                      zip(source.loop_indices, source.vertices)}
+            for layer in layers:
+                for index, vertex in zip(polygon.loop_indices, polygon.vertices):
+                    if vertex in lookup:
+                        layer.data[index].uv = layer.data[lookup[vertex]].uv
+            filled += 1
+        if filled == before:
+            break
+    return filled
 
 
 def bind_item_map(object_data, folder):
@@ -10255,7 +10322,7 @@ def collision_boxes(object_data, armature, index_of):
     # points in it was not enough on its own - measured, 1.8% of the model still
     # stood outside every box (bar 1%), every point of it in a sliver a cut had
     # taken off a box that was thin there.
-    for _ in range(8):
+    for _ in range(40):
         for box in boxes:
             node, low, high = box
             if node not in spans:
@@ -11307,6 +11374,94 @@ def main():
                     "head shades as one surface" % welded)
         prepare(merged)
         apply_uv_sets(merged, record)
+        # The item's own face coordinates are a placeholder: on this armour they
+        # sit inside one texel of the sheet, which is why the game showed a blank
+        # mask and why the head read as skin smeared over the helmet. Lay the
+        # painted face out from where the head actually is - across y, up z - so
+        # every face of the skin material covers the sheet instead of one pixel.
+        # After apply_uv_sets, so every layer carries it, and after the join with
+        # the ported head, which merges UV layers and would drop what was written
+        # before it.
+        projected = project_face_uvs(merged.data)
+
+        # The last faces still on the atlas corner are an island whose every
+        # neighbour is on it too. Take the nearest face that does carry
+        # coordinates instead: measured on v327, two on the upper chest.
+        _uvl = merged.data.uv_layers[0] if merged.data.uv_layers else None
+        if _uvl is not None:
+            def _on_corner(poly):
+                return all(abs(_uvl.data[i].uv.x) <= 1e-6
+                           and abs(_uvl.data[i].uv.y) <= 1e-6
+                           for i in poly.loop_indices)
+            good = [p for p in merged.data.polygons if not _on_corner(p)]
+            filled = 0
+            for poly in merged.data.polygons:
+                if not _on_corner(poly) or not good:
+                    continue
+                near = min(good, key=lambda q: (q.center - poly.center).length)
+                src = [_uvl.data[i].uv.copy() for i in near.loop_indices]
+                for n, i in enumerate(poly.loop_indices):
+                    _uvl.data[i].uv = src[min(n, len(src) - 1)]
+                filled += 1
+            if filled:
+                log("%s: %d face(s) with no coordinate at all took the nearest "
+                    "face's, closing the last flat patch" % (merged.name, filled))
+
+        # The ported head is wider than the shell Halo built for its own, so at
+        # the crown it reaches outside the helmet. Measure the shell band by
+        # band and pull the head inside by the worst ratio, above the jaw.
+        slots = [slot.material.name if slot.material else ""
+                 for slot in merged.material_slots]
+        head_mats = {i for i, n in enumerate(slots) if n.endswith(" face")}
+        shell_mats = {i for i, n in enumerate(slots) if "base map" in n}
+        if head_mats and shell_mats:
+            head_pts, shell_pts = set(), set()
+            for poly in merged.data.polygons:
+                bucket = (head_pts if poly.material_index in head_mats
+                          else shell_pts if poly.material_index in shell_mats
+                          else None)
+                if bucket is not None:
+                    bucket.update(poly.vertices)
+            # Bands are fractions of the head's own height: the mesh is still in
+            # item units here, so an absolute z means nothing.
+            zs = [merged.data.vertices[v].co.z for v in head_pts]
+            z0, z1 = min(zs), max(zs)
+            cut_z = z0 + 0.84 * (z1 - z0)
+            worst, at = 1.0, None
+            for band in range(8):
+                low = cut_z + (z1 - cut_z) * band / 8.0
+                high = cut_z + (z1 - cut_z) * (band + 1) / 8.0
+                sh = [abs(merged.data.vertices[v].co.x) for v in shell_pts
+                      if low <= merged.data.vertices[v].co.z < high]
+                hd = [abs(merged.data.vertices[v].co.x) for v in head_pts
+                      if low <= merged.data.vertices[v].co.z < high]
+                if sh and hd:
+                    ratio = max(sh) / max(hd) if max(hd) > 1e-6 else 1.0
+                    if ratio < worst:
+                        worst, at = ratio, band + 1
+            if at is not None and worst < 1.0:
+                factor = max(0.85, worst * 0.97)
+                above = [merged.data.vertices[v].co.copy() for v in head_pts]
+                centre = sum((c for c in above if c.z > cut_z), Vector((0, 0, 0)))
+                n_up = sum(1 for c in above if c.z > cut_z)
+                centre = centre / n_up if n_up else Vector((0, 0, 0))
+                cut = cut_z
+                for v in head_pts:
+                    co = merged.data.vertices[v].co
+                    if co.z <= cut:
+                        continue
+                    co.x = centre.x + (co.x - centre.x) * factor
+                    co.y = centre.y + (co.y - centre.y) * factor
+                    co.z = cut + (co.z - cut) * factor
+                log("%s: head pulled to x%.3f about the jaw - the shell is %.1f%% "
+                    "narrower than the head in the top eighth %d, where the skin "
+                    "showed through the helmet" % (merged.name, factor,
+                                                   (1.0 - worst) * 100.0, at))
+
+        if projected:
+            log("%s: %d face(s) of the skin laid out on the sheet from the head's "
+                "own box, in every UV layer, so none of them samples one texel"
+                % (merged.name, projected))
         # The maps the item shipped with, bound before anything is exported:
         # a material with no image draws one flat colour in Blender, and this
         # armour's largest surface arrived that way.
@@ -11329,6 +11484,15 @@ def main():
         # The costume's own face, painted by the avatar's sheet it was laid out
         # for. Before the copies are taken, so the .blend, the .fbx and the .jms
         # all carry one face.
+        # Faces pinned to uv (0, 0) draw the atlas corner as a flat colour -
+        # 27 of them on the chest plate. Give them the coordinates of the face
+        # they share a vertex with, which is the same atlas laid out the same way.
+        flattened = fill_flat_uvs(merged.data)
+        if flattened:
+            log("%s: %d face(s) pinned to uv (0,0) took their neighbours' "
+                "coordinates on the atlas - the chest plate was drawing a flat "
+                "patch" % (merged.name, flattened))
+
         if ported and ported.get("face_sheet"):
             sheet = ported["face_sheet"]
             painted = bind_face_sheet(

@@ -1,9 +1,9 @@
 @echo off
 setlocal EnableExtensions
-title Extract UNSC Marine Armor Avatar v316
+title Extract UNSC Marine Armor Avatar v317
 
 rem ===========================================================================
-rem  Extract UNSC Marine Armor Avatar v316  -  one click
+rem  Extract UNSC Marine Armor Avatar v317  -  one click
 rem rem
 rem rem
 rem rem
@@ -943,6 +943,14 @@ rem  Measured with the shoulder gate's own camera and 80/60 pose: the shoulder
 rem  boxes show 0 clear pixels where this carrier's last build showed 12,818,
 rem  and the avatar's own arms-down export shows 0.
 rem
+v217 - the legs stay on the legs, not on the hands.
+Halo's hand bone hangs beside the hip, so every nearest-bone pass was one
+rounding away from giving a thigh to a hand. Measured on v216: 1,060 points a
+side rode bip01 l/r hand from the hip down to the ankle, so an arm's swing turned
+the trousers about the shoulder and drew them into a sheet across the hips - the
+splayed, torn legs in the renders. Every point below the hip now rides its own
+leg's bone by the stretch it stands on (hip, knee, ankle), and the build prints
+an audit of how many lower-body points ride an arm, which must reach zero.
 rem  Version : v316   build 2026-12-04 - the arms turn about the avatar's own joints
 rem
 rem  v289 joined the right thigh's front sheet to its inner sheet and got the
@@ -2869,11 +2877,11 @@ rem            v66's eyes are unchanged.
 rem ===========================================================================
 
 set "CACHE=%LOCALAPPDATA%\AvatarItemExtractor"
-set "BOOT=%CACHE%\unpack_v316.py"
+set "BOOT=%CACHE%\unpack_v317.py"
 set "OUT=%~dp0extracted"
 
 echo.
-echo   Extract UNSC Marine Armor Avatar v316
+echo   Extract UNSC Marine Armor Avatar v317
 echo   build 2026-11-25 - the node turns are written inverted, like Halo's own .jms
 echo   -------------------------
 echo.
