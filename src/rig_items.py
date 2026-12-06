@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "318"
-BUILD = "the helmet keeps Halo's size with the skull fitted inside it, and the chest's atlas-corner faces carry their neighbours' camouflage at the same scale"
+VERSION = "319"
+BUILD = "the painted face keeps the coordinates its sheet was drawn for, so the eyes, brows and mouth are where the artist put them instead of projected off the head"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -1367,7 +1367,38 @@ def project_face_uvs(mesh):
     if not slots:
         return 0
     wanted = set(slots)
-    face = [polygon for polygon in mesh.polygons if polygon.material_index in wanted]
+    layers = list(mesh.uv_layers)
+    # Only a placeholder is laid out. The ported avatar's head arrives with the
+    # sheet's own coordinates - the ones its face was painted for - and
+    # measured on v345, projecting those again put the whole head into the
+    # sheet's skin band: 846 faces of brow, eyes and mouth fell above the
+    # head, and the helmet framed a blank oval. A face still on the corner is
+    # the item's own placeholder, and it is the only one this pass may move.
+    # A face whose material already carries a picture is the avatar's own head:
+    # its coordinates are the ones that sheet was painted for. Measured on v346,
+    # half of that head still carried a collapsed set - 436 of 846 faces - so
+    # the picture, not the span alone, is what decides.
+    def painted(polygon):
+        material = (mesh.materials[polygon.material_index]
+                    if polygon.material_index < len(mesh.materials) else None)
+        tree = getattr(material, "node_tree", None)
+        if tree is None:
+            return False
+        return any(node.type == "TEX_IMAGE" and node.image is not None
+                   for node in tree.nodes)
+
+    def placeholder(polygon):
+        if painted(polygon):
+            return False
+        if not layers:
+            return True
+        first = layers[0].data
+        points = [first[index].uv for index in polygon.loop_indices]
+        span = max(max(point.x for point in points) - min(point.x for point in points),
+                   max(point.y for point in points) - min(point.y for point in points))
+        return span < 0.02
+    face = [polygon for polygon in mesh.polygons
+            if polygon.material_index in wanted and placeholder(polygon)]
     if not face:
         return 0
     corners = [mesh.vertices[mesh.loops[index].vertex_index].co
