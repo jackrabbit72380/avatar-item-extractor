@@ -979,11 +979,14 @@ similarity fit over all 428 skin points lands on the export's 648 head points at
 **0.006 build units of residual - 0.1 mm** - at scale **1.1621** with a 0.02
 degree turn. 1.1621 is 1/0.86 to four figures, so the ported head is that
 export's head exactly and belongs at full size, not at the 0.86 it carried; the
-fit's leftover is placement, **0.54 units forward and 0.03 up** of where the
-head joint alone puts it. Built, the head measures nose x 7.98 and crown 76.78,
-against the export's 8.45 and 77.57: it stands 0.8 of a unit below the export
-because this helmet's top is 0.84 lower, straightening having taken the
-export's 8.48 degree tilt out of the shell.
+placement is the head joint's own place plus **0.03 up**. The 0.54 forward the
+fit also reports was carried *on top* of it, and on v330 that put the built nose
+at x 7.98 where the export's own posed head has it at 7.00: the head stood a
+whole unit in front of the suit, and its neck lay over the collar. The forward
+term is gone. Built on v331, the nose is at **x 6.88 against the export's
+7.00**, and the throat at z 63 at 6.88 against 6.48. The crown stands 0.66
+under the helmet's top where the export's posed head has 1.14, so the opening
+is filled a little more than the reference fills it.
 
 The 0.86 it replaces was a band-width comparison, not a collision, and at that
 size the forehead stood back under the helmet's brow, so the opening showed the
@@ -1028,6 +1031,37 @@ behind the collar and the skin runs into the suit as it does in the export.
 Carrying it to a 4-unit circle instead read the chest's shoulder plate (z 58.52)
 as the wall and left the edge above the lip, which is how v355 shipped and why
 the radius is 2.5 and not 4.
+
+### The collar stands in front of the neck
+
+The avatar's neck is a cone, 12.4 units across where it leaves the jaw, and the
+item's collar hole is 6.7, so no neck of that shape can pass through the hole.
+What makes the reference read is not a narrower neck but the collar's rim
+standing in front of it: on the export's own pose the rim's side wings are at
+x 6.24 (z 69.0), and on v330 this build's stood at x 5.68 (z 67.6), 0.56 of a
+unit further back. The skin was in front of it - the throat's front at z 63
+measured 7.98 against the rim's 5.68 - so it hid the rim, the collar's dark
+inside and the top of the grey chest plate, and the chest read as a narrow slot
+instead of the reference's plate. The head is at the export's own depth now, and the skin below
+the jaw is drawn back a further **1.0 unit**, fading out over the 5 units under
+the jaw, so the band passes behind the collar and the face does not move. Built,
+the throat at z 63 is at x 6.88 against the export's 6.48, and the rim, its
+dark opening and the plate's top stand in front of the skin.
+
+### The middle keeps its own place
+
+The item is made symmetric by giving each point its mirror twin's place, but
+the weld had already merged 639 duplicated points, so 1,026 points had no twin
+and borrowed the offset of the nearest paired point instead. That is right for
+a seam in a plate and wrong for a centred detail: the chest latch and the belt
+buckle straddle the middle, each half borrowed a different neighbour, and on
+v330 the latch leaned while the buckle folded into a black star - centre-line
+points stood up to **0.8 of a unit** off the export's own place, across a
+two-unit latch. The 1.8-unit strip across the middle now keeps the place the
+export itself draws it in (954 points borrow, down from 1,026), and both pieces
+stand square. The strip is limited to surfaces that read: an interior crotch
+point at zero depth, given the export's own place, tore to x5.44 at a 45 degree
+thigh against the x3.90 bar, so the hidden faces keep the old rule.
 
 ## Keeping the item's own shape
 

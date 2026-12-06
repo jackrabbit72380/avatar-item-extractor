@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "330"
-BUILD = "the face stands at the size and place the avatar's own arms-down export holds it, measured to 0.1 mm, so the helmet opening is filled to the brow; the neck keeps 0.90 inside the collar"
+VERSION = "331"
+BUILD = "the neck's band is drawn back under the jaw so the collar's rim and the grey chest plate stand in front of it, as the export draws them; the centred latch and belt buckle keep the export's own place instead of a neighbour's pose offset"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -1776,8 +1776,27 @@ SKIN_FIT = 1.0
 # out of the shell - and the crown-lift rule then keeps the crown 0.66 under the
 # top this helmet has. Lifting the head another 0.3 draws the scalp through the
 # crown (measured on v330), so this is as high as a straightened shell allows.
-SKIN_FORWARD = 0.54
+# The face's own place is the export's, and nothing else is added: on v330 the
+# head was carried 0.54 of a unit forward on top of the fit, and built, its
+# throat stood at x 7.98 where the export's own throat stands at 6.48 (measured
+# at build z 63) - the skin lay over the collar's rim and hid the grey chest
+# plate behind it. The forward term is gone; the neck is tucked below the jaw
+# instead (NECK_TUCK), so the face keeps its place and the collar reads.
+SKIN_FORWARD = 0.0
 SKIN_UP = 0.03
+# How far the skin below the jaw is drawn back, in build units, so the neck
+# passes inside the collar the item ships. The avatar's neck is a cone: 12.4
+# wide at the jaw, and the collar's hole is 6.7, so the band can never fit in
+# the hole; what makes the reference read is that the collar's rim stands in
+# front of it. Measured on v330, the rim at build z 67.6 stands at x 5.68 while
+# the skin above it stands at 6.5, so the skin covers the rim; the export's rim
+# (z 68.99, x 6.24) stands in front of its own skin. The band is drawn back by
+# this much, tapering to nothing at the jaw, and the face does not move.
+NECK_TUCK = 1.0
+# The jaw's height in the pre-lift build units this loop works in, and the
+# distance below it over which the tuck fades out.
+NECK_JAW = 66.1
+NECK_FADE = 5.0
 # The neck is a different case: the collar the item ships was drawn around
 # Halo's own neck, and the ported band is 6.66 build units across at its widest
 # against a collar hole 6.2 wide. 0.90 puts it at 5.99, inside the hole with
@@ -3860,6 +3879,23 @@ def the_avatar_pose_map(object_data):
     return places
 
 
+# Half-width, in the export's metres, of the strip across the middle whose
+# points keep the place the export draws them in instead of borrowing a
+# neighbour's pose offset. The item's centred details - the chest latch, the
+# belt buckle and the strap below it - straddle this line, and their welded
+# points have no mirror partner there: measured on v330, those points stood up
+# to 0.8 of a unit off the export's own place, which leaned the latch and folded
+# the buckle into a black star. 0.035 m is 1.8 build units, wide enough for the
+# 3-unit latch and the 4-unit buckle, and narrow enough to leave every plate.
+CENTRE_KEPT = 0.035
+# ...and only on the surfaces that read. The crotch's hidden inner faces sit at
+# zero depth: the one the joint battery caught stood at build z 31, depth 0.15,
+# and with the export's own place it tore to x5.44 at a 45 degree thigh (bar
+# x3.90, v331). They keep the neighbour's offset as before; the front surfaces
+# of the buckle, the strap and the latch are 0.09 to 0.14 out and take the rule.
+CENTRE_DEPTH = 0.04
+
+
 def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
                                                  built_scale, when="",
                                                  rest=None, rest_scale=1.0,
@@ -4022,6 +4058,8 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
             if here < 0 or vertex.index in joined or here in held:
                 continue
             point = rest[vertex.index]
+            if abs(point[0]) < CENTRE_KEPT and point[2] > CENTRE_DEPTH:
+                continue
             found, at, away = near.find(Vector((point[0] / rest_scale,
                                                 point[1] / rest_scale,
                                                 point[2] / rest_scale)))
@@ -4157,6 +4195,9 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
                 place = stand + (place - stand) * SKIN_FIT
                 place = place + Vector((0.0, SKIN_UP / scale,
                                        SKIN_FORWARD / scale))
+                below = (NECK_JAW - place.y * scale) / NECK_FADE
+                if below > 0.0:
+                    place.z -= NECK_TUCK * min(1.0, below) / scale
             elif vertex.index in neck:
                 # The collar the item ships was drawn around Halo's own neck and
                 # the port's neck is the avatar's: measured on v353 the ported
