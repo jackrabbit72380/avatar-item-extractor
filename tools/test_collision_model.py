@@ -30,6 +30,15 @@ What is asserted, and only the last one depends on a stored file:
     reported as the point counts of each file, so a change can be read before it
     is accepted.
 
+The pin moved to v326 when the face was lifted 1.06 units into the helmet
+opening (the export sets the face's crown 1.14 units under the helmet's top and
+this build had it 2.20 under) and when the border caps stopped being laid
+across any rim whose outline holds another material: 36 of the file's 747 lines
+follow the neck's lower ring, the largest single number in the file moves 0.06
+units, the file is the same 57249 bytes, and the coverage check passed on it
+(0.9% uncovered, 15 of 15 boxes). The head box, the arms, the legs and the
+pelvis did not move.
+
 The pin moved from v285 to v316, and to v320 when the helmet was straightened:
 the head box grew 1.33 units across and dropped 0.29 at its top, because the
 export's 8.48 degree tilt was taken out of the head as one piece (coverage 0.9%
@@ -53,7 +62,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v324.jms")
+FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v326.jms")
 
 # The parts of a body a shot has to stop at, by the node that carries them. The
 # collar bones are not here: the armour has no plate of its own there, and a box

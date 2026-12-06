@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "324"
-BUILD = "the ported neck is narrowed to the head's 0.82 and carried down inside the collar, so the chest\'s dark inside no longer shows under the chin; the second texture slot is blended in only when it is a decal, not a repaint of the whole suit"
+VERSION = "326"
+BUILD = "the face stands in the helmet opening where the export puts it, and no cap is laid across a rim another part fills"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2013,6 +2013,78 @@ def weld_surface(object_data, distance=SURFACE_WELD):
     return merged
 
 
+def rings_the_face(corners, mesh):
+    """Whether a face across this border would close the helmet's face opening.
+
+    The item is a costume of thin shells, and the helmet's front is a rim: the
+    bare helmet is a bowl open at the face, and the head is what fills it. A cap
+    across that rim is a lid between the wearer and the world - measured on
+    v360 it stood at x 9.69, 3.8 units in front of the face, and drew as one
+    black rectangle over the whole opening, because a cap has no UVs of its own
+    and its laid-out patch lands on the dark side of the atlas.
+
+    The test is the material on the other side of the loop: the helmet's opening
+    is the only border in the helmet whose outline has the *face* inside it. A
+    cap across a plate's own rim has the same plate behind it and is kept, which
+    is why this asks about a different material and not about any surface: the
+    any-surface answer was measured on v358 and withheld 176 caps, opening the
+    helmet's own shell.
+    """
+    if len(corners) < 3:
+        return False
+    mine = set()
+    for vertex in corners:
+        for face in vertex.link_faces:
+            mine.add(face.material_index)
+    middle = Vector()
+    for vertex in corners:
+        middle += vertex.co
+    middle /= len(corners)
+    normal = Vector()
+    for index, vertex in enumerate(corners):
+        here = vertex.co - middle
+        there = corners[(index + 1) % len(corners)].co - middle
+        normal += here.cross(there)
+    if normal.length < 1e-9:
+        return False
+    normal.normalize()
+    across = Vector((0.0, 0.0, 1.0))
+    if abs(normal.z) > 0.9:
+        across = Vector((1.0, 0.0, 0.0))
+    one = normal.cross(across).normalized()
+    two = normal.cross(one)
+    outline = [((vertex.co - middle).dot(one), (vertex.co - middle).dot(two))
+               for vertex in corners]
+    low = (min(spot[0] for spot in outline), min(spot[1] for spot in outline))
+    high = (max(spot[0] for spot in outline), max(spot[1] for spot in outline))
+    ring = set(corners)
+    for vertex in mesh.verts:
+        if vertex in ring:
+            continue
+        theirs = {face.material_index for face in vertex.link_faces}
+        if not theirs or theirs <= mine:
+            continue
+        spot = ((vertex.co - middle).dot(one), (vertex.co - middle).dot(two))
+        if not low[0] <= spot[0] <= high[0] or not low[1] <= spot[1] <= high[1]:
+            continue
+        if inside_outline(spot[0], spot[1], outline):
+            return True
+    return False
+
+
+def inside_outline(a, b, outline):
+    """Whether the point (a, b) lies inside a flat outline, by ray crossing."""
+    inside = False
+    for index, one in enumerate(outline):
+        two = outline[(index + 1) % len(outline)]
+        if (one[1] > b) != (two[1] > b):
+            cross = ((two[0] - one[0]) * (b - one[1]) / (two[1] - one[1])
+                     + one[0])
+            if a < cross:
+                inside = not inside
+    return inside
+
+
 def close_borders(object_data):
     """Put a face across every open border, so no edge of the model is open.
 
@@ -2075,6 +2147,9 @@ def close_borders(object_data):
             continue
         corners = [vertex for vertex in ring[:-1]]
         if len(corners) > 3 and len({vertex.index for vertex in corners}) != len(corners):
+            left += 1
+            continue
+        if rings_the_face(corners, working):
             left += 1
             continue
         try:
@@ -4071,6 +4146,34 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
         vertex.co = point
         if lowest is None or point.z < lowest:
             lowest = point.z
+    # The export this port is measured against puts the face's crown 0.022 m
+    # below the helmet's top - MyAvatar_arms_down.glb: helmet 1.495 m, face
+    # 1.473 m - and the two helmets stand at the same height here (the item's
+    # top is 77.44 units, the export's 1.495 m x 52.034 = 77.46), so that gap is
+    # 1.14 build units. Measured on v360, the build's crown stood 2.20 units
+    # under a 77.44-unit helmet: the face sat 1.06 units low in an opening the
+    # export fills with the forehead, and the band that showed above the brows
+    # was the helmet's own dark inside. The head is lifted by the difference,
+    # and only the head - the helmet is the item's and does not move.
+    if skin and slots_now:
+        crown = None
+        brim = None
+        for polygon in mesh.polygons:
+            name = slots_now[polygon.material_index].lower()
+            for index in polygon.vertices:
+                point = mesh.vertices[index].co
+                if index in skin:
+                    crown = point.z if crown is None else max(crown, point.z)
+                elif name.endswith(" base map"):
+                    brim = point.z if brim is None else max(brim, point.z)
+        if crown is not None and brim is not None and crown < brim - 1.14:
+            step = brim - 1.14 - crown
+            for index in skin:
+                mesh.vertices[index].co.z += step
+            log("%s: the face's crown stood %.2f under a helmet top of %.2f, "
+                "where the export sets it %.2f under; the head is lifted %.2f "
+                "into the opening it is drawn for"
+                % (object_data.name, brim - crown, brim, 1.14, step))
     # The port's neck is a short band, and its bottom edge used to end in
     # mid-air above the item's collar: measured on v353 the edge stood at build
     # z 56.77 while the collar's front wall tops out at 56.2, so the suit's dark

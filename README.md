@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v324.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v326.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -955,6 +955,42 @@ python rig_items.py --items extracted --out extracted \
     --port MyAvatar.glb --keep-shape --eyes-forward
 ```
 
+### No cap across a rim another part fills
+
+Every open border in the item gets one face across it, because an open edge is
+a see-through crack in the game. But the helmet's face opening is not a crack:
+the head is what fills it, and a cap there is a lid between the wearer and the
+world. Measured on v360, that cap stood at build x 9.69, 3.8 units in front of
+the face, and drew as one black rectangle over the whole opening, because a cap
+has no UVs of its own and its laid-out patch lands on the dark side of the
+atlas.
+
+The test is the material on the other side of the rim. A plate's own rim has the
+same plate behind it and is capped; the helmet's opening has the *face* inside
+its outline and is left open, as is the collar's, which the neck fills. Asking
+about any surface instead of a different one was measured on v358 and withheld
+176 caps, which opened the helmet's own shell and drew it as a dark box. On
+v326, 152 caps close and 148 rims are left alone.
+
+### The face stands in the opening the export draws it for
+
+The helmet is the item's and does not move; the face is placed to it rather than
+by eye. The export the suit is measured against (MyAvatar_arms_down.glb) puts
+the face's crown 0.022 m under the helmet's top - 1.473 against 1.495 - and both
+helmets stand at the same height here (the item's top is 77.44 units, the
+export's 1.495 m x 52.034 = 77.46), so the gap is 1.14 build units. On v360 it
+was 2.20: the face sat 1.06 units low, and the band of helmet that showed over
+its brows was the visor's own dark underside. The head is lifted by the
+difference, the helmet stays put, and the neck's band follows because its bottom
+edge is measured against the collar after the head is placed.
+
+The visor itself is the item's, and it is dark: its faces sit 3.8 units in front
+of the face, keep the item's own visor art (a black field with the crest), and
+read as the same dark band the export shows above the brows. Painting those ten
+faces an emissive red on v362 turned exactly that band red, which is how the
+band's cause was named rather than guessed - it is not a hole, not missing
+geometry and not the head sitting too low.
+
 ### The neck has to end inside the collar
 
 The neck the port brings is the avatar's, and the helmet is the item's, so the
@@ -1394,7 +1430,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v324.bat` and
+`Extract UNSC Marine Armor Avatar-v326.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1535,7 +1571,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v324.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v326.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1585,9 +1621,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v324.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v326.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v324.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v326.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
