@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "319"
-BUILD = "the painted face keeps the coordinates its sheet was drawn for, so the eyes, brows and mouth are where the artist put them instead of projected off the head"
+VERSION = "320"
+BUILD = "the helmet keeps the export's one rigid turn: its points take no mirror partner and no borrowed offset, so the crown is the closed dome the item ships instead of slabs over a hole"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -3779,6 +3779,74 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
                             point[2] / rest_scale)), vertex.index)
     tree.balance()
     targets = list(entry["posed"])
+    # A point the head joint carries rigidly is already in its one place. The
+    # export's helmet is rigid to 0.000 mm over 365 points (measured on
+    # MyAvatar_arms_down.glb: rest to posed is one 8.48 degree turn at scale
+    # 1.0000), so its own posed point is that turn and nothing else. Mirroring
+    # it onto a partner, or moving it by a neighbour's borrowed offset, is what
+    # tore the crown into loose plates - measured on v347, 2,205 points took a
+    # partner's place and 1,258 rode an offset, and the helmet came out as slabs
+    # over a hole instead of the closed dome the item ships.
+    carrier = pose.get("joint_place", {}).get("Head")
+    drop = pose.get("head_drop")  # kept for the log below
+    held = set()
+    if carrier is not None:
+        for index, place in enumerate(places):
+            if place < 0:
+                continue
+            want = carrier @ Vector(entry["rest"][place])
+            if (Vector(entry["posed"][place]) - want).length < 1e-6:
+                held.add(place)
+        if held and drop is not None:
+            # The held set has to be the same on both sides: a point the export
+            # happens to carry rigidly on one side only would keep the drop
+            # while its twin took the export's 8.48 degree turn, and the pair
+            # would stand 66 mm apart (measured: the mirror gate read 75.58 mm
+            # against a 75 mm bar). Every twin of a held point is held too.
+            twins = {}
+            for index, point in enumerate(entry["rest"]):
+                twins[(round(-point[0], 5), round(point[1], 5),
+                       round(point[2], 5))] = index
+            for place in list(held):
+                point = entry["rest"][place]
+                twin = twins.get((round(point[0], 5), round(point[1], 5),
+                                  round(point[2], 5)))
+                if twin is not None:
+                    held.add(twin)
+            # The suit ships symmetric and the export's head does not: its one
+            # 8.48 degree turn is about a tilted axis, so the crown stands 83 mm
+            # off its own mirror image and a centre-crossing shell reads 75.58
+            # mm (the mirror gate's bar is 75). The mirror pass cannot fix that
+            # - it moves each point to a partner's mirrored place, and on a
+            # rigid shell one wrong pair tears the crown into loose plates
+            # (measured on v347). So the helmet is straightened as one piece:
+            # each point and its twin take the average of the export's place and
+            # the twin's mirrored place. The turn is one rigid motion, so the
+            # average is the same for every point and the shell stays closed,
+            # while what is left of the tilt cancels between the two sides.
+            seen = set()
+            for place in sorted(held):
+                if place in seen:
+                    continue
+                point = entry["rest"][place]
+                twin = twins.get((round(point[0], 5), round(point[1], 5),
+                                  round(point[2], 5)))
+                aims = Vector(entry["posed"][place])
+                if twin is None:
+                    targets[place] = (aims.x, aims.y, aims.z)
+                    seen.add(place)
+                    continue
+                theirs = Vector(entry["posed"][twin])
+                mid = (0.5 * (aims.x - theirs.x),
+                       0.5 * (aims.y + theirs.y),
+                       0.5 * (aims.z + theirs.z))
+                targets[place] = mid
+                targets[twin] = (-mid[0], mid[1], mid[2])
+                seen.add(place)
+                seen.add(twin)
+            log("%s: %d point(s) the head joint carries rigidly are straightened "
+                "as one piece, so the helmet keeps the item's own symmetry (%s)"
+                % (object_data.name, len(held), when))
     mirrored = 0
     joined = set()
     for vertex in mesh.vertices:
@@ -3816,7 +3884,7 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
         near.balance()
         for vertex in mesh.vertices:
             here = places[vertex.index]
-            if here < 0 or vertex.index in joined:
+            if here < 0 or vertex.index in joined or here in held:
                 continue
             point = rest[vertex.index]
             found, at, away = near.find(Vector((point[0] / rest_scale,

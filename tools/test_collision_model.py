@@ -30,6 +30,10 @@ What is asserted, and only the last one depends on a stored file:
     reported as the point counts of each file, so a change can be read before it
     is accepted.
 
+The pin moved from v285 to v316, and to v320 when the helmet was straightened:
+the head box grew 1.33 units across and dropped 0.29 at its top, because the
+export's 8.48 degree tilt was taken out of the head as one piece (coverage 0.9%
+against the 1% bar, 15 of 15 boxes). Re-pinned only after that check passed.
 The pin moved from v285 to v316 when the suit was stood in the avatar's own
 arms-down export and its arm bones were fitted to that export's joints. Two
 things in the file follow the mesh, not a decision: the boxes are the extents
@@ -43,7 +47,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v316.jms")
+FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v320.jms")
 
 # The parts of a body a shot has to stop at, by the node that carries them. The
 # collar bones are not here: the armour has no plate of its own there, and a box
