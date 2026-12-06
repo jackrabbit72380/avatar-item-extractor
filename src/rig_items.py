@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "326"
-BUILD = "the face stands in the helmet opening where the export puts it, and no cap is laid across a rim another part fills"
+VERSION = "329"
+BUILD = "the face is brought to 0.86 and stands in the helmet opening where the export puts it, the neck at 0.90 inside the collar, and no cap is laid across a rim another part fills"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -1756,6 +1756,20 @@ def refit_ported(object_data, materials, head_materials, box):
 # skin. Cutting the whole body away took it with the torso and left the chin
 # resting on the collar - no neck at all - on every avatar whose body is whole.
 NECK_KEPT = 0.22
+# How much of the ported head is kept when it is brought into the item's helmet.
+# 0.82 (v324) was a band-width comparison, not a collision, and it read as a
+# small face in a big opening. Measured with rays from all 428 skin vertices,
+# the shell is 0.5-0.9% clear at 0.82-0.95, but at 1.00 the head grows past the
+# visor's nose point and the point draws in front of the brow as a black wedge
+# down the bridge (v364, lit straight on so it is not a shadow). 0.86 is the
+# largest size whose render shows no wedge: eyes just under the visor's edge,
+# the opening filled to the shell. At 1.00 the crown's own margin is 9%.
+SKIN_FIT = 0.86
+# The neck is a different case: the collar the item ships was drawn around
+# Halo's own neck, and the ported band is 6.66 build units across at its widest
+# against a collar hole 6.2 wide. 0.90 puts it at 5.99, inside the hole with
+# 3.4% to spare, and the head's jaw closes over the joint.
+NECK_FIT = 0.90
 
 # How wide the neck is, as a share of the narrower half-width of the head. The
 # cut keeps the band under the chin and nothing else, and the head's own box is
@@ -4127,7 +4141,7 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
                 # 5.29/6.14 = 0.861 before it fits at all; at 0.82 it has 5%
                 # room there and 18% at the widest band.
                 stand = Vector(skin_stand)
-                place = stand + (place - stand) * 0.82
+                place = stand + (place - stand) * SKIN_FIT
             elif vertex.index in neck:
                 # The collar the item ships was drawn around Halo's own neck and
                 # the port's neck is the avatar's: measured on v353 the ported
@@ -4137,7 +4151,8 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
                 # takes the same 0.82 across (not up - its height is what the
                 # jaw and the collar measure) and the two keep the size they
                 # meet at.
-                place = Vector((place.x * 0.82, place.y, place.z * 0.82))
+                place = Vector((place.x * NECK_FIT, place.y,
+                                place.z * NECK_FIT))
             here = (place.x, place.y, place.z)
             point = Vector((here[2] * scale, here[0] * scale, here[1] * scale))
             carried.add(vertex.index)

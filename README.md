@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v326.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v329.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -979,10 +979,11 @@ by eye. The export the suit is measured against (MyAvatar_arms_down.glb) puts
 the face's crown 0.022 m under the helmet's top - 1.473 against 1.495 - and both
 helmets stand at the same height here (the item's top is 77.44 units, the
 export's 1.495 m x 52.034 = 77.46), so the gap is 1.14 build units. On v360 it
-was 2.20: the face sat 1.06 units low, and the band of helmet that showed over
+was 2.20: the face sat over a unit low, and the band of helmet that showed over
 its brows was the visor's own dark underside. The head is lifted by the
-difference, the helmet stays put, and the neck's band follows because its bottom
-edge is measured against the collar after the head is placed.
+difference (1.06 at the old 0.82 size, 0.73 at 0.86), the helmet stays put, and
+the neck's band follows because its bottom edge is measured against the collar
+after the head is placed.
 
 The visor itself is the item's, and it is dark: its faces sit 3.8 units in front
 of the face, keep the item's own visor art (a black field with the crest), and
@@ -994,10 +995,14 @@ geometry and not the head sitting too low.
 ### The neck has to end inside the collar
 
 The neck the port brings is the avatar's, and the helmet is the item's, so the
-two are brought to one size: the head is scaled to 0.82 about the middle of the
-face to fit the visor, and the neck takes the same 0.82 across. Measured on
-v323, the ported neck was 6.66 build units across at its widest against a
-collar hole 6.2 wide, so it spilled over the rim and read as a bib.
+two are brought to one size. The head is 0.86 about the middle of the face: the
+0.82 it carried up to v324 came from a band-width comparison, and rays from all
+428 skin vertices show the shell is 0.5% clear from 0.82 to 0.95 while 1.00
+grows the head past the visor's nose point, which then draws as a black wedge
+down the bridge. The neck keeps 0.90 across (not up): the ported band is 6.66
+build units across at its widest against a collar hole 6.2 wide, so 0.90 puts
+it at 5.99, inside the hole with 3.4% to spare, and the jaw closes over the
+joint. At 0.82 with the head's own scale it spilled over the rim as a bib.
 
 Height is the other half, and it is measured off the item rather than guessed.
 The neck's band used to end in mid-air: on v323 its bottom edge stood at build
@@ -1430,7 +1435,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v326.bat` and
+`Extract UNSC Marine Armor Avatar-v329.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1571,7 +1576,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v326.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v329.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1621,9 +1626,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v326.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v329.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v326.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v329.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
