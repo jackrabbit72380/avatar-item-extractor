@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "317"
-BUILD = "Every face of the skin and chest now carries real atlas coordinates instead of the sheet corner"
+VERSION = "318"
+BUILD = "the helmet keeps Halo's size with the skull fitted inside it, and the chest's atlas-corner faces carry their neighbours' camouflage at the same scale"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -1252,6 +1252,60 @@ def import_port(path, stem, out, eyes_forward=False, item_box=None,
             "face_sheet": face_sheet}
 
 
+def name_materials_after_their_maps(object_data, stem=None):
+    """The name in the .jms is a shader tag, so it has to be the bitmap's name.
+
+    Measured on v340/v341: the ported head's 846 faces carried
+    ``<item> face.png`` under a material called ``<item> body``, and the body's
+    30 faces carried ``<item> body.png`` under ``<item> face``. tool.exe finds a
+    shader by the name spelled in the .jms, so the head drew the body sheet (or
+    nothing at all), and the guard refused to write the model because the
+    material named ``face`` had no face sheet under it.
+
+    The image a material carries is the fact; the name is the label on it. Two
+    materials can hold each other's labels, and renaming on to an occupied name
+    makes Blender answer ``<name>.001`` - a shader nobody would make - so every
+    name is parked before any is written.
+    """
+    materials = [material for material in object_data.data.materials
+                 if material is not None]
+    targets = []
+    for material in materials:
+        image = None
+        tree = getattr(material, "node_tree", None)
+        if tree is not None:
+            for node in tree.nodes:
+                if node.type == "TEX_IMAGE" and node.image is not None:
+                    image = node.image
+                    break
+        target = None
+        if image is not None:
+            base = os.path.splitext(
+                os.path.basename(image.filepath or image.name or ""))[0].lower()
+            for tail in (" face", " body"):
+                if base.endswith(tail):
+                    target = base
+                    break
+        targets.append(target)
+    parked = [material.name for material in materials]
+    for index, material in enumerate(materials):
+        material.name = "__map %d" % index
+    renamed = []
+    for index, material in enumerate(materials):
+        target = targets[index]
+        if target is None:
+            material.name = parked[index]
+            continue
+        if parked[index] != target:
+            renamed.append("%s -> %s" % (parked[index], target))
+        material.name = target
+    if renamed:
+        log("%s: material name(s) put back on the map they carry - %s - "
+            "tool.exe draws whichever shader answers to the name in the .jms"
+            % (object_data.name, ", ".join(renamed)))
+    return len(renamed)
+
+
 def name_remaining_materials(object_data, bitmap, stem):
     """Name the materials an export labelled itself, after the maps they wrap.
 
@@ -1339,68 +1393,92 @@ def project_face_uvs(mesh):
 
 
 def fill_flat_uvs(mesh):
-    """Give every face that collapsed to one texel its neighbours' coordinates.
+    """Give every face still on the atlas corner the surface it sits on.
 
-    Measured on this armour: 28 faces of the chest plate have no area in any UV
-    layer - every corner samples the same pixel of the base map, so the plate
-    draws a flat patch where the atlas has camouflage. The item ships no second
-    set for them, so the coordinates come from the surface around them: a face
-    with no area takes the UV of a face it shares a vertex with, which is the
-    same atlas laid out the same way. Repeated until no edge-neighbour help is
-    left, so a face beside a face is reached too.
+    Measured on this armour's shipped .jms: 2,058 triangles have no area in
+    any UV layer - every corner is on (0, 0), the value a missing coordinate
+    arrives as - and they draw the atlas corner as a flat patch. Copying a
+    neighbour's corner coordinates fixed the patch but stretched the texture:
+    measured on v337, the armour's total UV area went from 22.4 to 93.8
+    atlas-widths and the worst chest face from 0.02 to 0.85 - a face 42 times
+    bigger on the sheet than the surface under it, which is what "the chest is
+    broken" looks like.
+
+    So a face with no coordinates is laid out from the nearest face that has
+    them, through the plane they share: each corner is projected onto that
+    face's plane, read as barycentric weights, and given the interpolated
+    coordinate. The map is affine and local, so the patch draws the same
+    camouflage at the same texel density as the surface beside it instead of
+    a smear. Faces pinned to one pixel away from the corner are left alone:
+    the item maps trim and under-suit there on purpose.
     """
     layers = list(mesh.uv_layers)
     if not layers:
         return 0
+    first = layers[0].data
+
+    def area(polygon):
+        points = [first[index].uv for index in polygon.loop_indices]
+        total = 0.0
+        for k in range(1, len(points) - 1):
+            a = points[k] - points[0]
+            b = points[k + 1] - points[0]
+            total += abs(a.x * b.y - a.y * b.x) / 2.0
+        return total
+
+    def on_corner(polygon):
+        return all(abs(first[index].uv.x) <= 1e-6
+                   and abs(first[index].uv.y) <= 1e-6
+                   for index in polygon.loop_indices)
+
+    good = [polygon for polygon in mesh.polygons if area(polygon) > 1e-12]
+    if not good:
+        return 0
     filled = 0
-    for _round in range(8):
-        before = filled
-        areas = {}
-        for polygon in mesh.polygons:
-            total = 0.0
-            for layer in layers[:1]:
-                corners = [layer.data[i].uv for i in polygon.loop_indices]
-                for k in range(1, len(corners) - 1):
-                    a = corners[k] - corners[0]; b = corners[k + 1] - corners[0]
-                    total += abs(a.x * b.y - a.y * b.x) / 2.0
-            areas[polygon.index] = total
-        solid = sorted(areas[i] for i in areas if areas[i] > 1e-12)
-        by_vertex = {}
-        for polygon in mesh.polygons:
-            if areas[polygon.index] <= 1e-12:
+    for polygon in mesh.polygons:
+        if not on_corner(polygon):
+            continue
+        centre = polygon.center
+        source = min(good, key=lambda other: (other.center - centre).length_squared)
+        loops = list(source.loop_indices)
+        points = [mesh.vertices[mesh.loops[index].vertex_index].co
+                  for index in loops]
+        coords = [first[index].uv.copy() for index in loops]
+        best = None
+        for k in range(1, len(points) - 1):
+            a, b, c = points[0], points[k], points[k + 1]
+            normal = (b - a).cross(c - a)
+            if normal.length_squared <= 1e-16:
                 continue
-            for vertex in polygon.vertices:
-                by_vertex.setdefault(vertex, polygon)
-        for polygon in mesh.polygons:
-            if areas[polygon.index] > 1e-12:
-                continue
-            # Only a face big enough to read as a patch: the item maps many small
-            # faces to one pixel on purpose (trim, under-suit), and giving those a
-            # neighbour's camouflage would paint over a flat colour that belongs.
-            # Measured: every broken face here is pinned to uv (0, 0), the
-            # corner of the atlas - the importer's "no coordinates" value, not a
-            # patch the artist chose. Faces that sample one pixel somewhere else
-            # on the sheet are left alone, which is why the under-suit keeps its
-            # flat colour.
-            if any(abs(layer.data[i].uv.x) > 1e-6 or abs(layer.data[i].uv.y) > 1e-6
-                   for layer in layers[:1] for i in polygon.loop_indices):
-                continue
-            source = None
-            for vertex in polygon.vertices:
-                source = by_vertex.get(vertex)
-                if source is not None:
-                    break
-            if source is None:
-                continue
-            lookup = {vertex: index for index, vertex in
-                      zip(source.loop_indices, source.vertices)}
+            if best is None or normal.length_squared > best[0]:
+                best = (normal.length_squared, a, b, c,
+                        coords[0], coords[k], coords[k + 1])
+        if best is None:
+            continue
+        _, a, b, c, ua, ub, uc = best
+        normal = (b - a).cross(c - a)
+        normal.normalize()
+        v0 = b - a
+        v1 = c - a
+        d00 = v0.dot(v0)
+        d01 = v0.dot(v1)
+        d11 = v1.dot(v1)
+        den = d00 * d11 - d01 * d01
+        if abs(den) <= 1e-18:
+            continue
+        for index in polygon.loop_indices:
+            corner = mesh.vertices[mesh.loops[index].vertex_index].co
+            offset = corner - a
+            flat = offset - normal * offset.dot(normal)
+            d20 = flat.dot(v0)
+            d21 = flat.dot(v1)
+            wb = (d11 * d20 - d01 * d21) / den
+            wc = (d00 * d21 - d01 * d20) / den
+            wa = 1.0 - wb - wc
+            uv = ua * wa + ub * wb + uc * wc
             for layer in layers:
-                for index, vertex in zip(polygon.loop_indices, polygon.vertices):
-                    if vertex in lookup:
-                        layer.data[index].uv = layer.data[lookup[vertex]].uv
-            filled += 1
-        if filled == before:
-            break
+                layer.data[index].uv = uv
+        filled += 1
     return filled
 
 
@@ -3512,6 +3590,14 @@ def the_export_holds_a_pose(path):
         stood = Vector(joints["Head"])
         sat = joint_place["Head"].inverted() @ stood
         head_drop = (0.0, stood.y - sat.y, stood.z - sat.z)
+        # The export's own head placement, turn and all: rotating about the
+        # joint's rest place and moving it to where the export stands it. The
+        # head and the helmet are one rigid unit, so they must keep this rather
+        # than a straightened drop - the 8.48 degree turn is what nests the
+        # skull inside the shell.
+        head_matrix = (Matrix.Translation(stood)
+                       @ joint_place["Head"].inverted().to_3x3().to_4x4()
+                       @ Matrix.Translation(-sat))
     # Where the head begins, in the export's own metres: the head is the mesh
     # that starts highest - not the body under it (which starts at the floor)
     # and not the suit, whose crown is above the head's but whose lowest point
@@ -3521,7 +3607,8 @@ def the_export_holds_a_pose(path):
     head_low = min((start for start in starts
                     if start >= max(starts) - 0.1), default=None)
     return {"meshes": meshes, "joints": joints, "joint_place": joint_place,
-            "head_low": head_low, "head_drop": head_drop, "path": path}
+            "head_low": head_low, "head_drop": head_drop,
+            "head_matrix": head_matrix, "path": path}
 
 
 def the_avatar_holds_the_plates(object_data, pose, item_box, item_points,
@@ -3784,15 +3871,52 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
         head_place, head_low = None, None
     lowest = None
     carried = set()
+    # Which points are the ported skin: only these are brought to the size the
+    # helmet has room for. The armour's own shell keeps Halo's size exactly.
+    skin = set()
+    if head_place is not None and head_low is not None:
+        slots_now = [slot.material.name if slot.material else ""
+                     for slot in object_data.material_slots]
+        skin_slots = {index for index, name in enumerate(slots_now)
+                      if name.lower().endswith(" face")}
+        for polygon in mesh.polygons:
+            if polygon.material_index in skin_slots:
+                skin.update(polygon.vertices)
+    skin_stand = None
+    if skin:
+        tall = [rest[index][1] / rest_scale for index in skin]
+        deep = sum(rest[index][2] / rest_scale for index in skin) / len(skin)
+        # The shrink is levelled on the middle of the face. Measured on v343,
+        # scaling about the head joint's zeroed height dropped the whole head
+        # into the chest - crown 76.75 -> 62.92 - because that component is the
+        # floor, not the neck. Sideways 0 is the mirror plane; the middle of the
+        # head keeps eyes, nose and mouth inside the visor opening.
+        skin_stand = (0.0, 0.5 * (min(tall) + max(tall)), deep)
     for vertex, index in zip(mesh.vertices, places):
         if index >= 0:
             here = targets[index]
             point = Vector((here[2] * scale, here[0] * scale, here[1] * scale))
         elif (head_place is not None and head_low is not None
                 and rest[vertex.index][1] / rest_scale >= head_low):
-            here = (rest[vertex.index][0] / rest_scale,
-                    rest[vertex.index][1] / rest_scale + head_place[1],
-                    rest[vertex.index][2] / rest_scale + head_place[2])
+            place = Vector((rest[vertex.index][0] / rest_scale,
+                            rest[vertex.index][1] / rest_scale,
+                            rest[vertex.index][2] / rest_scale))
+            place = place + Vector((0.0, head_place[1], head_place[2]))
+            if vertex.index in skin:
+                # Only the ported skin is brought to size. The helmet is Halo's
+                # own and already the size a helmet is; scaling it with the
+                # head is what crushed the shell - measured on v337, the whole
+                # shell came out 18% small.
+                #
+                # Measured on the unscaled build (v316's .jms: skin against
+                # shell, max width per height band) 6.89 vs 7.03 at z 66-68,
+                # 6.74 vs 6.44 at 68-70, 6.43 vs 6.13 at 70-72 and 6.14 vs
+                # 5.29 at 72-74. The tightest band needs the skin at
+                # 5.29/6.14 = 0.861 before it fits at all; at 0.82 it has 5%
+                # room there and 18% at the widest band.
+                stand = Vector(skin_stand)
+                place = stand + (place - stand) * 0.82
+            here = (place.x, place.y, place.z)
             point = Vector((here[2] * scale, here[0] * scale, here[1] * scale))
             carried.add(vertex.index)
         else:
@@ -9973,6 +10097,12 @@ def export_jms(object_data, armature, path, arms=False, two_weights=True):
     # base map is blank compiles, bakes and draws white for good - the white
     # face. A model asking for something this run cannot satisfy is not written
     # at all, and the reason goes into report.txt instead of into a map.
+    # A .jms material name is a shader tag, so the last word on it belongs to
+    # the bitmap each material carries - see the measured swap in
+    # name_materials_after_their_maps. This runs before the guard reads the
+    # names and before the material list is written, so the shader the engine
+    # looks up is the one the map is under.
+    name_materials_after_their_maps(object_data)
     gaps = shader_gaps(object_data)
     if gaps:
         line = shader_guard.refusal(gaps, object_data.name)
@@ -11382,81 +11512,11 @@ def main():
         # After apply_uv_sets, so every layer carries it, and after the join with
         # the ported head, which merges UV layers and would drop what was written
         # before it.
+        # Before the face is laid out or the model is exported: the shader
+        # name has to be the map's name, or the head is painted with the
+        # body's sheet. Measured on v340, the port had the two crossed.
+        name_materials_after_their_maps(merged, stem)
         projected = project_face_uvs(merged.data)
-
-        # The last faces still on the atlas corner are an island whose every
-        # neighbour is on it too. Take the nearest face that does carry
-        # coordinates instead: measured on v327, two on the upper chest.
-        _uvl = merged.data.uv_layers[0] if merged.data.uv_layers else None
-        if _uvl is not None:
-            def _on_corner(poly):
-                return all(abs(_uvl.data[i].uv.x) <= 1e-6
-                           and abs(_uvl.data[i].uv.y) <= 1e-6
-                           for i in poly.loop_indices)
-            good = [p for p in merged.data.polygons if not _on_corner(p)]
-            filled = 0
-            for poly in merged.data.polygons:
-                if not _on_corner(poly) or not good:
-                    continue
-                near = min(good, key=lambda q: (q.center - poly.center).length)
-                src = [_uvl.data[i].uv.copy() for i in near.loop_indices]
-                for n, i in enumerate(poly.loop_indices):
-                    _uvl.data[i].uv = src[min(n, len(src) - 1)]
-                filled += 1
-            if filled:
-                log("%s: %d face(s) with no coordinate at all took the nearest "
-                    "face's, closing the last flat patch" % (merged.name, filled))
-
-        # The ported head is wider than the shell Halo built for its own, so at
-        # the crown it reaches outside the helmet. Measure the shell band by
-        # band and pull the head inside by the worst ratio, above the jaw.
-        slots = [slot.material.name if slot.material else ""
-                 for slot in merged.material_slots]
-        head_mats = {i for i, n in enumerate(slots) if n.endswith(" face")}
-        shell_mats = {i for i, n in enumerate(slots) if "base map" in n}
-        if head_mats and shell_mats:
-            head_pts, shell_pts = set(), set()
-            for poly in merged.data.polygons:
-                bucket = (head_pts if poly.material_index in head_mats
-                          else shell_pts if poly.material_index in shell_mats
-                          else None)
-                if bucket is not None:
-                    bucket.update(poly.vertices)
-            # Bands are fractions of the head's own height: the mesh is still in
-            # item units here, so an absolute z means nothing.
-            zs = [merged.data.vertices[v].co.z for v in head_pts]
-            z0, z1 = min(zs), max(zs)
-            cut_z = z0 + 0.84 * (z1 - z0)
-            worst, at = 1.0, None
-            for band in range(8):
-                low = cut_z + (z1 - cut_z) * band / 8.0
-                high = cut_z + (z1 - cut_z) * (band + 1) / 8.0
-                sh = [abs(merged.data.vertices[v].co.x) for v in shell_pts
-                      if low <= merged.data.vertices[v].co.z < high]
-                hd = [abs(merged.data.vertices[v].co.x) for v in head_pts
-                      if low <= merged.data.vertices[v].co.z < high]
-                if sh and hd:
-                    ratio = max(sh) / max(hd) if max(hd) > 1e-6 else 1.0
-                    if ratio < worst:
-                        worst, at = ratio, band + 1
-            if at is not None and worst < 1.0:
-                factor = max(0.85, worst * 0.97)
-                above = [merged.data.vertices[v].co.copy() for v in head_pts]
-                centre = sum((c for c in above if c.z > cut_z), Vector((0, 0, 0)))
-                n_up = sum(1 for c in above if c.z > cut_z)
-                centre = centre / n_up if n_up else Vector((0, 0, 0))
-                cut = cut_z
-                for v in head_pts:
-                    co = merged.data.vertices[v].co
-                    if co.z <= cut:
-                        continue
-                    co.x = centre.x + (co.x - centre.x) * factor
-                    co.y = centre.y + (co.y - centre.y) * factor
-                    co.z = cut + (co.z - cut) * factor
-                log("%s: head pulled to x%.3f about the jaw - the shell is %.1f%% "
-                    "narrower than the head in the top eighth %d, where the skin "
-                    "showed through the helmet" % (merged.name, factor,
-                                                   (1.0 - worst) * 100.0, at))
 
         if projected:
             log("%s: %d face(s) of the skin laid out on the sheet from the head's "
@@ -11489,9 +11549,10 @@ def main():
         # they share a vertex with, which is the same atlas laid out the same way.
         flattened = fill_flat_uvs(merged.data)
         if flattened:
-            log("%s: %d face(s) pinned to uv (0,0) took their neighbours' "
-                "coordinates on the atlas - the chest plate was drawing a flat "
-                "patch" % (merged.name, flattened))
+            log("%s: %d face(s) pinned to uv (0,0) were laid out through the "
+                "plane of the face beside them - the chest plate was drawing a "
+                "flat patch, and the patch now carries the same camouflage at "
+                "the same scale" % (merged.name, flattened))
 
         if ported and ported.get("face_sheet"):
             sheet = ported["face_sheet"]
@@ -11503,6 +11564,8 @@ def main():
                 port_textures.setdefault(stem, []).append(sheet)
         if not named_materials:
             name_remaining_materials(merged, bitmap, stem)
+        # Again, after every pass that can move a material between slots.
+        name_materials_after_their_maps(merged, stem)
         progress(stage + 0.02 * 0.92, "item %d of %d: %s joined (%d verts)"
                  % (number, len(items), merged.name, len(merged.data.vertices)))
         # The NXE copy stays in the item's own space - y-up metres, as the
