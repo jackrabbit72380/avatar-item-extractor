@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "329"
-BUILD = "the face is brought to 0.86 and stands in the helmet opening where the export puts it, the neck at 0.90 inside the collar, and no cap is laid across a rim another part fills"
+VERSION = "330"
+BUILD = "the face stands at the size and place the avatar's own arms-down export holds it, measured to 0.1 mm, so the helmet opening is filled to the brow; the neck keeps 0.90 inside the collar"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -1757,14 +1757,27 @@ def refit_ported(object_data, materials, head_materials, box):
 # resting on the collar - no neck at all - on every avatar whose body is whole.
 NECK_KEPT = 0.22
 # How much of the ported head is kept when it is brought into the item's helmet.
-# 0.82 (v324) was a band-width comparison, not a collision, and it read as a
-# small face in a big opening. Measured with rays from all 428 skin vertices,
-# the shell is 0.5-0.9% clear at 0.82-0.95, but at 1.00 the head grows past the
-# visor's nose point and the point draws in front of the brow as a black wedge
-# down the bridge (v364, lit straight on so it is not a shadow). 0.86 is the
-# largest size whose render shows no wedge: eyes just under the visor's edge,
-# the opening filled to the shell. At 1.00 the crown's own margin is 9%.
-SKIN_FIT = 0.86
+# Measured against the avatar's own arms-down export - the item as the site
+# draws it, which is the look authority - the ported head is that export's head
+# exactly: a similarity fit over all 428 skin points lands its 648 points at
+# 0.006 units of residual (0.1 mm) at scale 1.1621, which is 1/0.86 to four
+# figures, with a 0.02 degree turn. So the head belongs at full size. At 0.86 it
+# stood 14% small and 0.8 of a unit back from where the export holds it, and the
+# forehead fell under the helmet's brow, so the opening showed the shell's dark
+# lining as a band above the eyes (measured on v365: the dark band over the
+# brows reads 1.6 units taller than the reference's). The fit's leftover is the
+# placement, and it is carried by SKIN_FORWARD and SKIN_UP below.
+SKIN_FIT = 1.0
+# Where the export holds the head, in build units, over where the head joint
+# alone puts it: the same similarity fit leaves 0.54 units forward and 0.03 up.
+# Built, the head measures nose x 7.98 and crown 76.78, against the export's
+# 8.45 and 77.57: it stands 0.8 of a unit below the export because this
+# helmet's top is 0.84 lower - straightening took the export's 8.48 degree tilt
+# out of the shell - and the crown-lift rule then keeps the crown 0.66 under the
+# top this helmet has. Lifting the head another 0.3 draws the scalp through the
+# crown (measured on v330), so this is as high as a straightened shell allows.
+SKIN_FORWARD = 0.54
+SKIN_UP = 0.03
 # The neck is a different case: the collar the item ships was drawn around
 # Halo's own neck, and the ported band is 6.66 build units across at its widest
 # against a collar hole 6.2 wide. 0.90 puts it at 5.99, inside the hole with
@@ -4134,14 +4147,16 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
                 # head is what crushed the shell - measured on v337, the whole
                 # shell came out 18% small.
                 #
-                # Measured on the unscaled build (v316's .jms: skin against
-                # shell, max width per height band) 6.89 vs 7.03 at z 66-68,
-                # 6.74 vs 6.44 at 68-70, 6.43 vs 6.13 at 70-72 and 6.14 vs
-                # 5.29 at 72-74. The tightest band needs the skin at
-                # 5.29/6.14 = 0.861 before it fits at all; at 0.82 it has 5%
-                # room there and 18% at the widest band.
+                # The head is put where the export holds it: full size (the
+                # similarity fit above is the export's own head at 1.1621 =
+                # 1/0.86), then SKIN_FORWARD and SKIN_UP. The export draws
+                # this same head inside this same helmet, so this placement is
+                # the reference's arrangement, not a fit of ours; the skin's
+                # clearance to the shell is measured on the built model below.
                 stand = Vector(skin_stand)
                 place = stand + (place - stand) * SKIN_FIT
+                place = place + Vector((0.0, SKIN_UP / scale,
+                                       SKIN_FORWARD / scale))
             elif vertex.index in neck:
                 # The collar the item ships was drawn around Halo's own neck and
                 # the port's neck is the avatar's: measured on v353 the ported

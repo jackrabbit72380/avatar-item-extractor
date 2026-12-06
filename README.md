@@ -960,10 +960,9 @@ python rig_items.py --items extracted --out extracted \
 Every open border in the item gets one face across it, because an open edge is
 a see-through crack in the game. But the helmet's face opening is not a crack:
 the head is what fills it, and a cap there is a lid between the wearer and the
-world. Measured on v360, that cap stood at build x 9.69, 3.8 units in front of
-the face, and drew as one black rectangle over the whole opening, because a cap
-has no UVs of its own and its laid-out patch lands on the dark side of the
-atlas.
+world. Measured on v360, that cap stood at build x 9.69, 3.8 units in front of the
+face: a flat plate across the opening, with no UVs of its own, standing
+between the wearer and the world.
 
 The test is the material on the other side of the rim. A plate's own rim has the
 same plate behind it and is capped; the helmet's opening has the *face* inside
@@ -972,17 +971,33 @@ about any surface instead of a different one was measured on v358 and withheld
 176 caps, which opened the helmet's own shell and drew it as a dark box. On
 v326, 152 caps close and 148 rims are left alone.
 
-### The face stands in the opening the export draws it for
+### The face stands where the export holds it
 
-The helmet is the item's and does not move; the face is placed to it rather than
-by eye. The export the suit is measured against (MyAvatar_arms_down.glb) puts
-the face's crown 0.022 m under the helmet's top - 1.473 against 1.495 - and both
-helmets stand at the same height here (the item's top is 77.44 units, the
-export's 1.495 m x 52.034 = 77.46), so the gap is 1.14 build units. On v360 it
-was 2.20: the face sat over a unit low, and the band of helmet that showed over
-its brows was the visor's own dark underside. The head is lifted by the
-difference (1.06 at the old 0.82 size, 0.73 at 0.86), the helmet stays put, and
-the neck's band follows because its bottom edge is measured against the collar
+The helmet is the item's and does not move; the face is put where the avatar's
+own arms-down export holds it, and that is measured rather than eyeballed. A
+similarity fit over all 428 skin points lands on the export's 648 head points at
+**0.006 build units of residual - 0.1 mm** - at scale **1.1621** with a 0.02
+degree turn. 1.1621 is 1/0.86 to four figures, so the ported head is that
+export's head exactly and belongs at full size, not at the 0.86 it carried; the
+fit's leftover is placement, **0.54 units forward and 0.03 up** of where the
+head joint alone puts it. Built, the head measures nose x 7.98 and crown 76.78,
+against the export's 8.45 and 77.57: it stands 0.8 of a unit below the export
+because this helmet's top is 0.84 lower, straightening having taken the
+export's 8.48 degree tilt out of the shell.
+
+The 0.86 it replaces was a band-width comparison, not a collision, and at that
+size the forehead stood back under the helmet's brow, so the opening showed the
+shell's dark lining as a band above the eyes. Measured on the export itself, the
+same head fills the opening with the forehead and puts the eyes just under the
+visor's rim. On the full-body render the face's widest row goes from **88 to
+101 pixels (+15%)** and rises 20 pixels at the same camera.
+
+The head is as high as this shell allows: measured on v330, lifting it another
+0.3 units draws the scalp through the helmet's crown. That is the price of
+taking the export's 8.48 degree tilt out of the helmet, which left its top 0.84
+units lower than the export's. The crown now stands 0.66 units under the
+helmet's top - the export's own head has 0.7 under its suit's highest point.
+The neck's band follows because its bottom edge is measured against the collar
 after the head is placed.
 
 The visor itself is the item's, and it is dark: its faces sit 3.8 units in front
@@ -995,14 +1010,12 @@ geometry and not the head sitting too low.
 ### The neck has to end inside the collar
 
 The neck the port brings is the avatar's, and the helmet is the item's, so the
-two are brought to one size. The head is 0.86 about the middle of the face: the
-0.82 it carried up to v324 came from a band-width comparison, and rays from all
-428 skin vertices show the shell is 0.5% clear from 0.82 to 0.95 while 1.00
-grows the head past the visor's nose point, which then draws as a black wedge
-down the bridge. The neck keeps 0.90 across (not up): the ported band is 6.66
-build units across at its widest against a collar hole 6.2 wide, so 0.90 puts
-it at 5.99, inside the hole with 3.4% to spare, and the jaw closes over the
-joint. At 0.82 with the head's own scale it spilled over the rim as a bib.
+two are brought to one size. The head is the avatar's own at the size and place
+the export holds it (see above), so only the neck is brought in: it keeps 0.90
+across (not up), because the ported band is 6.66 build units across at its
+widest against a collar hole 6.2 wide, so 0.90 puts it at 5.99, inside the hole
+with 3.4% to spare, and the jaw closes over the joint. At 0.82 with the head's
+own scale it spilled over the rim as a bib.
 
 Height is the other half, and it is measured off the item rather than guessed.
 The neck's band used to end in mid-air: on v323 its bottom edge stood at build

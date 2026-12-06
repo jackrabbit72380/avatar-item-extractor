@@ -30,6 +30,15 @@ What is asserted, and only the last one depends on a stored file:
     reported as the point counts of each file, so a change can be read before it
     is accepted.
 
+The pin moved to v330 when the ported head was put at the size and place the
+avatar's own arms-down export holds it: a similarity fit over the head's 428
+skin points lands on the export's head at 0.1 mm, at scale 1.1621, which is
+1/0.86 - so the head belongs at full size, 0.54 units forward and 0.03 up of
+where the head joint alone puts it. 36 of the file's 747 lines follow it, the
+largest single number in the file moves 0.06 units, the file is the same 57249
+bytes, and the coverage check passed on it (0.9% uncovered, 15 of 15 boxes).
+The head box, the arms, the legs and the pelvis did not move.
+
 The pin moved to v329 when the head was brought from 0.82 to 0.86 (measured:
 0.82 came from a band-width comparison, not from a collision) and the neck kept
 0.90 across for the collar's 6.2-unit hole: 36 of the file's 747 lines follow
@@ -69,7 +78,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v329.jms")
+FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v330.jms")
 
 # The parts of a body a shot has to stop at, by the node that carries them. The
 # collar bones are not here: the armour has no plate of its own there, and a box
