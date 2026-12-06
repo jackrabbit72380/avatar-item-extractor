@@ -41,13 +41,19 @@ of the points that ride each bone, and the cut between two overlapping boxes is
 now made where it leaves the fewest points outside both (measured, that is what
 brought the uncovered share from 3.3% to 0.9% against the 1% bar). Re-pinned
 after the coverage check passed on the built file, so the pin records a model
-that was measured, not one that was hoped for.
+that was measured, not one that was hoped for. The pin moved from v320 to v324
+when the ported neck's band was narrowed to the head's 0.82 and carried down
+inside the collar: 36 of the file's 747 lines follow it, and the largest change
+is a box corner at (-7.13, -7.49) moving from z 56.70 to 55.02 - the box that
+holds the neck's lowest ring, which is now 1.67 units lower. The file is the
+same 57249 bytes, the coverage check passed on it (0.9% uncovered, 15 of 15
+boxes), and the head box, the arms, the legs and the pelvis did not move.
 """
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v320.jms")
+FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v324.jms")
 
 # The parts of a body a shot has to stop at, by the node that carries them. The
 # collar bones are not here: the armour has no plate of its own there, and a box

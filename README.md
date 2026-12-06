@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v320.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v324.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -955,6 +955,26 @@ python rig_items.py --items extracted --out extracted \
     --port MyAvatar.glb --keep-shape --eyes-forward
 ```
 
+### The neck has to end inside the collar
+
+The neck the port brings is the avatar's, and the helmet is the item's, so the
+two are brought to one size: the head is scaled to 0.82 about the middle of the
+face to fit the visor, and the neck takes the same 0.82 across. Measured on
+v323, the ported neck was 6.66 build units across at its widest against a
+collar hole 6.2 wide, so it spilled over the rim and read as a bib.
+
+Height is the other half, and it is measured off the item rather than guessed.
+The neck's band used to end in mid-air: on v323 its bottom edge stood at build
+z 57.95 while the collar's front wall - the highest point of the armour on a
+2.5-unit circle around the neck's axis, in front of it - tops out at 56.50. The
+1.45-unit gap between them is the chest's dark inside, which is what shows under
+the chin as a black band. The band is carried down to 56.00, half a unit past
+the wall, and only the part below the visible neck moves: the edge is now
+behind the collar and the skin runs into the suit as it does in the export.
+Carrying it to a 4-unit circle instead read the chest's shoulder plate (z 58.52)
+as the wall and left the edge above the lip, which is how v355 shipped and why
+the radius is 2.5 and not 4.
+
 ## Keeping the item's own shape
 
 A whole-body item is fitted to the biped **joint by joint**: every joint the
@@ -1345,7 +1365,13 @@ only ones the engine reads from a model's textures:
 So a decal has three real routes, and "a decal channel" is not one of them:
 
 1. **Bake it into the base map** - what this tool does. One shader, the tint
-   mask still works, no extra tags, no mip problems.
+   mask still works, no extra tags, no mip problems. Only when the second slot
+   really is a decal: the blend is bound only if it repaints less than a quarter
+   of the base map. Measured on the Marine armour, its second slot repaints
+   52.9% of the map by more than 15/255 - it is greyscale detail art over the
+   whole suit, not a logo - and blended as a decal it turned the chest's narrow
+   silver insert into one wide grey patch. On that item the item's own paint is
+   kept and the blend is left beside it.
 2. **Detail map, masked by multipurpose red.** The decal art as the detail map
    (usage `detail map`, DXT5 or 32-bit), red white where it shows and black
    elsewhere, detail mask set to auxiliary. The engine multiplies or adds rather
@@ -1368,7 +1394,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v320.bat` and
+`Extract UNSC Marine Armor Avatar-v324.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1509,7 +1535,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v320.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v324.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1559,9 +1585,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v320.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v324.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v320.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v324.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

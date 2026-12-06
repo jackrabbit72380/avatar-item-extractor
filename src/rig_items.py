@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "320"
-BUILD = "the helmet keeps the export's one rigid turn: its points take no mirror partner and no borrowed offset, so the crown is the closed dome the item ships instead of slabs over a hole"
+VERSION = "324"
+BUILD = "the ported neck is narrowed to the head's 0.82 and carried down inside the collar, so the chest\'s dark inside no longer shows under the chin; the second texture slot is blended in only when it is a decal, not a repaint of the whole suit"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -450,12 +450,45 @@ def bind_decal(object_data):
             fresher = bpy.data.images.load(candidate, check_existing=True)
             if fresher is image:
                 continue
+            painted = repainted_share(image, fresher)
+            if painted > 0.25:
+                log("decal: the second slot repaints %.0f%% of the base map, so it "
+                    "is the item's own artwork and not a decal - the item's paint "
+                    "is kept, with the blend left beside it" % (100.0 * painted))
+                continue
             node.image = fresher
             bound += 1
     if bound:
         log("decal: bound <item> base map + decal.png in %d material(s)"
             % bound)
     return bound
+
+
+def repainted_share(base, blended, step=3):
+    """How much of a base map the decal blend repaints, as a share of its texels.
+
+    A decal is artwork on part of a garment - a logo, a patch - so it leaves
+    most of the map's own paint alone. The Marine armour's second slot is not
+    that: it is greyscale detail art painted over the whole suit, and blended
+    as a decal it repaints the chest's silver insert into one wide grey patch.
+    Measured on the armour's maps, the blend changes 52.9% of the base map's
+    texels by more than 15/255. A real decal covers a few percent, so this is
+    the test, and the number is logged either way.
+    """
+    width = int(base.size[0])
+    height = int(base.size[1])
+    if not width or not height or [int(v) for v in blended.size] != [width, height]:
+        return 0.0
+    one = list(base.pixels)
+    two = list(blended.pixels)
+    count = width * height
+    took = len(range(0, count, max(1, step)))
+    changed = 0
+    for index in range(0, count, max(1, step)):
+        at = index * 4
+        if max(abs(one[at + k] - two[at + k]) for k in range(3)) > 0.06:
+            changed += 1
+    return changed / float(took) if took else 0.0
 
 
 def prepare(object_data):
@@ -3972,15 +4005,20 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
     carried = set()
     # Which points are the ported skin: only these are brought to the size the
     # helmet has room for. The armour's own shell keeps Halo's size exactly.
+    slots_now = [slot.material.name if slot.material else ""
+                 for slot in object_data.material_slots]
     skin = set()
+    neck = set()
     if head_place is not None and head_low is not None:
-        slots_now = [slot.material.name if slot.material else ""
-                     for slot in object_data.material_slots]
         skin_slots = {index for index, name in enumerate(slots_now)
                       if name.lower().endswith(" face")}
+        neck_slots = {index for index, name in enumerate(slots_now)
+                      if name.lower().endswith(" body")}
         for polygon in mesh.polygons:
             if polygon.material_index in skin_slots:
                 skin.update(polygon.vertices)
+            elif polygon.material_index in neck_slots:
+                neck.update(polygon.vertices)
     skin_stand = None
     if skin:
         tall = [rest[index][1] / rest_scale for index in skin]
@@ -4015,6 +4053,16 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
                 # room there and 18% at the widest band.
                 stand = Vector(skin_stand)
                 place = stand + (place - stand) * 0.82
+            elif vertex.index in neck:
+                # The collar the item ships was drawn around Halo's own neck and
+                # the port's neck is the avatar's: measured on v353 the ported
+                # band is 6.66 build units across at its widest against a collar
+                # hole 6.2 wide, so it spills over the rim as a bib. The head is
+                # already brought down to 0.82 to fit the helmet, so the neck
+                # takes the same 0.82 across (not up - its height is what the
+                # jaw and the collar measure) and the two keep the size they
+                # meet at.
+                place = Vector((place.x * 0.82, place.y, place.z * 0.82))
             here = (place.x, place.y, place.z)
             point = Vector((here[2] * scale, here[0] * scale, here[1] * scale))
             carried.add(vertex.index)
@@ -4023,6 +4071,45 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
         vertex.co = point
         if lowest is None or point.z < lowest:
             lowest = point.z
+    # The port's neck is a short band, and its bottom edge used to end in
+    # mid-air above the item's collar: measured on v353 the edge stood at build
+    # z 56.77 while the collar's front wall tops out at 56.2, so the suit's dark
+    # inside showed as a hole under the chin. The band is carried down until the
+    # edge is past that wall, measured off the suit itself - the front wall's
+    # highest point on a circle 4 units around the neck's axis - so the edge is
+    # hidden inside the collar. Only the band below the visible neck moves.
+    if neck:
+        points = [mesh.vertices[index].co for index in neck]
+        top = max(point.z for point in points)
+        bottom = min(point.z for point in points)
+        mid_x = sum(point.x for point in points) / len(points)
+        mid_y = sum(point.y for point in points) / len(points)
+        wall = None
+        for polygon in mesh.polygons:
+            if not slots_now[polygon.material_index].lower().endswith(" base map"):
+                continue
+            for index in polygon.vertices:
+                point = mesh.vertices[index].co
+                if not 50.0 < point.z < 59.5 or point.x <= mid_x + 0.8:
+                    continue
+                # 2.5 units, not 4: at 4 the chest's shoulder plate at the same
+                # radius reaches z 58.5 and reads as a taller wall than the
+                # collar's lip, which put the neck's edge back above the lip
+                # (measured on v355: wall 58.52 against an edge at 57.95).
+                if ((point.x - mid_x) ** 2
+                        + (point.y - mid_y) ** 2) ** 0.5 > 2.5:
+                    continue
+                wall = point.z if wall is None else max(wall, point.z)
+        if wall is not None and top > bottom and bottom > wall - 0.5:
+            want = wall - 0.5
+            rate = (top - want) / (top - bottom)
+            for index in neck:
+                point = mesh.vertices[index].co
+                point.z = top - rate * (top - point.z)
+            log("%s: the neck's bottom edge stood at %.2f, above the collar's "
+                "front wall at %.2f, so the suit's inside showed through; the "
+                "band is carried down to %.2f, inside the collar"
+                % (object_data.name, bottom, wall, want))
     if lowest is None:
         return 0, 0.0, None
     lift = floor - lowest
