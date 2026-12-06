@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "331"
-BUILD = "the neck's band is drawn back under the jaw so the collar's rim and the grey chest plate stand in front of it, as the export draws them; the centred latch and belt buckle keep the export's own place instead of a neighbour's pose offset"
+VERSION = "332"
+BUILD = "the head keeps the export's own depth all the way down - the tuck that pulled the jaw 1.0 back is gone, measured against the export at six heights - so the chin closes the band above the collar instead of leaving it dark"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -1792,7 +1792,7 @@ SKIN_UP = 0.03
 # the skin above it stands at 6.5, so the skin covers the rim; the export's rim
 # (z 68.99, x 6.24) stands in front of its own skin. The band is drawn back by
 # this much, tapering to nothing at the jaw, and the face does not move.
-NECK_TUCK = 1.0
+NECK_TUCK = 0.0
 # The jaw's height in the pre-lift build units this loop works in, and the
 # distance below it over which the tuck fades out.
 NECK_JAW = 66.1

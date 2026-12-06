@@ -1036,32 +1036,22 @@ the radius is 2.5 and not 4.
 
 The avatar's neck is a cone, 12.4 units across where it leaves the jaw, and the
 item's collar hole is 6.7, so no neck of that shape can pass through the hole.
-What makes the reference read is not a narrower neck but the collar's rim
-standing in front of it: on the export's own pose the rim's side wings are at
-x 6.24 (z 69.0), and on v330 this build's stood at x 5.68 (z 67.6), 0.56 of a
-unit further back. The skin was in front of it - the throat's front at z 63
-measured 7.98 against the rim's 5.68 - so it hid the rim, the collar's dark
-inside and the top of the grey chest plate, and the chest read as a narrow slot
-instead of the reference's plate. The head is at the export's own depth now, and the skin below
-the jaw is drawn back a further **1.0 unit**, fading out over the 5 units under
-the jaw, so the band passes behind the collar and the face does not move. Built,
-the throat at z 63 is at x 6.88 against the export's 6.48, and the rim, its
-dark opening and the plate's top stand in front of the skin.
+What makes the reference read is not a narrower neck but the head standing at the
+export's own depth all the way down, so the jaw closes over the collar's opening.
 
-### The middle keeps its own place
-
-The item is made symmetric by giving each point its mirror twin's place, but
-the weld had already merged 639 duplicated points, so 1,026 points had no twin
-and borrowed the offset of the nearest paired point instead. That is right for
-a seam in a plate and wrong for a centred detail: the chest latch and the belt
-buckle straddle the middle, each half borrowed a different neighbour, and on
-v330 the latch leaned while the buckle folded into a black star - centre-line
-points stood up to **0.8 of a unit** off the export's own place, across a
-two-unit latch. The 1.8-unit strip across the middle now keeps the place the
-export itself draws it in (954 points borrow, down from 1,026), and both pieces
-stand square. The strip is limited to surfaces that read: an interior crotch
-point at zero depth, given the export's own place, tore to x5.44 at a 45 degree
-thigh against the x3.90 bar, so the hidden faces keep the old rule.
+v331 removed the fit's 0.54 forward carry (the face stood a unit in front of the
+export's), and then drew the skin below the jaw back another 1.0 to keep it clear
+of the collar. That second move was measured on v331 and was wrong. The export's
+own skin, at six heights, stands at x **5.89** (z 60), **7.56** (62), **7.43**
+(63), **6.46** (64), **6.41** (65) and **6.74** (66); v331's stood 1.24 behind at
+z 60 and 1.23 behind at z 62. The tuck had pulled the whole lower head back, and
+the recess under the chin is what showed as a dark band between the jaw and the
+collar. With the tuck gone, v332 measures **5.65, 7.04, 7.44, 7.29, 6.21, 6.08**
+at the same heights: the throat lands within 0.01 of the export's at z 63, the
+chin within 0.24, and the jaw closes on the collar. The collar's rim is the
+item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
+is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
+on the avatar's own export point.
 
 ## Keeping the item's own shape
 
