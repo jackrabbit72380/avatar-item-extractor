@@ -1139,6 +1139,27 @@ that is not a command (`check_batch`), so this cannot ship again. The model is
 unchanged from v334 - the export's own face and points - only the label and the
 carrier text moved.
 
+### v336: no degenerate triangles
+
+`tool.exe` warned `### WARNING found #56 degenerate triangles` when it compiled
+the superhigh model. The warning was real: the item's own triangulation carries
+faces whose corners land on one point, so they cover no area. Measured in the
+v404 `.jms`, **52** of its 12,964 faces were exactly zero-area (26 source faces,
+each written twice by the double winding), and welding the corner positions
+left **52** faces with two corners on the same welded vertex.
+
+The `.jms` writer now leaves out a triangle whose three corners are collinear
+before either winding is written, for the suit and the first-person arms. v405
+writes **12,912** suit faces with **0** zero-area, **0** repeated-index and **0**
+welded-duplicate faces (and drops **20** zero-area faces from the FP arms).
+Nothing visible changes: a zero-area triangle covers no pixel, and the
+export-identity gate still passes at the same **0.0903** units worst. All
+release checks pass.
+
+`jms_check.py` now reports this case too: a face with three different corner
+indices can still stand on one point, which the old repeated-index check could
+not see.
+
 ## Keeping the item's own shape
 
 A whole-body item is fitted to the biped **joint by joint**: every joint the

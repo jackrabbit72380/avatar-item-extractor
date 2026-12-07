@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "335"
-BUILD = "the carrier names the version it is: every point stands on the export, the face is the export's own sheet, and no banner line is run as a command"
+VERSION = "336"
+BUILD = "the export leaves out zero-area triangles, so tool.exe no longer reports them as degenerate, on top of the export's own points and face"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -10833,11 +10833,24 @@ def export_jms(object_data, armature, path, arms=False, two_weights=True):
     group_names = {group.index: group.name for group in object_data.vertex_groups}
 
     corners = []
+    dropped = 0
     for polygon in mesh_data.polygons:
         loops = list(polygon.loop_indices)
         for corner in range(1, len(loops) - 1):
             corner_one, corner_two, corner_three = (loops[0], loops[corner],
                                                     loops[corner + 1])
+            # Tool counts a triangle whose corners stand on the same line as
+            # degenerate and warns about it, and this welded surface has a few:
+            # 26 source faces (52 after the double winding) with two corners at
+            # one point, inherited from the item's own triangulation. They draw
+            # no area, so dropping them here changes no pixel - it only stops
+            # the warning. Measured on v404: the written .jms held 52 such
+            # faces, every one of them a pair of identical corner positions.
+            pa, pb, pc = (world @ mesh_data.vertices[mesh_data.loops[loop].vertex_index].co
+                          for loop in (corner_one, corner_two, corner_three))
+            if (pb - pa).cross(pc - pa).length == 0.0:
+                dropped += 1
+                continue
             corners.append((corner_one, corner_two, corner_three,
                             renumber.get(polygon.material_index, 0)))
             # Every plate twice, wound the other way - a plate with two sides.
@@ -10903,6 +10916,10 @@ def export_jms(object_data, armature, path, arms=False, two_weights=True):
             "the .jms header - tool.exe copies that field into the gbxmodel, so "
             "it matches characters\\cyborg\\cyborg.model_animations"
             % BIPED_NODE_CHECKSUM)
+    if dropped:
+        log("%s: left out %d zero-area triangle(s) - Tool counts those as "
+            "degenerate and warns, and they draw nothing"
+            % (os.path.basename(path), dropped * 2))
     log("wrote %s (%d verts, %d tris, %d markers)"
         % (os.path.basename(path), len(corners) * 3, len(faces), len(markers)))
     errors, notes, stats = check_jms(path)

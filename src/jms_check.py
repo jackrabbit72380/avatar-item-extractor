@@ -757,6 +757,7 @@ def check_jms(path):
     stats["vertices"] = vertex_count
     weight_splits = 0
     used_nodes = set()
+    positions = []
     for index in range(vertex_count):
         line = take()
         if line is None:
@@ -790,8 +791,11 @@ def check_jms(path):
                               % (index, weight1))
         elif weight1 != 0.0:
             errors.append("vertex %d: weight %.4f on no node" % (index, weight1))
-        if _numbers(parts[1:7], "vertex %d position/normal" % index, errors) is None:
+        placed = _numbers(parts[1:7], "vertex %d position/normal" % index, errors)
+        if placed is None:
+            positions.append(None)
             continue
+        positions.append((placed[0], placed[1], placed[2]))
         uv = _numbers(parts[9:12], "vertex %d texture coordinate" % index, errors)
         if uv is None:
             continue
@@ -812,6 +816,7 @@ def check_jms(path):
     if face_count is None:
         return errors, notes, stats
     stats["faces"] = face_count
+    degenerate = 0
     if vertex_count != face_count * 3:
         errors.append("vertex count %d is not three per face for %d faces (%d)"
                       % (vertex_count, face_count, face_count * 3))
@@ -841,7 +846,25 @@ def check_jms(path):
                 break
         if len(set(corners)) != 3:
             errors.append("face %d: corners %s repeat a vertex" % (index, corners))
+        elif all(0 <= corner < len(positions) and positions[corner]
+                 for corner in corners):
+            # Tool calls a face with no area degenerate and warns about it. The
+            # stock check only caught a repeated index; the exporter's own set
+            # had three different corners standing on the same point (the item
+            # ships duplicate positions), which is the same warning to Tool and
+            # was invisible here. Measured on v404: 52 such faces.
+            first, second, third = (positions[corner] for corner in corners)
+            ab = tuple(second[axis] - first[axis] for axis in range(3))
+            ac = tuple(third[axis] - first[axis] for axis in range(3))
+            cross = (ab[1] * ac[2] - ab[2] * ac[1],
+                     ab[2] * ac[0] - ab[0] * ac[2],
+                     ab[0] * ac[1] - ab[1] * ac[0])
+            if cross[0] == 0.0 and cross[1] == 0.0 and cross[2] == 0.0:
+                errors.append("face %d: zero area - all three corners stand on "
+                              "one point" % index)
+                degenerate += 1
 
+    stats["degenerate_faces"] = degenerate
     if at < len(lines) and any(line.strip() for line in lines[at:]):
         errors.append("%d unexpected line(s) after the faces" % (len(lines) - at))
 
