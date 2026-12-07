@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v339.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v340.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1058,6 +1058,39 @@ item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
 
+### v340: every shader is told the map its material really carries
+
+v339 fixed the bitmaps: the item's own `base map.tif` is in the build again,
+byte for byte, instead of the ported body's skin. It did not fix the shader
+table, and that table is what a player follows when making the shader tags. It
+named `body.tif` for every material that was not the face - so the suit's
+shader (`unsc marine armor base map`) was pointed at the 360sona skin, and the
+armour drew that skin through its own tiled atlas UVs. That is why every surface
+looked wrong and the UVs looked wrong at the same time: the UVs were the item's
+own and correct; the sheet under them was the wrong picture.
+
+Measured on v339's report and `shaders to make.txt`: `unsc marine armor base
+map` -> `UNSC Marine Armor body`, and `unsc marine armor body` -> the same
+body sheet. On v340 each material's bitmap is read from the image node that
+material actually carries: the suit -> `UNSC Marine Armor base map`, the ported
+neck patch -> `UNSC Marine Armor body`, the head -> `UNSC Marine Armor face`.
+The build's `base map.tif` is the item's own file (SHA-1 `fdc0200b7b5b`,
+131,226 bytes, equal to the extracted source), not the 262,298-byte body sheet.
+
+The obsolete copy that wrote the ported body's `body.tif` over `base map.tif`
+before `organise()` replaced it is gone; that is what made the log say "wrote
+base map.tif - the armour's map" while copying skin. The `.jms` also names its
+texture layer explicitly (`uv0`, the base map's own set - extraction reports
+"texture 0 bound to uv0" and the decal read in "UV set 0, the base map's
+layout") instead of whichever layer happened to be active after the extra sets
+were added.
+
+Geometry is untouched: 12,912 triangles, 38,736 exported corners, 3 materials,
+node checksum 1828349080. `tools/release-check.py` passes every gate on this
+build; `tools/test_all.py` reports 17 of 36 passed and 19 skipped, as before.
+Renders: `docs/shots/v340-front.png`, `docs/shots/v340-front-80-60.png` and
+`docs/shots/v340-quarter.png`.
+
 ### v339: the export is the pose reference, the item is the model
 
 v338 removed the arms-down export completely, and with it the pose reference:
@@ -1421,9 +1454,13 @@ alone - no empty shader can be written. To get the face back:
 
 1. `unsc marine armor face.shader_model`, in `tags\` or in your own folder
    under it - *base map* = `UNSC Marine Armor\bitmaps\UNSC Marine Armor face`.
-2. `tags\unsc marine armor base map.shader_model` and
+2. `tags\unsc marine armor base map.shader_model` - *base map* =
+   `UNSC Marine Armor\bitmaps\UNSC Marine Armor base map` - and
    `tags\unsc marine armor body.shader_model` - *base map* =
-   `UNSC Marine Armor\bitmaps\UNSC Marine Armor body`.
+   `UNSC Marine Armor\bitmaps\UNSC Marine Armor body`. They are two different
+   sheets: the suit's is the armour's own atlas, the body's is the ported
+   neck patch's skin. Pointing both at the body sheet is what made the whole
+   suit draw as skin on v339.
 3. If an empty tag of one of those names is already in `tags\`, delete it before
    making the real one: the empty one is what the model is pointing at.
 4. Run the compile script again, then **rebuild the map file**. The tag
@@ -1510,7 +1547,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v339.bat` and
+`Extract UNSC Marine Armor Avatar-v340.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1651,7 +1688,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v339.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v340.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1701,9 +1738,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v339.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v340.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v339.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v340.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

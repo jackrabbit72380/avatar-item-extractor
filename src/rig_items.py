@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "339"
-BUILD = "the item is the model: its own points and paint ship, and the arms-down export is read only as the pose and joint reference"
+VERSION = "340"
+BUILD = "the item is the model: its own points, UVs and paint ship, and every shader the build asks for names the map its material really carries"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -11029,7 +11029,14 @@ def export_jms(object_data, armature, path, arms=False, two_weights=True):
     # coordinates, the ones the avatar's face sheet was painted for. They were
     # already correct when the mesh came in, and the join with the ported head
     # keeps them - every layer merged by name carries the same numbers.
-    uv_layer = mesh_data.uv_layers.active
+    # The base map is painted in uv0 - the set the item binds its colour
+    # texture to - and Halo's .jms carries exactly one texture coordinate per
+    # corner. The active layer is not a safe way to name it: apply_uv_sets()
+    # adds uv1 and uv2, and a join can leave either of them active, which would
+    # write a mask layout into the base map's slot and make every surface read
+    # the wrong part of its sheet. Measured on this build's .blend, uv0 is the
+    # base map's own layout and matches the .obj's own coordinates.
+    uv_layer = mesh_data.uv_layers.get("uv0") or mesh_data.uv_layers.active
     group_names = {group.index: group.name for group in object_data.vertex_groups}
 
     corners = []
@@ -13079,10 +13086,37 @@ def main():
                                    for index in used_slots
                                    if merged.material_slots[index].material]
             stem_now = item_stem(record)
-            record["material_maps"] = {
-                name: ("%s face.tif" % stem_now if "face" in name.lower()
-                       else "%s body.tif" % stem_now)
-                for name in record["materials"]}
+            # The bitmap named beside a shader is the one its material really
+            # draws with, read from the material's own image node. The old
+            # table named the ported body's skin for EVERY material that was
+            # not the face - measured on v339, `shaders to make.txt` told the
+            # user to point the suit's shader at `UNSC Marine Armor body`,
+            # which is the 360sona skin. The armour then drew tiled skin over
+            # the item's own UVs, which reads as both a wrong shader and wrong
+            # UVs. The item's base map, its decal blend, the ported body sheet
+            # and the face sheet each keep their own name here.
+            record["material_maps"] = {}
+            for index in used_slots:
+                material = (merged.material_slots[index].material
+                            if index < len(merged.material_slots) else None)
+                if material is None:
+                    continue
+                sheet = None
+                tree = getattr(material, "node_tree", None)
+                if tree is not None:
+                    for node in tree.nodes:
+                        if node.type == "TEX_IMAGE" and node.image is not None:
+                            sheet = (node.image.filepath or node.image.name)
+                            break
+                if sheet:
+                    bitmap = os.path.splitext(os.path.basename(sheet))[0]
+                    record["material_maps"][material.name] = bitmap + ".tif"
+                elif "face" in material.name.lower():
+                    record["material_maps"][material.name] = (
+                        "%s face.tif" % stem_now)
+                else:
+                    record["material_maps"][material.name] = (
+                        "%s base map.tif" % stem_now)
             turned = face_the_world(merged)
             if turned:
                 record["faces"] = ("%d face(s) in shells the item wound inside "
@@ -13177,17 +13211,6 @@ def main():
                     with open(os.path.join(tree["bitmaps"], write_name), "wb") as handle:
                         handle.write(tiff_bytes(hek_pixels, hek_width, hek_height))
             log("wrote %s for both channel orders" % name)
-        # The armour's own picture is the base map - the sheet the base map
-        # shader draws - but it arrives under the item's key for it, so a copy is
-        # written under the name the model and the shader both use. tool.exe
-        # compiles it into the bitmap tag the base map shader points at.
-        for tree in folders.values():
-            source = os.path.join(tree["bitmaps"], "%s body.tif" % stem)
-            target = os.path.join(tree["bitmaps"], "%s base map.tif" % stem)
-            if os.path.exists(source) and not os.path.exists(target):
-                shutil.copyfile(source, target)
-                log("wrote %s base map.tif - the armour's map, under its shader's name"
-                    % stem)
         models_dir = folders["pc"]["models"]
         item_dir = folders["pc"]["item"]
         source_dir = folders["pc"]["source"]

@@ -11,9 +11,8 @@ UVs the .jms carries, and lights it. No Blender, no GPU, no third-party module.
 
     python3 tools/render_halo_shaded.py "<model.jms>" <textures-dir> <out-dir>
 
-The textures directory is searched for "<stem> face.png" and the base map; a
-material whose name ends in "face" gets the face sheet, everything else gets the
-base map.
+The textures directory is searched for "<stem> face.png", "<stem> body.png"
+and "<stem> base map.png", and each material gets the sheet it is named for.
 """
 
 import math
@@ -113,26 +112,28 @@ def read_uvs_and_materials(path):
 
 
 def sheet_for(materials, uvs, shaders, folder, stem):
-    """One decoded sheet per material, picked by the material's own name."""
+    """One decoded sheet per material, picked by the material's own name.
+
+    This used to give every non-face material the first `<stem> ...png` - which
+    is `<stem> base map + decal.png` in this folder, not `<stem> base map.png` -
+    and the ported body patch got the suit's atlas. A picture drawn with a
+    different sheet from the one the model binds cannot show a shader fault.
+    """
     sheets = {}
-    names = sorted(os.listdir(folder))
-    face_name = None
-    base_name = None
-    for name in names:
-        if not name.lower().endswith(".png"):
-            continue
-        if name.lower().startswith(stem.lower() + " face"):
-            face_name = name
-        elif base_name is None:
-            base_name = name
-    for name in names:
-        if not name.lower().endswith(".png"):
-            continue
-        if name.lower().startswith(stem.lower()) and "face" not in name.lower():
-            base_name = name
-            break
+    lower = {name.lower(): name for name in os.listdir(folder)
+             if name.lower().endswith(".png")}
+
+    def named(tail):
+        return lower.get(("%s %s.png" % (stem, tail)).lower())
+
     for index, material in enumerate(materials):
-        wanted = face_name if material.lower().endswith("face") else base_name
+        flat = material.lower()
+        if flat.endswith("face"):
+            wanted = named("face")
+        elif flat.endswith("body"):
+            wanted = named("body")
+        else:
+            wanted = named("base map")
         if wanted is None:
             continue
         sheets[index] = read_png(os.path.join(folder, wanted))
