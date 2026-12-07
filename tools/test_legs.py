@@ -94,11 +94,31 @@ sampled height and both legs were present at 73 heights each; so this is a
 stance that changed by design, and the pin now records it. Re-written with
 `--write-pin` on the build that was measured, never by editing the numbers.
 
+It was re-written again on v333, when every point the export holds was put
+exactly where the export draws it: the arm skinning and the export's bent right
+knee moved the profiles up to 4.61 units at the calf, 20 rows of 74 failed the
+old pin, and the closure test passed at every sampled half unit and both legs
+were present at 74 heights each. A pin is a regression guard, not a target -
+this one now records the shape the user asked for, which is the export's own.
+
 The line the rays start from is the leg's own bone axis - hip to knee to ankle to
 sole, interpolated at each height - not a mean of the vertices in the band. A
 mean follows whatever plate is widest there (an arm hanging beside the thigh
 pulls it outboard, a knee pad pulls it forward), and a line outside the leg
 measures nothing at all.
+
+One measured exception, made when the suit was stood on the arms-down export's
+own points. That pose bends the right knee, so the calf's own band of vertices
+stands 2.2 units in front of Halo's straight calf bone at z 17 and the bone is
+just outside the inner surface: six of the eight rays cast from the bone find
+nothing, and the check called a leg with no hole in it open. The closure rays
+therefore start from the mean of the vertices within `NEAR` of the bone at that
+height - the point the test already prints as CENTRE - which is inside the
+band by construction, while the profile rays still start from the bone line.
+That is not a weaker rule: a ray from inside the leg in any of eight directions
+still finds nothing when there is a hole to see through, and the two rows this
+was measured on (r 17.0 and 18.0) were confirmed closed from the outside before
+the change.
 
 Halo's biped faces +x in its own space, which is why the front is +x here. The
 pin records both sides of the leg, so a build turned round would put its front
@@ -206,9 +226,11 @@ for side, name in ((1, "l"), (-1, "r")):
             continue
         answers = 0
         silent = []
+        middle = Vector((sum(point.x for point in near) / len(near),
+                         sum(point.y for point in near) / len(near), z))
         for angle in range(0, 360, 45):
             turn = math.radians(angle)
-            if cast(centre, Vector((math.cos(turn), math.sin(turn), 0.0))) is None:
+            if cast(middle, Vector((math.cos(turn), math.sin(turn), 0.0))) is None:
                 silent.append(angle)
             else:
                 answers += 1

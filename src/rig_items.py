@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "332"
-BUILD = "the head keeps the export's own depth all the way down - the tuck that pulled the jaw 1.0 back is gone, measured against the export at six heights - so the chin closes the band above the collar instead of leaving it dark"
+VERSION = "333"
+BUILD = "every point the export holds ships where the export draws it - the suit's own map, the ported head and neck, the same atlas corners and the export's own armour sheet - so the chest, the collar and the helmet are the mesh the site draws, with no mirroring or straightening of our own"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -916,7 +916,7 @@ def shared_tone(pixels, width, height, other, ref):
 
 
 def import_port(path, stem, out, eyes_forward=False, item_box=None,
-                item_head=False):
+                item_head=False, pose=None):
     """The avatar's own head and neck, as meshes to join under the item.
 
     The export is in the space the items are authored in - y-up metres, the
@@ -1180,7 +1180,7 @@ def import_port(path, stem, out, eyes_forward=False, item_box=None,
             "file; the face's brows and beard are, at %s, so that is the colour "
             "the hair is given" % (hair_tone,))
     objects = []
-    for mesh in kept:
+    for number_kept, mesh in enumerate(kept):
         label = "%s - %s" % (stem, mesh["material"])
         data = bpy.data.meshes.new(label)
         data.from_pydata([tuple(point) for point in mesh["positions"]], [],
@@ -1237,6 +1237,35 @@ def import_port(path, stem, out, eyes_forward=False, item_box=None,
             if written:
                 textures.append(written)
         data.materials.append(material)
+        # Which point of the export this vertex is, carried with the vertex.
+        # The port is fitted and stood with the item, so its coordinates are no
+        # longer the file's; the number is what lets the last pass put the head
+        # and the neck exactly where the export draws them, which a lookup by
+        # position could not do once the fit has moved them.
+        if pose:
+            place, offset = None, 0
+            if number_kept < len(pose["meshes"]):
+                used = sorted({index for triangle in mesh["triangles"]
+                               for index in triangle})
+                base = used[0] if used else 0
+                span = (used[-1] - base + 1) if used else 0
+                rest = pose["meshes"][number_kept]["rest"]
+                # The export is read twice: once as glb_model sees it (a whole
+                # vertex buffer per slot) and once as the pose reader sees it
+                # (only the points the slot's triangles use). The body is one
+                # buffer in both; each half of the head is a 324-point slice of
+                # a 648-point one, so its index is the slice's own.
+                if len(rest) == len(mesh["positions"]):
+                    place = number_kept
+                elif used and len(rest) == span:
+                    place, offset = number_kept, base
+            if place is not None:
+                for attribute, value in (("port_mesh", place),
+                                         ("port_point", None)):
+                    drawn = data.attributes.new(attribute, "INT", "POINT")
+                    for spot in range(len(data.vertices)):
+                        drawn.data[spot].value = (value if value is not None
+                                                  else spot - offset)
         object_data = bpy.data.objects.new(label, data)
         bpy.context.scene.collection.objects.link(object_data)
         objects.append(object_data)
@@ -3740,9 +3769,10 @@ def the_export_holds_a_pose(path):
         joints[name] = tuple(worlds[node].translation)
     meshes = []
     for mesh in document["meshes"]:
-        rest, posed = [], []
+        rest, posed, uvs, tris = [], [], [], []
         for primitive in mesh["primitives"]:
             attributes = primitive["attributes"]
+            base = len(rest)
             points = glb_accessor(document, body, attributes["POSITION"])
             rides = glb_accessor(document, body, attributes["JOINTS_0"])
             weights = glb_accessor(document, body, attributes["WEIGHTS_0"])
@@ -3757,8 +3787,22 @@ def the_export_holds_a_pose(path):
                     total += weight
                     moved += (places[rides[index][slot]] @ Vector(point)) * weight
                 posed.append(tuple(moved / total) if total > 0.0 else tuple(point))
+            # The atlas this mesh's shader draws, kept with the points: the
+            # build's UVs and the export's are not the same layout, so the
+            # sheet and the coordinates that read it have to travel together.
+            texture = attributes.get("TEXCOORD_0")
+            if texture is not None:
+                for pair in glb_accessor(document, body, texture):
+                    uvs.append((pair[0], 1.0 - pair[1]))
+            if "indices" in primitive and texture is not None:
+                flat = []
+                for value in glb_accessor(document, body, primitive["indices"]):
+                    flat.append(value[0] if isinstance(value, tuple) else value)
+                for step in range(0, len(flat) - 2, 3):
+                    tris.append((base + flat[step], base + flat[step + 1],
+                                 base + flat[step + 2]))
         meshes.append({"name": mesh.get("name") or "", "rest": rest,
-                       "posed": posed})
+                       "posed": posed, "uvs": uvs, "triangles": tris})
     if not meshes:
         return None
     joint_place = {}
@@ -4287,6 +4331,16 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
     if lowest is None:
         return 0, 0.0, None
     lift = floor - lowest
+    # The export is the shape this build ships: every point that has a place in
+    # it takes that place and nothing else. The suit used to be mirrored on to
+    # its partner's side and its helmet straightened by averaging each point
+    # with its twin, because the site's artist posed the two arms by hand and
+    # the armour came out asymmetric. Measured against the export that is what
+    # moved the chest plate and the crown: a mirror partner on a different
+    # shell pulled points off the plate, and the average flattened the dome.
+    # The export is the authority the user compares against, so its asymmetry
+    # ships too.
+    targets = list(entry["posed"])
     # What the pose does to the suit's own shape, edge by edge: an edge whose
     # two ends both stand on the export is measured there, in the pose, against
     # the length it has in the file. A plate cannot change length; what does is
@@ -4322,8 +4376,176 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
             continue
         x, y, z = vertex.co
         vertex.co = (x * ratio, y * ratio, floor + (z - floor) * ratio)
+    # The last word on shape: every point the export holds is put exactly there
+    # - the suit's own points through the item map, the ported head and neck
+    # through the export point each vertex was born from. No fitted offset, no
+    # borrowed partner, no straightening. This is what makes the chest, the
+    # collar and the helmet the same mesh the site draws.
+    exact = 0
+    port_mesh = mesh.attributes.get("port_mesh")
+    port_point = mesh.attributes.get("port_point")
+    for vertex, index in zip(mesh.vertices, places):
+        if index >= 0:
+            here = entry["posed"][index]
+        else:
+            number = port_mesh.data[vertex.index].value if port_mesh else -1
+            spot = port_point.data[vertex.index].value if port_point else -1
+            if (number is None or spot is None or number < 0
+                    or number >= len(pose["meshes"])
+                    or spot < 0 or spot >= len(pose["meshes"][number]["posed"])):
+                continue
+            here = pose["meshes"][number]["posed"][spot]
+        vertex.co = (here[2] * scale, here[0] * scale,
+                     here[1] * scale + lift)
+        exact += 1
+    if exact:
+        log("%s: %d point(s) stand exactly where the export draws them - the "
+            "suit keeps the export's own pose, the head and neck are their own "
+            "export points, and nothing is mirrored or straightened (%s)"
+            % (object_data.name, exact, when))
+    painted = wear_the_export_paint(object_data, pose, places, entry, scale, lift)
+    if painted:
+        log("%s: %d face(s) carry the export's own atlas coordinates, corner "
+            "for corner (%s)" % (object_data.name, painted, when))
     mesh.update()
     return placed, lift, targets
+
+
+def wear_the_export_paint(object_data, pose, places, entry, scale, lift):
+    """Give every face the atlas coordinates the export's own copy holds.
+
+    The suit's container carries one atlas and the site's export carries
+    another: measured, the same 5,294 points read UVs that differ by up to 4.6
+    atlas-widths, because the export's sheet is a repack (1004x912 against the
+    item's 256x128). Shipping the container's coordinates while the user
+    compares against the export is two different pictures of one model - the
+    chest's grey insert comes out a narrow strip where the export paints a wide
+    plate. So the coordinates are taken from the export, corner for corner, and
+    the export's sheet is bound under them (wear_the_export_map).
+
+    Matching is by position: after the exact placement pass every mapped point
+    stands on its export point, so a triangle is found by the three points it
+    is made of, whatever order the build's topology welded them into. A cap the
+    build added across an open rim has no triangle in the export and keeps the
+    coordinates the fill pass gave it.
+    """
+    mesh = object_data.data
+    if mesh.uv_layers.active is None or not pose:
+        return 0
+    triangles = {}
+    for number, drawn in enumerate(pose["meshes"]):
+        posed = drawn.get("posed") or []
+        uvs = drawn.get("uvs") or []
+        for tri in drawn.get("triangles") or ():
+            if max(tri) >= len(posed) or max(tri) >= len(uvs):
+                continue
+            key = tuple(sorted(tuple(round(value, 5) for value in posed[index])
+                               for index in tri))
+            triangles.setdefault(number, {})[key] = tri
+    item_mesh = object_data.get("avatar_pose_mesh") or 0
+    port_mesh = mesh.attributes.get("port_mesh")
+    port_point = mesh.attributes.get("port_point")
+
+    def born(vertex_index):
+        if places[vertex_index] >= 0:
+            return item_mesh, entry["posed"][places[vertex_index]]
+        number = port_mesh.data[vertex_index].value if port_mesh else -1
+        spot = port_point.data[vertex_index].value if port_point else -1
+        if (number is None or spot is None or number < 0
+                or number >= len(pose["meshes"]) or spot < 0
+                or spot >= len(pose["meshes"][number]["posed"])):
+            return None
+        return number, pose["meshes"][number]["posed"][spot]
+
+    painted = 0
+    for polygon in mesh.polygons:
+        corners = []
+        number = None
+        for loop in polygon.loop_indices:
+            found = born(mesh.loops[loop].vertex_index)
+            if found is None:
+                corners = None
+                break
+            if number is None:
+                number = found[0]
+            elif found[0] != number:
+                corners = None
+                break
+            corners.append((loop, tuple(round(value, 5) for value in found[1])))
+        if not corners:
+            continue
+        tri = (triangles.get(number) or {}).get(
+            tuple(sorted(spot for _loop, spot in corners)))
+        if tri is None:
+            continue
+        posed = pose["meshes"][number]["posed"]
+        uvs = pose["meshes"][number]["uvs"]
+        matched = 0
+        for loop, spot in corners:
+            for index in tri:
+                if tuple(round(value, 5) for value in posed[index]) == spot:
+                    corner = uvs[index]
+                    for every in mesh.uv_layers:
+                        every.data[loop].uv = corner
+                    matched += 1
+                    break
+        if matched == len(corners):
+            painted += 1
+    return painted
+
+
+def wear_the_export_map(object_data, pose, stem, out, textures):
+    """Bind the atlas the export's own coordinates read, and ship it.
+
+    The armour material was drawing the item's 256x128 sheet - and the HEK copy
+    beside the model was the ported body's skin, because both answered to
+    ``body``. The export carries the sheet its own UVs were laid out on (the
+    site's repacked armour atlas), so that is the picture the model has to
+    sample: the item's sheet at the export's coordinates would be a smear, and
+    the body's sheet at any coordinates is not armour at all. The sheet is
+    written beside the build and handed to the HEK writer under the name the
+    shader asks for.
+    """
+    path = pose.get("path")
+    if not path or not os.path.exists(path):
+        return 0
+    model = glb_model.read(path)
+    biggest = max(model["meshes"], key=lambda mesh: len(mesh["positions"]),
+                  default=None)
+    if biggest is None or biggest.get("image") is None:
+        return 0
+    image = model["images"][biggest["image"]]
+    rgba, width, height = glb_model.decode_png(image["data"])
+    wide = glb_model.bitmap_side(width)
+    tall = glb_model.bitmap_side(height)
+    pixels, wide, tall = glb_model.stretch_bitmap(rgba, width, height, wide, tall)
+    picture = os.path.join(out, "%s base map.png" % stem)
+    with open(picture, "wb") as handle:
+        handle.write(face_eyes.png_bytes(pixels, wide, tall))
+    loaded = bpy.data.images.load(picture, check_existing=False)
+    loaded.reload()
+    try:
+        loaded.pack()
+    except RuntimeError:
+        pass
+    bound = 0
+    for material in object_data.data.materials:
+        if material is None or not material.use_nodes:
+            continue
+        flat = (material.name or "").lower()
+        if flat.endswith("face") or flat.endswith("body"):
+            continue
+        for node in material.node_tree.nodes:
+            if node.type == "TEX_IMAGE":
+                node.image = loaded
+                bound += 1
+                break
+    if bound:
+        textures.setdefault(stem, []).append(("base map", pixels, wide, tall))
+        log("%s: the armour is painted with the export's own sheet - %dx%d "
+            "resampled to %dx%d for tool.exe, the atlas the export's corners "
+            "read" % (object_data.name, width, height, wide, tall))
+    return bound
 
 
 def the_arms_turn_about_the_avatar_joints(armature, pose, scale, lift=0.0):
@@ -9862,6 +10084,15 @@ def close_the_thigh_opening(object_data):
     working.to_mesh(mesh)
     working.free()
     mesh.update()
+    # The plug is the one place the build adds points the export does not hold:
+    # mark them so the identity gate can name them instead of either hiding
+    # them or failing on a deliberate repair.
+    first = len(mesh.vertices) - len(fresh)
+    layer = mesh.attributes.get("thigh_plug")
+    if layer is None:
+        layer = mesh.attributes.new("thigh_plug", "INT", "POINT")
+    for index in range(first, len(mesh.vertices)):
+        layer.data[index].value = 1
     return len(rim), len(fresh)
 
 
@@ -11829,7 +12060,8 @@ def main():
                 ported = import_port(options["port"], item_stem(record),
                                      options["out"],
                                      eyes_forward=options["eyes_forward"],
-                                     item_box=item_box, item_head=item_head)
+                                     item_box=item_box, item_head=item_head,
+                                     pose=reference_pose)
                 if ported["objects"]:
                     # Tag the avatar's own vertices before the join, so the
                     # armour beside them can copy the bones the flesh rides.
@@ -11849,6 +12081,17 @@ def main():
                 log("--port not used for %s: it stops at %.2f m, so it is worn on a "
                     "body - the catalogue's body fills what it leaves bare"
                     % (label, tallest))
+        # Every object in the join carries the export-point columns, even the
+        # item's (filled with -1): the join keeps an attribute only when the
+        # active mesh has it, and the head and neck are the meshes that need
+        # theirs on the other side of the join.
+        for part in meshes:
+            for attribute in ("port_mesh", "port_point"):
+                if attribute in part.data.attributes:
+                    continue
+                drawn = part.data.attributes.new(attribute, "INT", "POINT")
+                for spot in range(len(part.data.vertices)):
+                    drawn.data[spot].value = -1
         merged = join_meshes(meshes, options["name"] or label)
         if not merged:
             continue
@@ -11886,6 +12129,12 @@ def main():
         # a material with no image draws one flat colour in Blender, and this
         # armour's largest surface arrived that way.
         bind_item_map(merged, os.path.dirname(path))
+        # The export's own sheet, bound under the export's own coordinates. The
+        # item's map is the container's 256x128 picture; the site's export is
+        # repacked, so the picture and the corners have to come from one file.
+        if reference_pose:
+            wear_the_export_map(merged, reference_pose, stem, options["out"],
+                                port_textures)
         # Before anything is weighted: the item ships exact copies of its own
         # points, so a seam is two surfaces touching rather than one surface,
         # and every open rim is a hole the engine draws the background through.

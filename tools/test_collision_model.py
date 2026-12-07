@@ -30,6 +30,14 @@ What is asserted, and only the last one depends on a stored file:
     reported as the point counts of each file, so a change can be read before it
     is accepted.
 
+The pin moved to v333 when the suit, its head and its neck were stood on the
+points of the avatar's own arms-down export, point for point. That is the build
+the user compares against, and it moves the boxes with it: the file is still 747
+lines, 441 pairs of numbers follow the points (the largest single number moves
+5.60 units, at the leg, whose stance the export sets), and both content checks
+pass on it - 15 of 15 boxes, 0.8% of the model outside every box against the
+1.0% bar. The box list, the parts and the region are unchanged.
+
 The pin moved to v331 when the collar stopped meeting the neck where it is
 widest and the centred details stopped borrowing a neighbour's pose offset.
 Two changes: the ported skin's band below the jaw is drawn back (the head no
@@ -90,7 +98,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v331.jms")
+FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v333.jms")
 
 # The parts of a body a shot has to stop at, by the node that carries them. The
 # collar bones are not here: the armour has no plate of its own there, and a box

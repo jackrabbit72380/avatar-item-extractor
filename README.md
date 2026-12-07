@@ -1053,6 +1053,48 @@ item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
 
+### v333: the export's own points, and nothing of ours
+
+The export is the look authority, so v333 stopped reconstructing the suit and
+ships the export's own points. Every point the export holds stands where it
+draws it: the armour through the export's own point map, and the ported head
+and neck through the export point index each vertex was born from
+(`port_mesh`/`port_point` in the joined mesh), instead of the fitted offset
+earlier builds used. Nothing is mirrored and nothing is straightened - the
+old symmetry pass averaged each point with its twin, which is what made the
+helmet a symmetric 16.29 wide where the export's is 17.00 and turned 8.48
+degrees, and what leaned the chest.
+
+`tools/test_export_identity.py` now measures that, and the release gate runs
+it in place of the mirror check. It compares every built vertex with the
+nearest point of the export's own posed mesh: **5,100** built points against
+the export's **5,968**, median **0.0004** units, p95 **0.0007**, worst
+**0.0903** (the arm chain's own re-skin, 0.9 mm), against a bar of 0.2. The
+mirror check it replaces demanded a symmetry the authority does not have (the
+export is asymmetric by the artist's hand, 28.7 mm at the p95 and 191 mm at
+worst), so a build that matched its mirror image sat up to 191 mm away from
+the picture being compared against.
+
+The paint and the coordinates came with it. The HEK `<stem> base map.tif`
+was a copy of the ported body/skin sheet, because the item's own 256x128
+atlas was not the export's: the same faces carry UVs whose median distance
+from the item's sets is 2.83 and whose area is 0.842 against the item's
+11.216. v333 copies the export's per-corner UVs face for face (**5,639**
+faces) and writes the export's own 1004x912 armour sheet as the base map, so
+the chest is the wide grey insert and latch the site draws, not a second copy
+of the skin. The six points the thigh repair adds behind its plate are the
+only points the export does not hold; they are tagged `thigh_plug` and
+measured against their own 2-unit bar.
+
+The collision and leg pins were re-recorded on the build this gate passed:
+the collision file is still 747 lines and 15 boxes with 0.8% of the model
+outside every box (bar 1.0%), and the legs are closed at all 74 sampled
+heights on both sides. `tools/test_legs.py` now casts its closure rays from
+the leg's own vertex band at each height instead of the straight bone line:
+the export's pose bends the right knee, so the calf stands 2.2 units in front
+of Halo's calf bone at z 17 and six of eight rays from the bone missed a leg
+with no hole in it. The profile rays still start from the bone line.
+
 ## Keeping the item's own shape
 
 A whole-body item is fitted to the biped **joint by joint**: every joint the
