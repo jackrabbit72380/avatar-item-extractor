@@ -157,9 +157,49 @@ def check_version(bat, head, version):
                          % problem)
 
 
+# The words cmd.exe knows, so a line starting with anything else is prose that
+# the window would try to run. ``rem`` lines and labels are checked separately.
+COMMANDS = set("""echo set if goto call exit title for pause choice timeout
+powershell py python python3 start cd mkdir del copy move pushd popd md rd
+attrib shift setlocal endlocal cls type where reg curl tar expand taskkill sc
+net chcp color mode prompt path assoc ftype doskey break verify date time wmic
+subst vol ver""".split())
+
+
+def check_batch(head):
+    """Refuse a carrier whose batch half would run banner text as commands.
+
+    A history paragraph inserted without its ``rem`` prefixes looks like a
+    comment to whoever edits the file and like a program to cmd.exe, which
+    prints one "not recognized" error for each word. That shipped once (v334,
+    a v217 paragraph), so the packer now reads every line before the bootstrap
+    marker and refuses anything that does not start with a command it knows.
+    """
+    at = head.rfind("###BOOTSTRAP###")
+    if at < 0:
+        return
+    lines = head[:at].replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    bare = []
+    for number, line in enumerate(lines, 1):
+        word = line.strip()
+        if not word or word[0] in ":@%()\"\\/.+}":
+            continue
+        first = re.split(r"[\s.]", word, 1)[0].lower()
+        if first.startswith("rem") or first in COMMANDS or first.startswith(
+                ("if", "goto", "echo")):
+            continue
+        bare.append((number, word))
+    if bare:
+        raise SystemExit(
+            "refusing to pack: %d line(s) of the batch half are not commands, "
+            "so cmd.exe would print 'not recognized' for each:\n%s"
+            % (len(bare), "\n".join("  %d: %s" % pair for pair in bare[:6])))
+
+
 def pack(bat, src, rigs=None, drop=()):
     text = open(bat, encoding="utf-8", newline="").read()
     head, _old_payload = _split(text)
+    check_batch(head)
     entries = collect(src)
     entries.update(collect_rigs(rigs))
     # A rebuild must never lose what the shipped file already carries. Editing

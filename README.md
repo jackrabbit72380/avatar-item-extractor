@@ -1119,6 +1119,26 @@ against the 0.2 bar; the six thigh-repair points worst **1.443** against their
 The side-by-side shots are `docs/shots/v334-compare-{front,torso,head}.png`,
 rendered from the build and the export with one camera and one light.
 
+### v335: the carrier says its own version
+
+Running v333 printed eight `'...' is not recognized as an internal or external
+command` errors and then a banner saying **v330 / build 2026-11-25**, even though
+the rigging log said 333. Both were in the `.bat`'s batch half, not the build.
+
+- A v217 history paragraph had been inserted without its `rem` prefixes on
+  seven of its eight lines. `cmd.exe` reads those as programs, so `Halo's`,
+  `rounding`, `side`, `the`, `splayed`, `leg's` and `an` each produced an error.
+- The `echo` block that prints the version at start-up had never been bumped
+  after v330, so it kept printing `v330 / 2026-11-25` under a current payload.
+  That is why the log immediately below it says 333: the code inside was v333.
+
+The build itself ran correctly; the errors were comments being executed. v335
+prefixes every line of that block with `rem`, prints its own version, and
+`tools/payload.py pack` now scans the batch half and **refuses to pack** a line
+that is not a command (`check_batch`), so this cannot ship again. The model is
+unchanged from v334 - the export's own face and points - only the label and the
+carrier text moved.
+
 ## Keeping the item's own shape
 
 A whole-body item is fitted to the biped **joint by joint**: every joint the

@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "334"
-BUILD = "every point the export holds ships where the export draws it, and the face is painted by the export's own sheet - the ported avatar's brown irises were the one visible difference left under the helmet"
+VERSION = "335"
+BUILD = "the carrier names the version it is: every point stands on the export, the face is the export's own sheet, and no banner line is run as a command"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
