@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "333"
-BUILD = "every point the export holds ships where the export draws it - the suit's own map, the ported head and neck, the same atlas corners and the export's own armour sheet - so the chest, the collar and the helmet are the mesh the site draws, with no mirroring or straightening of our own"
+VERSION = "334"
+BUILD = "every point the export holds ships where the export draws it, and the face is painted by the export's own sheet - the ported avatar's brown irises were the one visible difference left under the helmet"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -4545,6 +4545,66 @@ def wear_the_export_map(object_data, pose, stem, out, textures):
         log("%s: the armour is painted with the export's own sheet - %dx%d "
             "resampled to %dx%d for tool.exe, the atlas the export's corners "
             "read" % (object_data.name, width, height, wide, tall))
+    return bound
+
+
+def wear_the_export_face(object_data, pose, stem, out, textures):
+    """Paint the face with the sheet the site's own export paints.
+
+    The costume brings a face of its own, and the port binds the AVATAR's sheet
+    over it - but the avatar file the port reads is not the picture the user
+    compares against. Measured against the arms-down export's face sheet, the
+    two are the same skin, brows, nose and mouth to within 1.4% of their texels,
+    and the difference is the eyes: the export paints black almond eyes, the
+    ported sheet brown irises with white. The head under the helmet is the
+    export's, so its paint has to be the export's too - the eyes are the one
+    thing a helmet does not cover.
+
+    Called after bind_face_sheet, which is what writes the ported sheet and the
+    one material the face wears; this replaces that picture and the entry the
+    .tif writer takes, so the .blend and the HEK copy carry one face.
+    """
+    path = pose.get("path")
+    if not path or not os.path.exists(path):
+        return 0
+    model = glb_model.read(path)
+    source = next((mesh for mesh in model["meshes"]
+                   if "face" in (mesh.get("material") or "").lower()
+                   and mesh.get("image") is not None), None)
+    if source is None:
+        return 0
+    image = model["images"][source["image"]]
+    rgba, width, height = glb_model.decode_png(image["data"])
+    wide = glb_model.bitmap_side(width)
+    tall = glb_model.bitmap_side(height)
+    pixels, wide, tall = glb_model.stretch_bitmap(rgba, width, height, wide, tall)
+    picture = os.path.join(out, "%s face.png" % stem)
+    with open(picture, "wb") as handle:
+        handle.write(face_eyes.png_bytes(pixels, wide, tall))
+    loaded = bpy.data.images.load(picture, check_existing=False)
+    loaded.reload()
+    try:
+        loaded.pack()
+    except RuntimeError:
+        pass
+    bound = 0
+    for material in object_data.data.materials:
+        if material is None or not material.use_nodes:
+            continue
+        if not (material.name or "").lower().endswith("face"):
+            continue
+        for node in material.node_tree.nodes:
+            if node.type == "TEX_IMAGE":
+                node.image = loaded
+                bound += 1
+                break
+    if bound:
+        entries = [each for each in textures.get(stem, []) if each[0] != "face"]
+        entries.append(("face", pixels, wide, tall))
+        textures[stem] = entries
+        log("%s: %d face material(s) are painted with the export's own sheet "
+            "(%dx%d) - the black eyes the site draws, not the ported avatar's "
+            "brown irises" % (object_data.name, bound, width, height))
     return bound
 
 
@@ -12171,6 +12231,9 @@ def main():
                 stem)
             if painted:
                 port_textures.setdefault(stem, []).append(sheet)
+        if reference_pose:
+            wear_the_export_face(merged, reference_pose, stem,
+                                 options["out"], port_textures)
         if not named_materials:
             name_remaining_materials(merged, bitmap, stem)
         # Again, after every pass that can move a material between slots.

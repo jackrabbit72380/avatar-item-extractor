@@ -1095,6 +1095,30 @@ the export's pose bends the right knee, so the calf stands 2.2 units in front
 of Halo's calf bone at z 17 and six of eight rays from the bone missed a leg
 with no hole in it. The profile rays still start from the bone line.
 
+### v334: the export's own face
+
+v333 left one visible difference under the helmet, and it was the eyes. The
+costume brings a face of its own, and `bind_face_sheet` paints it with the sheet
+the **port** file carries - but the port is `MyAvatar.glb`, not the arms-down
+export the user compares against. Measured sheet against sheet, the two are the
+same skin, brows, nose and mouth to within **1.4%** of their texels, and the
+difference is exactly the eyes: the ported sheet draws brown irises with white
+sclera, the export paints black almond eyes.
+
+v334 writes the export's own 512x512 face sheet over the ported one, binds it to
+the one face material `bind_face_sheet` creates, and replaces the tuple the
+`.tif` writer takes under the name `face`, so the `.blend`, the HEK copy and the
+game draw one face. The written sheet is pixel-identical to the export's (mean
+and max difference **0.0**). Everything else is v333: the export's own posed
+points, its per-corner UVs and its 1004x912 armour atlas.
+
+The release gate still passes unchanged: **5,100** built points against the
+export's **5,968**, median **0.0004** units, p95 **0.0007**, worst **0.0903**
+against the 0.2 bar; the six thigh-repair points worst **1.443** against their
+2-unit bar; collision, legs, shoulder pixel and shoulder clearance all pass.
+The side-by-side shots are `docs/shots/v334-compare-{front,torso,head}.png`,
+rendered from the build and the export with one camera and one light.
+
 ## Keeping the item's own shape
 
 A whole-body item is fitted to the biped **joint by joint**: every joint the
