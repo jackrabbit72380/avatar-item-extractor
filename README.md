@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v338.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v339.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -973,9 +973,10 @@ v326, 152 caps close and 148 rims are left alone.
 
 ### The face stands where the export holds it
 
-Historical: this section describes the export-build head fit. v338 does not
-read the arms-down export; the ported head is fitted to the item's own helmet
-opening, and the numbers below are kept as the record of what was measured then.
+Historical: this section describes the export-build head fit. v339 reads the
+arms-down export only as a pose reference; the ported head is fitted to the
+item's own helmet opening, and the numbers below are kept as the record of what
+was measured then.
 
 The helmet is the item's and does not move; the face is put where the avatar's
 own arms-down export holds it, and that is measured rather than eyeballed. A
@@ -1057,30 +1058,39 @@ item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
 
-### v338: every fix kept, and the export is not read
+### v339: the export is the pose reference, the item is the model
 
-v337 was too large a rollback. It restored the pre-export code, and with it lost
-the later neck, collar, face and UV work. The export was the wrong input, not
-those fixes. v338 is v336's code with the arms-down export removed at the
-source: no `MyAvatar_arms_down.glb`, no pose, no points, no export sheet.
+v338 removed the arms-down export completely, and with it the pose reference:
+the suit stood in Halo's own T-pose-to-arms-down bake, and its shoulder plates
+hung away from the chest. v339 reads `MyAvatar_arms_down.glb` again, but only as
+a reference. Its mesh, UVs and sheet are never taken; the item's own geometry,
+UVs and maps ship.
 
-The item is the model again, and the build still contains every repair made
-through v336 — the head and neck fit, the collar, the face, the atlas and the
-zero-area triangle removal. The one plate those repairs still left behind was
-the right shoulder's blasted plate: it is 29 points in the mesh and 324
-duplicated corners in the `.jms`, so the early pad pass could not see it as a
-pad. It is now found by the exported triangles' own rule, hung on its upper arm
-in the `.jms` **and in the saved `.blend`**, and that both passes the skin gate
-and closes the shoulder the later geometry had opened.
+The reference supplies two measurements. First, its own skinning of the same
+5,294 points: 4,655 of the item's points are moved to where the artist put
+those points with the arms down. Each point and its mirror partner take the
+average of both reference sides, mirrored, because the export's own right foot
+stands 8 cm further out than its left; taking one side pulled a leg inward by
+four units and gave the suit a narrow stance the item never had. Second, its
+joints: Halo's shoulder, elbow and hand pivots are moved onto the export's own
+arm joints, so a pad strapped to an arm turns about the joint the reference
+shows.
 
-Measured on v338: 12,916 triangles, 38,748 exported corners, 52 zero-area
-corner triangles left out; skin gate passes, including the 324-point pad;
-shoulder gap **13,923** clear pixels against the 15,065 bar; mirror 71.81 mm
-against 75; both legs closed at every half unit; collision 15 of 15 boxes, 540
-points, 180 triangles, re-pinned as `UNSC Marine Armor collision v338.jms`
-(57,289 bytes) after the content checks passed. Renders:
-`docs/shots/v338-front.png`, `docs/shots/v338-front-80-60.png` and
-`docs/shots/v338-quarter.png`.
+The item's own paint is now written beside the build too. v338 had left the
+armour's `base map` slot pointing at the ported body's `body.tif`, so the whole
+suit drew flat tan; v339 copies the item's base map, its base map + decal, its
+masks and its HEK `.tif` copies into the output and keeps the body sheet under
+its own name.
+
+Measured on v339: 12,912 triangles, 38,736 exported corners, 52 zero-area
+corner triangles left out, 1,398 pad points stood on their arm; skin gate passes
+for both pads and all 13 poses; shoulder gap **4,308** clear pixels against the
+15,065 bar; mirror 68.60 mm against 75; both legs present and closed at all 72
+half-unit heights, their stance within the re-pinned profile; collision 15 of 15
+boxes, 540 points, 180 triangles, 57,285 bytes, re-pinned as
+`UNSC Marine Armor collision v339.jms` after the content checks passed. Renders:
+`docs/shots/v339-front.png`, `docs/shots/v339-front-80-60.png` and
+`docs/shots/v339-quarter.png`.
 ## Keeping the item's own shape
 
 A whole-body item is fitted to the biped **joint by joint**: every joint the
@@ -1500,7 +1510,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v338.bat` and
+`Extract UNSC Marine Armor Avatar-v339.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1641,7 +1651,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v338.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v339.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1691,9 +1701,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v338.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v339.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v338.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v339.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
@@ -2091,13 +2101,15 @@ come from the item's own model, which is authored in the T-pose; the avatar
 export only supplies the head, face and neck. So the pose is answered in the
 build, not in the `.glb` - any pose exported from 360sona gives the same suit.
 
-### The suit stands in the item's own points
+### The suit stands in the item's own points, posed by the reference
 
-v337 does not read an arms-down export. The suit is built from the item's own
-points and stands on Halo's biped; there is no `--port-pose` option in this
-build, and `MyAvatar_arms_down.glb` is not opened even when it sits beside the
-port. The head port still comes from `MyAvatar.glb`, because the item brings a
-face but no head.
+v339 reads the arms-down export as a reference, not as the model. The suit is
+built from the item's own points; every point the export holds is moved to the
+place the reference's skinning draws it, each mirrored pair averaged so the
+item keeps its own stance, and the arm pivots are moved onto the reference's
+own arm joints. The export's mesh, UVs and sheet are never taken, and
+`--port-pose` still names the reference file. The head port comes from
+`MyAvatar.glb`, because the item brings a face but no head.
 
 ### Fitting the limbs onto Halo's bones (`--fit-limbs`)
 

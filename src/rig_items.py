@@ -14,7 +14,8 @@ body items when one is present, and left absent when it is not.
 Usage:
     blender -b --python rig_items.py -- --items extracted --rig "master chief skeleton.blend"
         [--fp "fp arms.blend"] [--out rigged] [--no-fbx] [--no-jms] [--name NAME]
-        [--port "MyAvatar.glb"] [--keep-shape] [--eyes-forward]
+        [--port "MyAvatar.glb"] [--port-pose "MyAvatar_arms_down.glb"]
+        [--keep-shape] [--eyes-forward]
 
 ``--port`` takes an avatar exported by 360sona and puts its body under the item:
 the head, the face and the patch of neck an item like the Marine armour leaves
@@ -97,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "338"
-BUILD = "the item is the model: every point from the item, the later neck, face and collar fixes kept, and the arms-down export not read"
+VERSION = "339"
+BUILD = "the item is the model: its own points and paint ship, and the arms-down export is read only as the pose and joint reference"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -261,13 +262,16 @@ def args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     parsed = {"items": "extracted", "rig": None, "fp": None, "out": "rigged",
               "fbx": True, "jms": True, "name": None, "port": None,
+              "port_pose": None,
               "keep_shape": False, "eyes_forward": True, "stand": True,
               "limbs": False, "tag_prefix": True}
     index = 0
     while index < len(argv):
         word = argv[index]
-        if word in ("--items", "--rig", "--fp", "--out", "--name", "--port"):
-            parsed[word[2:]] = argv[index + 1]
+        if word in ("--items", "--rig", "--fp", "--out", "--name", "--port",
+                    "--port-pose"):
+            parsed["port_pose" if word == "--port-pose" else word[2:]] = \
+                argv[index + 1]
             index += 2
         elif word == "--no-fbx":
             parsed["fbx"] = False
@@ -4054,11 +4058,11 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
     ratio = scale / built_scale if built_scale > 0.0 else 1.0
     # The reference's pose is not symmetric: measured on the export itself, a
     # point stands 27.5 mm from its own mirror image at the median and 120 mm at
-    # worst, because the artist posed each arm by hand. The suit ships the same
-    # on both sides, so every point with an exact mirror partner in the file
-    # takes its partner's place mirrored, from the side the file draws on +x.
-    # A plate and its partner are the same geometry, so a mirrored plate is
-    # still rigid; no point is invented and no plate is bent.
+    # worst, because the artist posed each arm and leg by hand. The suit ships
+    # the same on both sides, so every point with an exact mirror partner takes
+    # the average of its own and its partner's reference places, mirrored - the
+    # pair moves by the same amount, so a plate keeps its shape while the
+    # reference's left-right difference is removed.
     # The pairing is made between the points the mesh actually ships, not
     # between the export's: the build welds 639 duplicate points away, so a
     # point's mirror partner in the export can be an index no vertex stands on,
@@ -4139,7 +4143,15 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
             log("%s: %d point(s) the head joint carries rigidly are straightened "
                 "as one piece, so the helmet keeps the item's own symmetry (%s)"
                 % (object_data.name, len(held), when))
-    mirrored = 0
+    # The reference's own left and right sides are not mirror images: on this
+    # export the right foot stands 8 cm further out than the left. Mirroring
+    # only the +x side pulled one leg inward by four units and gave the suit a
+    # narrow stance neither the item nor its rest pose has. The item is
+    # symmetric, so each pair takes the average of both reference places and
+    # that one place is mirrored to each - the reference's own left-right
+    # difference is removed, and a paired plate keeps its shape because both
+    # points move by the same amount.
+    levelled = 0
     joined = set()
     for vertex in mesh.vertices:
         here = places[vertex.index]
@@ -4157,8 +4169,13 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
         if partner < 0:
             continue
         aims = targets[here]
-        targets[partner] = (-aims[0], aims[1], aims[2])
-        mirrored += 1
+        theirs = targets[partner]
+        middle = (0.5 * (aims[0] - theirs[0]),
+                  0.5 * (aims[1] + theirs[1]),
+                  0.5 * (aims[2] + theirs[2]))
+        targets[here] = middle
+        targets[partner] = (-middle[0], middle[1], middle[2])
+        levelled += 1
         joined.add(vertex.index)
         joined.add(at)
     # A seam the weld closed can leave a point with no mirror partner of its
@@ -4254,10 +4271,11 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
         log("%s: %d limb point(s) the pose laid on another bone are held 0.09 "
             "units off it, so the compiler's weld keeps them two pieces (%s)"
             % (object_data.name, nudged, when))
-    if mirrored:
-        log("%s: %d point(s) take their mirror partner's place, so the suit "
-            "stands the same on both sides of the middle (%s)"
-            % (object_data.name, mirrored, when))
+    if levelled:
+        log("%s: %d point pair(s) take the average of both reference places, "
+            "mirrored, so the suit keeps the item's own stance and stands the "
+            "same on both sides of the middle (%s)"
+            % (object_data.name, levelled, when))
     head_place = pose.get("head_drop")
     head_low = pose.get("head_low")
     if rest is None or len(rest) != len(mesh.vertices):
@@ -4408,15 +4426,14 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
     if lowest is None:
         return 0, 0.0, None
     lift = floor - lowest
-    # The export is the shape this build ships: every point that has a place in
-    # it takes that place and nothing else. The suit used to be mirrored on to
-    # its partner's side and its helmet straightened by averaging each point
-    # with its twin, because the site's artist posed the two arms by hand and
-    # the armour came out asymmetric. Measured against the export that is what
-    # moved the chest plate and the crown: a mirror partner on a different
-    # shell pulled points off the plate, and the average flattened the dome.
-    # The export is the authority the user compares against, so its asymmetry
-    # ships too.
+    # The export is the pose reference, not the model: every point it holds is
+    # moved to where the artist's skinning puts it, so the arms hang and the
+    # pads fold against the chest the way the reference does. The suit itself
+    # is symmetric and remains so: a point and its exact mirror partner take
+    # the average of both reference places, mirrored. The reference's two
+    # sides were posed by hand and are not mirror images; copying that
+    # asymmetry onto a symmetric item is what used to pull a plate off its
+    # shell, while taking one side alone pulled a leg four units inward.
     targets = list(entry["posed"])
     # What the pose does to the suit's own shape, edge by edge: an edge whose
     # two ends both stand on the export is measured there, in the pose, against
@@ -4453,37 +4470,6 @@ def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
             continue
         x, y, z = vertex.co
         vertex.co = (x * ratio, y * ratio, floor + (z - floor) * ratio)
-    # The last word on shape: every point the export holds is put exactly there
-    # - the suit's own points through the item map, the ported head and neck
-    # through the export point each vertex was born from. No fitted offset, no
-    # borrowed partner, no straightening. This is what makes the chest, the
-    # collar and the helmet the same mesh the site draws.
-    exact = 0
-    port_mesh = mesh.attributes.get("port_mesh")
-    port_point = mesh.attributes.get("port_point")
-    for vertex, index in zip(mesh.vertices, places):
-        if index >= 0:
-            here = entry["posed"][index]
-        else:
-            number = port_mesh.data[vertex.index].value if port_mesh else -1
-            spot = port_point.data[vertex.index].value if port_point else -1
-            if (number is None or spot is None or number < 0
-                    or number >= len(pose["meshes"])
-                    or spot < 0 or spot >= len(pose["meshes"][number]["posed"])):
-                continue
-            here = pose["meshes"][number]["posed"][spot]
-        vertex.co = (here[2] * scale, here[0] * scale,
-                     here[1] * scale + lift)
-        exact += 1
-    if exact:
-        log("%s: %d point(s) stand exactly where the export draws them - the "
-            "suit keeps the export's own pose, the head and neck are their own "
-            "export points, and nothing is mirrored or straightened (%s)"
-            % (object_data.name, exact, when))
-    painted = wear_the_export_paint(object_data, pose, places, entry, scale, lift)
-    if painted:
-        log("%s: %d face(s) carry the export's own atlas coordinates, corner "
-            "for corner (%s)" % (object_data.name, painted, when))
     mesh.update()
     return placed, lift, targets
 
@@ -12079,6 +12065,64 @@ def copy_file(source, target):
     return True
 
 
+def ship_item_pictures(record, items_dir, out, stem):
+    """Copy the item's own maps beside the build, before organise() sorts them.
+
+    The rigging pass starts from an already-extracted item, and its output
+    folder is a new one: the item's base map, its decal blend and its masks
+    live beside the .obj, not beside the .blend. Without this, the only base
+    map in the output is the ported body's skin - measured on v338/v417, the
+    armour's shader was handed `body.tif` under the base map's name and the
+    whole suit drew as flat tan. The item's own pictures are copied under
+    their own names; organise() then puts the .png/.tga beside the rigs and
+    the .tif where tool.exe compiles it.
+    """
+    obj = record.get("obj")
+    if not obj:
+        return 0
+    folder = os.path.dirname(os.path.join(items_dir, obj.replace("/", os.sep)))
+    if not os.path.isdir(folder):
+        return 0
+    wanted = {"base map", "base map + decal", "decal map", "multipurpose",
+              "change colour", "tint mask", "detail", "shine", "glow"}
+    copied = []
+    for name in sorted(os.listdir(folder)):
+        low = name.lower()
+        if not low.startswith(stem.lower() + " "):
+            continue
+        if not low.endswith((".png", ".tga", ".tif")):
+            continue
+        key = os.path.splitext(name[len(stem) + 1:])[0].lower()
+        if key not in wanted:
+            continue
+        target = os.path.join(out, name)
+        if os.path.abspath(os.path.join(folder, name)) == os.path.abspath(target):
+            continue
+        shutil.copyfile(os.path.join(folder, name), target)
+        copied.append(name)
+    # The .tif copies are the ones tool.exe compiles, and extraction keeps them
+    # in the HEK tree rather than beside the .obj. Without these the only
+    # base map.tif in the build is the ported body's skin again.
+    hek = os.path.join(items_dir, HEK_DIR, "pc", "data", stem, "bitmaps")
+    if os.path.isdir(hek):
+        for name in sorted(os.listdir(hek)):
+            low = name.lower()
+            if not low.startswith(stem.lower() + " ") or not low.endswith(".tif"):
+                continue
+            key = os.path.splitext(name[len(stem) + 1:])[0].lower()
+            if key not in wanted:
+                continue
+            target = os.path.join(out, name)
+            if os.path.abspath(os.path.join(hek, name)) == os.path.abspath(target):
+                continue
+            shutil.copyfile(os.path.join(hek, name), target)
+            copied.append(name)
+    if copied:
+        log("%s: carried the item's own %d picture(s) into the build - %s"
+            % (stem, len(copied), ", ".join(copied)))
+    return len(copied)
+
+
 def share_files(source, target, endings=None):
     r"""Copy the files of one folder into another, making the target.
 
@@ -12257,10 +12301,27 @@ def main():
                 log("first-person arms rig: %r with %d bones"
                     % (armature_fp.name, len(armature_fp.data.bones)))
 
-    # The item is the model. The site's arms-down export is not read, in any
-    # form: no points, no pose, no UVs. It was only ever a picture to compare
-    # against, and a build that quietly took its mesh was the wrong model.
+    # The item is the model. The site's arms-down export is read as a
+    # reference only: its skin says where the artist put the same points when
+    # the arms hang, and its joints say where the arms turn. Its mesh, UVs and
+    # sheets are never taken - the item's own geometry and paint ship.
     reference_pose = None
+    reference_path = options.get("port_pose")
+    if not reference_path and options.get("port"):
+        beside = os.path.splitext(options["port"])[0] + "_arms_down.glb"
+        if os.path.exists(beside):
+            reference_path = beside
+    if reference_path:
+        reference_pose = the_export_holds_a_pose(reference_path)
+        if reference_pose:
+            biggest = max(len(mesh["posed"]) for mesh in reference_pose["meshes"])
+            log("reference pose: %s - the avatar's own arms-down export, holding "
+                "%d point(s) in the pose its skeleton draws them; used as a "
+                "reference for the item's own points, never as its mesh or paint"
+                % (os.path.basename(reference_path), biggest))
+        else:
+            log("reference pose: %s carries no skin, so the pose is not taken "
+                "from it" % os.path.basename(reference_path))
 
     items = catalogue_items(options["items"])
     if not items:
@@ -12411,12 +12472,6 @@ def main():
         # a material with no image draws one flat colour in Blender, and this
         # armour's largest surface arrived that way.
         bind_item_map(merged, os.path.dirname(path))
-        # The export's own sheet, bound under the export's own coordinates. The
-        # item's map is the container's 256x128 picture; the site's export is
-        # repacked, so the picture and the corners have to come from one file.
-        if reference_pose:
-            wear_the_export_map(merged, reference_pose, stem, options["out"],
-                                port_textures)
         # Before anything is weighted: the item ships exact copies of its own
         # points, so a seam is two surfaces touching rather than one surface,
         # and every open rim is a hole the engine draws the background through.
@@ -12453,9 +12508,6 @@ def main():
                 stem)
             if painted:
                 port_textures.setdefault(stem, []).append(sheet)
-        if reference_pose:
-            wear_the_export_face(merged, reference_pose, stem,
-                                 options["out"], port_textures)
         if not named_materials:
             name_remaining_materials(merged, bitmap, stem)
         # Again, after every pass that can move a material between slots.
@@ -13081,6 +13133,10 @@ def main():
         # catalogue written by a build that did not record it.
         stem = item_stem(record)
         stems.append(stem)
+        # The item's own paint, before organise() sorts the output: the base
+        # map and its decal blend, the masks and any authored detail/shine.
+        # These are the item's pictures, never the arms-down export's.
+        ship_item_pictures(record, options["items"], out, stem)
                 # data\<item>\ is what tool.exe takes as its source directory, and it
         # looks inside models\ for the .jms and animations\ for animation data.
         # hek_folders() makes that tree for both orders, arms folder and all,

@@ -67,8 +67,11 @@ def good_file():
     lines.append("unnamed")
     lines.append("3")                    # vertices: three per face
     for index in range(3):
-        lines.append("0\t0.000000\t0.000000\t0.000000\t0.000000\t1.000000\t"
-                     "0.000000\t1\t0.500000\t0.100000\t0.200000\t0.000000")
+        # Three distinct positions: a triangle whose corners all stand on one
+        # point is zero-area, and jms_check now rejects that on purpose.
+        lines.append("0\t%.6f\t%.6f\t0.000000\t0.000000\t1.000000\t"
+                     "0.000000\t1\t0.500000\t0.100000\t0.200000\t0.000000"
+                     % (float(index), float(index * index)))
     lines.append("1")                    # faces
     lines.append("0\t0\t0\t1\t2")
     return lines
@@ -90,8 +93,9 @@ def biped_file():
     lines.append("unnamed")
     lines.append("3")                    # vertices: three per face
     for _index in range(3):
-        lines.append("0\t0.000000\t0.000000\t0.000000\t0.000000\t1.000000\t"
-                     "0.000000\t-1\t0.000000\t0.100000\t0.200000\t0.000000")
+        lines.append("0\t%.6f\t%.6f\t0.000000\t0.000000\t1.000000\t"
+                     "0.000000\t-1\t0.000000\t0.100000\t0.200000\t0.000000"
+                     % (float(_index), float(_index * _index)))
     lines.append("1")                    # faces
     lines.append("0\t0\t0\t1\t2")
     return lines
@@ -130,8 +134,9 @@ def arms_file():
     lines.append("unnamed")
     lines.append("3")                    # vertices: three per face
     for _index in range(3):
-        lines.append("0\t0.000000\t0.000000\t0.000000\t0.000000\t1.000000\t"
-                     "0.000000\t-1\t0.000000\t0.100000\t0.200000\t0.000000")
+        lines.append("0\t%.6f\t%.6f\t0.000000\t0.000000\t1.000000\t"
+                     "0.000000\t-1\t0.000000\t0.100000\t0.200000\t0.000000"
+                     % (float(_index), float(_index * _index)))
     lines.append("1")                    # faces
     lines.append("0\t0\t0\t1\t2")
     return lines
