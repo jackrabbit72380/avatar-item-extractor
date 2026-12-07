@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v342.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v343.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -55,7 +55,11 @@ Test Item\
                         Halo CE shader can show, because shader_model samples
                         one colour layer and cannot blend a second texture at
                         run time. Both maps are in every folder, so the suit
-                        can be looked at either way
+                        can be looked at either way. Not written when the
+                        avatar export carries this item's mesh (v343): that
+                        atlas is already the finished colour, and binding a
+                        blend of the old layout over it moves the art onto
+                        other panels
         Test Item decal map.png  also .tga  the item's decal on its own, written
                         as it came out of the model, colours and all. Named
                         after the material id it is bound as (id 3), not its
@@ -88,7 +92,9 @@ Test Item\
                         Test Item base map + decal.tif  the same paint with the
                         item's decal blended in; bind this one in the shader to
                         build the suit with its decal, or the plain .tif to
-                        build it without
+                        build it without. For an item the avatar export carries,
+                        the plain map is the finished colour and no blend is
+                        written (v343)
                         Test Item multipurpose.tif, Test Item change colour.tif,
                         Test Item decal map.tif  the item's own slots
             models\     Test Item superhigh.jms  the model itself, named after
@@ -654,7 +660,12 @@ suit can be built with the decal or without it.
     `shader_model` samples one colour layer and cannot blend a second texture at
     run time, so `<stem> base map + decal.*` is the map for the game, the plain
     base map stays exactly as it came out of the pack, and the .blend binds the
-    blended one. The decal is read in the UV set whose layout its artwork
+    blended one. There is one exception: when the avatar export carries this
+    item's mesh, its atlas is the finished colour the avatar draws, with the
+    item's second slot already composed into it. Blending that slot again in
+    the container's 256x128 layout puts its art on other panels (measured on
+    v343: 68.2% of the atlas changed, and the chest and neck read wrong), so no
+    blend is written and the plain map is the one to bind. The decal is read in the UV set whose layout its artwork
     actually traces: the Marine's record names set 2, where it covers 9% of the
     body's triangles, against 34% in the base map's set - so it is sampled where
     the artwork was painted, and carried across the geometry when it really does
@@ -1062,6 +1073,32 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v343: the export's atlas is bound as it comes, not blended again
+
+v342 gave the item the export's own coordinates and base map. It left the
+item's second texture slot in the old pipeline: the 256x128 sheet was still
+blended over the new 1024 atlas as a decal, read in the container's layout while
+the coordinates now named the export's. Measured on that build, the blend
+changed **68.2%** of the atlas, and its art landed on panels it does not belong
+to: the chest's silver insert, the collar and the neck came out painted with
+pieces of another part of the sheet - the neck texture on the armour colour and
+the chest panels wrong. The report still told a player to bind the blend.
+
+The export's atlas is the colour the avatar draws, and this slot is already
+composed into that picture. So when the export paint is taken, extraction now
+leaves the atlas exactly as it comes and writes **no** `base map + decal`; the
+report says to bind the plain base map, and the slot's own image is still
+written for reference. The `.blend` had already refused to bind a blend that
+repaints this much of the sheet.
+
+Measured on the v343 build: no `base map + decal` file in any folder, and the
+report's `decal:` line says `not blended ... Bind UNSC Marine Armor base map`.
+Geometry is v342's, to the bit - 12,912 triangles, 38,736 corners, 3
+materials, node checksum 1828349080; `src/jms_check.py` passes, and
+`tools/release-check.py` passes every step. `tools/test_all.py` reports 17 of
+36 passed and 19 skipped. Renders: `docs/shots/v343-front.png`,
+`docs/shots/v343-neck.png` and `docs/shots/v343-chest.png`.
 
 ### v342: the item's points carry the export's own coordinates and sheet
 
@@ -1620,7 +1657,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v342.bat` and
+`Extract UNSC Marine Armor Avatar-v343.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1761,7 +1798,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v342.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v343.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1811,9 +1848,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v342.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v343.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v342.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v343.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "342"
-BUILD = "the item's points take the avatar export's own coordinates and sheet, measured point for point against it - the same 5,294 points, the same layout - so the model reads as the export draws it, while the mesh itself stays the item's own"
+VERSION = "343"
+BUILD = "the export's atlas is bound as it comes: its own second slot is already composed into that picture, and blending the slot again in the container's old 256x128 layout put its art on other panels - the chest and neck read wrong; the report now names the plain map to bind, measured against the export"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD

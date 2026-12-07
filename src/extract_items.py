@@ -2173,6 +2173,17 @@ def write_report(path, stem, source, size, facts, batches, texture, tables):
                      " for the item without it. Both are in the bitmaps folder,"
                      " beside the decal's own slot image"
                      % (stem, stem))
+    elif facts.get("export_paint") and facts.get("decal_texture"):
+        lines.append("decal:     not blended - the export's atlas is the finished"
+                     " colour the avatar")
+        lines.append("           draws, with this slot already composed into it. The"
+                     " slot's art is painted")
+        lines.append("           in the container's own 256x128 layout, which the"
+                     " export's coordinates no")
+        lines.append("           longer name, so binding a blend would move it onto"
+                     " other panels. Bind")
+        lines.append("           %s base map; the slot image is written beside it"
+                     " for reference only." % stem)
     lines.append("change colour: %s change colour.png/.tga/.tif - white takes the"
                  " team colour; this is the alpha channel of the multipurpose map."
                  " Only the multiplayer version uses team colour, and there is one"
@@ -2895,7 +2906,16 @@ def main(argv=None):
             # in the base map's layout whatever its material record says.
             decal = facts.get("decal_texture")
             overlay = None
-            if picture and decal and not texture_flat(decal):
+            # The export's atlas is the finished colour the avatar draws, with
+            # the item's second slot already composed into it. The slot's own
+            # art is painted in the container's 256x128 layout, which the
+            # export's coordinates no longer name: blending it again would land
+            # its panels on other panels (measured on v343: 68.2% of the sheet
+            # changed, and the chest and neck read wrong). So when the export
+            # paint is taken, the atlas is bound as it comes and no blend is
+            # written.
+            if (picture and decal and not texture_flat(decal)
+                    and not facts.get("export_paint")):
                 size = max(picture["width"], picture["height"])
                 layer, lit = decal_layer(mesh, batches, decal, size,
                                          picture.get("uv_set"))

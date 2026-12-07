@@ -67,12 +67,25 @@ INSIDE = 0.10        # a point this close to a box counts as in it
 
 
 def find(build, endings):
+    """The file under the build that ends this way, models/ first.
+
+    A build carries both the character's model and its first-person arms, and
+    both are called *superhigh.jms. The walk's order is not stable, and the
+    arms are not a body: the boxes cannot be measured against them. A file in
+    a models/ folder is the character model, so it wins.
+    """
+    fallback = None
     for root, _dirs, files in os.walk(build):
         for name in files:
             for ending in endings:
-                if name.endswith(ending):
-                    return os.path.join(root, name)
-    return None
+                if not name.endswith(ending):
+                    continue
+                path = os.path.join(root, name)
+                if os.path.basename(root) == "models":
+                    return path
+                if fallback is None:
+                    fallback = path
+    return fallback
 
 
 def read(path):

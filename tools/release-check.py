@@ -50,13 +50,26 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def find(build, ending):
-    """The first file under the build folder whose name ends this way."""
+def find(build, ending, folder=None):
+    """The first file under the build folder whose name ends this way.
+
+    With ``folder``, a file in a directory of that name wins over one found
+    earlier: the build carries the character model under models/ and the
+    first-person arms under fp/source/, and the walk's order is not part of
+    what was built. The arms file has no body parts for the boxes to be
+    measured against, so which of the two is read is named, not left to chance.
+    """
+    fallback = None
     for root, _dirs, files in os.walk(build):
         for name in files:
-            if name.endswith(ending):
-                return os.path.join(root, name)
-    return None
+            if not name.endswith(ending):
+                continue
+            path = os.path.join(root, name)
+            if folder and os.path.basename(root) == folder:
+                return path
+            if fallback is None:
+                fallback = path
+    return fallback
 
 
 def main(argv):
@@ -67,7 +80,11 @@ def main(argv):
     if not os.path.isdir(build):
         sys.stderr.write("no build folder at %r\n" % build)
         return 2
-    jms = find(build, "superhigh.jms")
+    # The character model, not whichever .jms the folder walk meets first: a
+    # build also carries the first-person arms under fp/source, and that file
+    # has no body parts for the boxes or the suit's weights to be measured
+    # against. Walk order is not stable, so the models folder is named.
+    jms = find(build, "superhigh.jms", folder="models")
     blend = find(build, "halo.blend")
     if jms is None:
         sys.stderr.write("no superhigh.jms under %r - nothing was built\n" % build)
