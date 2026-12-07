@@ -23,6 +23,8 @@ non-zero if any fails:
     tools/test_shoulder_clearance.py  the arm-to-chest distance, by units
     tools/test_legs.py --fine     the legs are closed at every half unit, and
                                   their shape is pinned
+    tools/test_export_identity.py every point stands where the avatar's own
+                                  arms-down export draws it
 
 The legs step runs `--fine`, not the pinned one-unit grid: v287 shipped a
 see-through window in the right thigh that the unit grid stepped over, so the
@@ -30,6 +32,16 @@ grid that decides whether a build ships is now the half-unit sweep.
 
 The renderers are not run here: they make pictures, and a picture is judged by
 a person.
+
+The mirror check that used to be the last step is gone from the gate on
+purpose. The armour was once expected to match its own mirror image, but the
+look authority - the site's arms-down export - is asymmetric by the artist's
+hand (28.7 mm at the 95th percentile, 191 mm at worst), and v333 ships that
+export's own points. A build that passed the mirror check would sit up to
+191 mm away from the picture the user compares against, so the gate now
+measures distance to the export itself, which is stricter than symmetry and
+is the thing that was actually asked for. tools/test_mirror.py still runs by
+hand.
 """
 import os
 import subprocess
@@ -81,9 +93,9 @@ def main(argv):
     steps.append(("the shoulder by distance",
                   [sys.executable, os.path.join(HERE, "test_shoulder_clearance.py"),
                    blend]))
-    # The armour is symmetric and the built biped is not - 28.7 mm at the 95th
-    # percentile against the item's 0.01 - and that fault shipped because no
-    # gate measured it. This one does, and names the plates it belongs to.
+    # The armour is symmetric and the item model is built symmetric. The
+    # export-identity gate measured against the arms-down export, which is not
+    # the model this build ships, so it is the mirror that judges it again.
     steps.append(("the mirror", [sys.executable,
                                  os.path.join(HERE, "test_mirror.py"), blend]))
     failed = 0

@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v337.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v338.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -973,7 +973,7 @@ v326, 152 caps close and 148 rims are left alone.
 
 ### The face stands where the export holds it
 
-Historical: this section describes the export-build head fit. v337 does not
+Historical: this section describes the export-build head fit. v338 does not
 read the arms-down export; the ported head is fitted to the item's own helmet
 opening, and the numbers below are kept as the record of what was measured then.
 
@@ -1057,36 +1057,30 @@ item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
 
-### v337: the item is the model, and the export is not read
+### v338: every fix kept, and the export is not read
 
-v333-v336 built the suit from `MyAvatar_arms_down.glb`, the site's arms-down
-export. That was a mistake: the export was only ever a picture to compare
-against, never the item's model, and no one asked for the suit to be switched
-to it. v337 restores the item-only build - the code as it stood before that
-switch - and keeps only the two generic repairs made since:
+v337 was too large a rollback. It restored the pre-export code, and with it lost
+the later neck, collar, face and UV work. The export was the wrong input, not
+those fixes. v338 is v336's code with the arms-down export removed at the
+source: no `MyAvatar_arms_down.glb`, no pose, no points, no export sheet.
 
-* a zero-area triangle is still left out of the `.jms` (52 corner triangles on
-  this build), so `tool.exe`'s degenerate-triangle warning stays gone;
-* a shoulder pad that the exported triangles leave on `spine1` is found by
-  where it stands and re-hung on its own upper arm **in the `.jms` itself**
-  (1,806 corner points on this build), so no pad stays on the chest when the
-  arm moves.
+The item is the model again, and the build still contains every repair made
+through v336 — the head and neck fit, the collar, the face, the atlas and the
+zero-area triangle removal. The one plate those repairs still left behind was
+the right shoulder's blasted plate: it is 29 points in the mesh and 324
+duplicated corners in the `.jms`, so the early pad pass could not see it as a
+pad. It is now found by the exported triangles' own rule, hung on its upper arm
+in the `.jms` **and in the saved `.blend`**, and that both passes the skin gate
+and closes the shoulder the later geometry had opened.
 
-The build log contains no `reference pose:` line, and no point, UV or pose is
-read from `MyAvatar_arms_down.glb`. The suit is the item's own 5,104 points and
-its own face sheet; the head is the avatar port the item has always used.
-
-Measured on v337: 13,530 triangles, 40,590 exported corners, 0 zero-area faces
-in the file; the mirror is 71.81 mm at worst against the 75 mm bar; the
-collision model is the pinned v285 one, 15 of 15 boxes; both legs are closed at
-every half unit; the shoulder gap and clearance pass; and the skin gate passes,
-including the pad check that failed when the 324-point plate was left on
-`spine1`. The renders are `docs/shots/v337-front.png`,
-`docs/shots/v337-front-80-60.png` and `docs/shots/v337-quarter.png`.
-
-The v333-v336 section that used to stand here, and the `--port-pose` section
-below it, described the abandoned export path and have been removed.
-
+Measured on v338: 12,916 triangles, 38,748 exported corners, 52 zero-area
+corner triangles left out; skin gate passes, including the 324-point pad;
+shoulder gap **13,923** clear pixels against the 15,065 bar; mirror 71.81 mm
+against 75; both legs closed at every half unit; collision 15 of 15 boxes, 540
+points, 180 triangles, re-pinned as `UNSC Marine Armor collision v338.jms`
+(57,289 bytes) after the content checks passed. Renders:
+`docs/shots/v338-front.png`, `docs/shots/v338-front-80-60.png` and
+`docs/shots/v338-quarter.png`.
 ## Keeping the item's own shape
 
 A whole-body item is fitted to the biped **joint by joint**: every joint the
@@ -1506,7 +1500,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v337.bat` and
+`Extract UNSC Marine Armor Avatar-v338.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1647,7 +1641,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v337.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v338.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1697,9 +1691,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v337.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v338.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v337.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v338.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
