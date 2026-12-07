@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v329.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v337.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -973,6 +973,10 @@ v326, 152 caps close and 148 rims are left alone.
 
 ### The face stands where the export holds it
 
+Historical: this section describes the export-build head fit. v337 does not
+read the arms-down export; the ported head is fitted to the item's own helmet
+opening, and the numbers below are kept as the record of what was measured then.
+
 The helmet is the item's and does not move; the face is put where the avatar's
 own arms-down export holds it, and that is measured rather than eyeballed. A
 similarity fit over all 428 skin points lands on the export's 648 head points at
@@ -1053,112 +1057,35 @@ item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
 
-### v333: the export's own points, and nothing of ours
+### v337: the item is the model, and the export is not read
 
-The export is the look authority, so v333 stopped reconstructing the suit and
-ships the export's own points. Every point the export holds stands where it
-draws it: the armour through the export's own point map, and the ported head
-and neck through the export point index each vertex was born from
-(`port_mesh`/`port_point` in the joined mesh), instead of the fitted offset
-earlier builds used. Nothing is mirrored and nothing is straightened - the
-old symmetry pass averaged each point with its twin, which is what made the
-helmet a symmetric 16.29 wide where the export's is 17.00 and turned 8.48
-degrees, and what leaned the chest.
+v333-v336 built the suit from `MyAvatar_arms_down.glb`, the site's arms-down
+export. That was a mistake: the export was only ever a picture to compare
+against, never the item's model, and no one asked for the suit to be switched
+to it. v337 restores the item-only build - the code as it stood before that
+switch - and keeps only the two generic repairs made since:
 
-`tools/test_export_identity.py` now measures that, and the release gate runs
-it in place of the mirror check. It compares every built vertex with the
-nearest point of the export's own posed mesh: **5,100** built points against
-the export's **5,968**, median **0.0004** units, p95 **0.0007**, worst
-**0.0903** (the arm chain's own re-skin, 0.9 mm), against a bar of 0.2. The
-mirror check it replaces demanded a symmetry the authority does not have (the
-export is asymmetric by the artist's hand, 28.7 mm at the p95 and 191 mm at
-worst), so a build that matched its mirror image sat up to 191 mm away from
-the picture being compared against.
+* a zero-area triangle is still left out of the `.jms` (52 corner triangles on
+  this build), so `tool.exe`'s degenerate-triangle warning stays gone;
+* a shoulder pad that the exported triangles leave on `spine1` is found by
+  where it stands and re-hung on its own upper arm **in the `.jms` itself**
+  (1,806 corner points on this build), so no pad stays on the chest when the
+  arm moves.
 
-The paint and the coordinates came with it. The HEK `<stem> base map.tif`
-was a copy of the ported body/skin sheet, because the item's own 256x128
-atlas was not the export's: the same faces carry UVs whose median distance
-from the item's sets is 2.83 and whose area is 0.842 against the item's
-11.216. v333 copies the export's per-corner UVs face for face (**5,639**
-faces) and writes the export's own 1004x912 armour sheet as the base map, so
-the chest is the wide grey insert and latch the site draws, not a second copy
-of the skin. The six points the thigh repair adds behind its plate are the
-only points the export does not hold; they are tagged `thigh_plug` and
-measured against their own 2-unit bar.
+The build log contains no `reference pose:` line, and no point, UV or pose is
+read from `MyAvatar_arms_down.glb`. The suit is the item's own 5,104 points and
+its own face sheet; the head is the avatar port the item has always used.
 
-The collision and leg pins were re-recorded on the build this gate passed:
-the collision file is still 747 lines and 15 boxes with 0.8% of the model
-outside every box (bar 1.0%), and the legs are closed at all 74 sampled
-heights on both sides. `tools/test_legs.py` now casts its closure rays from
-the leg's own vertex band at each height instead of the straight bone line:
-the export's pose bends the right knee, so the calf stands 2.2 units in front
-of Halo's calf bone at z 17 and six of eight rays from the bone missed a leg
-with no hole in it. The profile rays still start from the bone line.
+Measured on v337: 13,530 triangles, 40,590 exported corners, 0 zero-area faces
+in the file; the mirror is 71.81 mm at worst against the 75 mm bar; the
+collision model is the pinned v285 one, 15 of 15 boxes; both legs are closed at
+every half unit; the shoulder gap and clearance pass; and the skin gate passes,
+including the pad check that failed when the 324-point plate was left on
+`spine1`. The renders are `docs/shots/v337-front.png`,
+`docs/shots/v337-front-80-60.png` and `docs/shots/v337-quarter.png`.
 
-### v334: the export's own face
-
-v333 left one visible difference under the helmet, and it was the eyes. The
-costume brings a face of its own, and `bind_face_sheet` paints it with the sheet
-the **port** file carries - but the port is `MyAvatar.glb`, not the arms-down
-export the user compares against. Measured sheet against sheet, the two are the
-same skin, brows, nose and mouth to within **1.4%** of their texels, and the
-difference is exactly the eyes: the ported sheet draws brown irises with white
-sclera, the export paints black almond eyes.
-
-v334 writes the export's own 512x512 face sheet over the ported one, binds it to
-the one face material `bind_face_sheet` creates, and replaces the tuple the
-`.tif` writer takes under the name `face`, so the `.blend`, the HEK copy and the
-game draw one face. The written sheet is pixel-identical to the export's (mean
-and max difference **0.0**). Everything else is v333: the export's own posed
-points, its per-corner UVs and its 1004x912 armour atlas.
-
-The release gate still passes unchanged: **5,100** built points against the
-export's **5,968**, median **0.0004** units, p95 **0.0007**, worst **0.0903**
-against the 0.2 bar; the six thigh-repair points worst **1.443** against their
-2-unit bar; collision, legs, shoulder pixel and shoulder clearance all pass.
-The side-by-side shots are `docs/shots/v334-compare-{front,torso,head}.png`,
-rendered from the build and the export with one camera and one light.
-
-### v335: the carrier says its own version
-
-Running v333 printed eight `'...' is not recognized as an internal or external
-command` errors and then a banner saying **v330 / build 2026-11-25**, even though
-the rigging log said 333. Both were in the `.bat`'s batch half, not the build.
-
-- A v217 history paragraph had been inserted without its `rem` prefixes on
-  seven of its eight lines. `cmd.exe` reads those as programs, so `Halo's`,
-  `rounding`, `side`, `the`, `splayed`, `leg's` and `an` each produced an error.
-- The `echo` block that prints the version at start-up had never been bumped
-  after v330, so it kept printing `v330 / 2026-11-25` under a current payload.
-  That is why the log immediately below it says 333: the code inside was v333.
-
-The build itself ran correctly; the errors were comments being executed. v335
-prefixes every line of that block with `rem`, prints its own version, and
-`tools/payload.py pack` now scans the batch half and **refuses to pack** a line
-that is not a command (`check_batch`), so this cannot ship again. The model is
-unchanged from v334 - the export's own face and points - only the label and the
-carrier text moved.
-
-### v336: no degenerate triangles
-
-`tool.exe` warned `### WARNING found #56 degenerate triangles` when it compiled
-the superhigh model. The warning was real: the item's own triangulation carries
-faces whose corners land on one point, so they cover no area. Measured in the
-v404 `.jms`, **52** of its 12,964 faces were exactly zero-area (26 source faces,
-each written twice by the double winding), and welding the corner positions
-left **52** faces with two corners on the same welded vertex.
-
-The `.jms` writer now leaves out a triangle whose three corners are collinear
-before either winding is written, for the suit and the first-person arms. v405
-writes **12,912** suit faces with **0** zero-area, **0** repeated-index and **0**
-welded-duplicate faces (and drops **20** zero-area faces from the FP arms).
-Nothing visible changes: a zero-area triangle covers no pixel, and the
-export-identity gate still passes at the same **0.0903** units worst. All
-release checks pass.
-
-`jms_check.py` now reports this case too: a face with three different corner
-indices can still stand on one point, which the old repeated-index check could
-not see.
+The v333-v336 section that used to stand here, and the `--port-pose` section
+below it, described the abandoned export path and have been removed.
 
 ## Keeping the item's own shape
 
@@ -1579,7 +1506,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v329.bat` and
+`Extract UNSC Marine Armor Avatar-v337.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1720,7 +1647,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v329.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v337.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1770,9 +1697,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v329.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v337.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v329.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v337.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
@@ -2170,96 +2097,13 @@ come from the item's own model, which is authored in the T-pose; the avatar
 export only supplies the head, face and neck. So the pose is answered in the
 build, not in the `.glb` - any pose exported from 360sona gives the same suit.
 
-### The suit stands in the avatar's own arms-down export (`--port-pose`)
+### The suit stands in the item's own points
 
-There is a second, stronger answer, and it is what the double-click ships when
-the port's own arms-down file is beside it (`MyAvatar_arms_down.glb`, found
-automatically, or `--port-pose <file>`). The build reads that file's skinning -
-points, four joints and weights per point, each joint's inverse bind matrix and
-each node's transform - and puts every point of the suit where the artist's own
-viewer drew it.
-
-It is not an approximation. Measured with a pure-python skinner over the two
-files: the item's **5,294** points equal the export's T-pose `POSITION` to
-**4 microns**, in the same order and the same metres, so the correspondence is
-exact rather than fitted. The scale is the one landmark the two skeletons share,
-the head joint: reference **1.1706 m** to Halo's `bip01 head` at **60.9093
-units**, i.e. **x1.586** or 52.05 units per metre, and the soles are then lifted
-to the floor.
-
-What that costs in shape is measured edge by edge, in the pose, against the
-file: **0.09 mm** at the median, **4.24 mm** at the 95th, **31.18 mm** at worst.
-Every edge inside a plate that rides one bone keeps its length to **x1.000000**
-(2,653 edges); the edges that move are the ones between the pad and the chest,
-and they close by 31 mm - the fold the reference has, and the gap the built
-shoulder used to leave open.
-
-**The head rides the export's own head joint.** The ported head is a different
-mesh from the export's (1,296 points against 648), so no point of it maps; but it
-rides the same joint, and the export's pose drops that joint **20.5 mm** and the
-head mesh **24 mm**. Left where the T-pose drew it the skull stood out of the
-helmet's crown; it is carried by the joint's drop instead and sits 2.2 cm under
-the crown, which is where the reference has it. The joint's **8.48 degree** turn
-is not applied: four degrees of it are about the middle-to-side axis, and a
-single rigid head cannot be both turned and symmetric.
-
-**The suit is made symmetric, because the reference is not.** Measured on the
-export itself, a point stands **27.5 mm** from its own mirror image at the
-median, **78.8 mm** at the 95th and **120.3 mm** at worst - the artist posed each
-arm by hand, and the right leg is 2.5 units further forward than the left. The
-suit therefore ships the same on both sides: every point with an exact mirror
-partner takes its partner's place mirrored, from the +x side, and the points a
-seam weld left without a partner ride the offset of the nearest paired point.
-Measured on the built file by `tools/test_mirror.py`: median **0.002 mm**, p95
-**1.98 mm**, worst **52.10 mm** against a 75 mm bar, **0 of 5,116** vertices over
-it - where the unmirrored reference pose measured 34.95 mm at the median and 287
-mm at worst.
-
-`tools/test_mirror.py` also had to be corrected to do it: it used to choose the
-lateral axis by which one mirrored nearer, and on an asymmetric pose the depth
-axis mirrors nearer (11 mm) than the lateral one (27 mm). It now takes the wider
-of the two axes the model does not stand up.
-
-**The arms turn about the avatar's own joints.** Standing the plates on the
-export exposed the other half of the problem: the suit was in the avatar's pose
-but the bones under it were Master Chief's, and the two skeletons do not put a
-shoulder in the same place. Measured against the export's own posed joints: hip
-**0.00** and head **0.05** units apart, but spine **2.5**, chest **3.9**, neck
-**3.6** and the shoulder **4.4** - so every pauldron hung 4.4 units outboard of
-its pivot and 5.5 below it, and a lifted arm swung it out on a lever the
-reference does not have.
-
-That was measurable in the picture, so it was measured there.
-`tools/test_shoulder_gap.py`'s own camera, its own 80/60 pose, the built blend
-and the avatar's export side wall to side wall:
-
-| | upper body | left box | right box |
-|---|---|---|---|
-| the avatar's own export | 2,653 | 0 | 0 |
-| v307, plates on the reference, bones off it | 17,226 | 7,678 | 5,140 |
-| v316, arm bones on the avatar's joints | **5,804** | **0** | **0** |
-| release bar | 15,065 | 1,614 | 1,614 |
-
-The fit moves the shoulder, elbow and hand pivots onto the avatar's joints, the
-same map the plates take - `(z, x, y)` metres to Halo units, plus the lift that
-stands the soles on the floor. Only the pivot moves: each bone keeps its own
-direction and roll, so Halo's animations still turn a limb about the axis they
-were authored about. One side's joints are mirrored onto the other, because the
-export's artist posed the two arms by hand and fitting each side to its own moved
-the left elbow 4.64 units and the right 6.79 - a suit made symmetric cannot ride
-a skeleton that is not.
-
-Two gates had to be re-derived, not loosened. `tools/test_halo_skin.py` found the
-body and the pauldrons by standing outboard of a ≥90%-spine torso piece; the
-arms-down pose fuses the torso and the legs into one 17,688-point piece and lays
-the pads over the chest's own width (pads at |y| 6.23..10.73, chest 7.46), so both
-locators now use the shoulder joint - geometry, never a weight - which is 5.5
-units from a pad's middle and 10.4 from the nearest thing that is not a pad. The
-collision hull's cut between two overlapping boxes is now made where it leaves
-the fewest points outside both (measured, 3.3% → **0.9%** against the 1% bar),
-and the collision fixture and the leg pin were re-written from this build after
-their own checks passed - the legs' stance is the reference's, 2.0 to 3.3 units
-from the T-pose pin, with closure passing at all 73 heights on each leg.
+v337 does not read an arms-down export. The suit is built from the item's own
+points and stands on Halo's biped; there is no `--port-pose` option in this
+build, and `MyAvatar_arms_down.glb` is not opened even when it sits beside the
+port. The head port still comes from `MyAvatar.glb`, because the item brings a
+face but no head.
 
 ### Fitting the limbs onto Halo's bones (`--fit-limbs`)
 

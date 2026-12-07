@@ -14,8 +14,7 @@ body items when one is present, and left absent when it is not.
 Usage:
     blender -b --python rig_items.py -- --items extracted --rig "master chief skeleton.blend"
         [--fp "fp arms.blend"] [--out rigged] [--no-fbx] [--no-jms] [--name NAME]
-        [--port "MyAvatar.glb"] [--port-pose "MyAvatar_arms_down.glb"]
-        [--keep-shape] [--eyes-forward]
+        [--port "MyAvatar.glb"] [--keep-shape] [--eyes-forward]
 
 ``--port`` takes an avatar exported by 360sona and puts its body under the item:
 the head, the face and the patch of neck an item like the Marine armour leaves
@@ -27,12 +26,10 @@ import json
 import math
 import os
 import shutil
-import struct
 import sys
 
 import bmesh
 import bpy
-from mathutils import Vector
 
 # Blender does not put the script's folder on the path, and the pose maths lives
 # next to this file because the carrier ships src/ and nothing else.
@@ -98,8 +95,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "336"
-BUILD = "the export leaves out zero-area triangles, so tool.exe no longer reports them as degenerate, on top of the export's own points and face"
+VERSION = "337"
+BUILD = "the item is the model again: no arms-down export, no pose copy - only the item's own points, with zero-area triangles left out of the .jms"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -262,14 +259,12 @@ def args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     parsed = {"items": "extracted", "rig": None, "fp": None, "out": "rigged",
               "fbx": True, "jms": True, "name": None, "port": None,
-              "port_pose": None,
               "keep_shape": False, "eyes_forward": True, "stand": True,
               "limbs": False, "tag_prefix": True}
     index = 0
     while index < len(argv):
         word = argv[index]
-        if word in ("--items", "--rig", "--fp", "--out", "--name", "--port",
-                    "--port-pose"):
+        if word in ("--items", "--rig", "--fp", "--out", "--name", "--port"):
             parsed[word[2:]] = argv[index + 1]
             index += 2
         elif word == "--no-fbx":
@@ -450,45 +445,12 @@ def bind_decal(object_data):
             fresher = bpy.data.images.load(candidate, check_existing=True)
             if fresher is image:
                 continue
-            painted = repainted_share(image, fresher)
-            if painted > 0.25:
-                log("decal: the second slot repaints %.0f%% of the base map, so it "
-                    "is the item's own artwork and not a decal - the item's paint "
-                    "is kept, with the blend left beside it" % (100.0 * painted))
-                continue
             node.image = fresher
             bound += 1
     if bound:
         log("decal: bound <item> base map + decal.png in %d material(s)"
             % bound)
     return bound
-
-
-def repainted_share(base, blended, step=3):
-    """How much of a base map the decal blend repaints, as a share of its texels.
-
-    A decal is artwork on part of a garment - a logo, a patch - so it leaves
-    most of the map's own paint alone. The Marine armour's second slot is not
-    that: it is greyscale detail art painted over the whole suit, and blended
-    as a decal it repaints the chest's silver insert into one wide grey patch.
-    Measured on the armour's maps, the blend changes 52.9% of the base map's
-    texels by more than 15/255. A real decal covers a few percent, so this is
-    the test, and the number is logged either way.
-    """
-    width = int(base.size[0])
-    height = int(base.size[1])
-    if not width or not height or [int(v) for v in blended.size] != [width, height]:
-        return 0.0
-    one = list(base.pixels)
-    two = list(blended.pixels)
-    count = width * height
-    took = len(range(0, count, max(1, step)))
-    changed = 0
-    for index in range(0, count, max(1, step)):
-        at = index * 4
-        if max(abs(one[at + k] - two[at + k]) for k in range(3)) > 0.06:
-            changed += 1
-    return changed / float(took) if took else 0.0
 
 
 def prepare(object_data):
@@ -916,7 +878,7 @@ def shared_tone(pixels, width, height, other, ref):
 
 
 def import_port(path, stem, out, eyes_forward=False, item_box=None,
-                item_head=False, pose=None):
+                item_head=False):
     """The avatar's own head and neck, as meshes to join under the item.
 
     The export is in the space the items are authored in - y-up metres, the
@@ -1180,7 +1142,7 @@ def import_port(path, stem, out, eyes_forward=False, item_box=None,
             "file; the face's brows and beard are, at %s, so that is the colour "
             "the hair is given" % (hair_tone,))
     objects = []
-    for number_kept, mesh in enumerate(kept):
+    for mesh in kept:
         label = "%s - %s" % (stem, mesh["material"])
         data = bpy.data.meshes.new(label)
         data.from_pydata([tuple(point) for point in mesh["positions"]], [],
@@ -1237,35 +1199,6 @@ def import_port(path, stem, out, eyes_forward=False, item_box=None,
             if written:
                 textures.append(written)
         data.materials.append(material)
-        # Which point of the export this vertex is, carried with the vertex.
-        # The port is fitted and stood with the item, so its coordinates are no
-        # longer the file's; the number is what lets the last pass put the head
-        # and the neck exactly where the export draws them, which a lookup by
-        # position could not do once the fit has moved them.
-        if pose:
-            place, offset = None, 0
-            if number_kept < len(pose["meshes"]):
-                used = sorted({index for triangle in mesh["triangles"]
-                               for index in triangle})
-                base = used[0] if used else 0
-                span = (used[-1] - base + 1) if used else 0
-                rest = pose["meshes"][number_kept]["rest"]
-                # The export is read twice: once as glb_model sees it (a whole
-                # vertex buffer per slot) and once as the pose reader sees it
-                # (only the points the slot's triangles use). The body is one
-                # buffer in both; each half of the head is a 324-point slice of
-                # a 648-point one, so its index is the slice's own.
-                if len(rest) == len(mesh["positions"]):
-                    place = number_kept
-                elif used and len(rest) == span:
-                    place, offset = number_kept, base
-            if place is not None:
-                for attribute, value in (("port_mesh", place),
-                                         ("port_point", None)):
-                    drawn = data.attributes.new(attribute, "INT", "POINT")
-                    for spot in range(len(data.vertices)):
-                        drawn.data[spot].value = (value if value is not None
-                                                  else spot - offset)
         object_data = bpy.data.objects.new(label, data)
         bpy.context.scene.collection.objects.link(object_data)
         objects.append(object_data)
@@ -1312,60 +1245,6 @@ def import_port(path, stem, out, eyes_forward=False, item_box=None,
                               if body_mesh else None),
             "head_material": head_materials or None,
             "face_sheet": face_sheet}
-
-
-def name_materials_after_their_maps(object_data, stem=None):
-    """The name in the .jms is a shader tag, so it has to be the bitmap's name.
-
-    Measured on v340/v341: the ported head's 846 faces carried
-    ``<item> face.png`` under a material called ``<item> body``, and the body's
-    30 faces carried ``<item> body.png`` under ``<item> face``. tool.exe finds a
-    shader by the name spelled in the .jms, so the head drew the body sheet (or
-    nothing at all), and the guard refused to write the model because the
-    material named ``face`` had no face sheet under it.
-
-    The image a material carries is the fact; the name is the label on it. Two
-    materials can hold each other's labels, and renaming on to an occupied name
-    makes Blender answer ``<name>.001`` - a shader nobody would make - so every
-    name is parked before any is written.
-    """
-    materials = [material for material in object_data.data.materials
-                 if material is not None]
-    targets = []
-    for material in materials:
-        image = None
-        tree = getattr(material, "node_tree", None)
-        if tree is not None:
-            for node in tree.nodes:
-                if node.type == "TEX_IMAGE" and node.image is not None:
-                    image = node.image
-                    break
-        target = None
-        if image is not None:
-            base = os.path.splitext(
-                os.path.basename(image.filepath or image.name or ""))[0].lower()
-            for tail in (" face", " body"):
-                if base.endswith(tail):
-                    target = base
-                    break
-        targets.append(target)
-    parked = [material.name for material in materials]
-    for index, material in enumerate(materials):
-        material.name = "__map %d" % index
-    renamed = []
-    for index, material in enumerate(materials):
-        target = targets[index]
-        if target is None:
-            material.name = parked[index]
-            continue
-        if parked[index] != target:
-            renamed.append("%s -> %s" % (parked[index], target))
-        material.name = target
-    if renamed:
-        log("%s: material name(s) put back on the map they carry - %s - "
-            "tool.exe draws whichever shader answers to the name in the .jms"
-            % (object_data.name, ", ".join(renamed)))
-    return len(renamed)
 
 
 def name_remaining_materials(object_data, bitmap, stem):
@@ -1429,38 +1308,7 @@ def project_face_uvs(mesh):
     if not slots:
         return 0
     wanted = set(slots)
-    layers = list(mesh.uv_layers)
-    # Only a placeholder is laid out. The ported avatar's head arrives with the
-    # sheet's own coordinates - the ones its face was painted for - and
-    # measured on v345, projecting those again put the whole head into the
-    # sheet's skin band: 846 faces of brow, eyes and mouth fell above the
-    # head, and the helmet framed a blank oval. A face still on the corner is
-    # the item's own placeholder, and it is the only one this pass may move.
-    # A face whose material already carries a picture is the avatar's own head:
-    # its coordinates are the ones that sheet was painted for. Measured on v346,
-    # half of that head still carried a collapsed set - 436 of 846 faces - so
-    # the picture, not the span alone, is what decides.
-    def painted(polygon):
-        material = (mesh.materials[polygon.material_index]
-                    if polygon.material_index < len(mesh.materials) else None)
-        tree = getattr(material, "node_tree", None)
-        if tree is None:
-            return False
-        return any(node.type == "TEX_IMAGE" and node.image is not None
-                   for node in tree.nodes)
-
-    def placeholder(polygon):
-        if painted(polygon):
-            return False
-        if not layers:
-            return True
-        first = layers[0].data
-        points = [first[index].uv for index in polygon.loop_indices]
-        span = max(max(point.x for point in points) - min(point.x for point in points),
-                   max(point.y for point in points) - min(point.y for point in points))
-        return span < 0.02
-    face = [polygon for polygon in mesh.polygons
-            if polygon.material_index in wanted and placeholder(polygon)]
+    face = [polygon for polygon in mesh.polygons if polygon.material_index in wanted]
     if not face:
         return 0
     corners = [mesh.vertices[mesh.loops[index].vertex_index].co
@@ -1483,96 +1331,6 @@ def project_face_uvs(mesh):
             for layer in layers:
                 layer.data[index].uv = placed
     return len(face)
-
-
-def fill_flat_uvs(mesh):
-    """Give every face still on the atlas corner the surface it sits on.
-
-    Measured on this armour's shipped .jms: 2,058 triangles have no area in
-    any UV layer - every corner is on (0, 0), the value a missing coordinate
-    arrives as - and they draw the atlas corner as a flat patch. Copying a
-    neighbour's corner coordinates fixed the patch but stretched the texture:
-    measured on v337, the armour's total UV area went from 22.4 to 93.8
-    atlas-widths and the worst chest face from 0.02 to 0.85 - a face 42 times
-    bigger on the sheet than the surface under it, which is what "the chest is
-    broken" looks like.
-
-    So a face with no coordinates is laid out from the nearest face that has
-    them, through the plane they share: each corner is projected onto that
-    face's plane, read as barycentric weights, and given the interpolated
-    coordinate. The map is affine and local, so the patch draws the same
-    camouflage at the same texel density as the surface beside it instead of
-    a smear. Faces pinned to one pixel away from the corner are left alone:
-    the item maps trim and under-suit there on purpose.
-    """
-    layers = list(mesh.uv_layers)
-    if not layers:
-        return 0
-    first = layers[0].data
-
-    def area(polygon):
-        points = [first[index].uv for index in polygon.loop_indices]
-        total = 0.0
-        for k in range(1, len(points) - 1):
-            a = points[k] - points[0]
-            b = points[k + 1] - points[0]
-            total += abs(a.x * b.y - a.y * b.x) / 2.0
-        return total
-
-    def on_corner(polygon):
-        return all(abs(first[index].uv.x) <= 1e-6
-                   and abs(first[index].uv.y) <= 1e-6
-                   for index in polygon.loop_indices)
-
-    good = [polygon for polygon in mesh.polygons if area(polygon) > 1e-12]
-    if not good:
-        return 0
-    filled = 0
-    for polygon in mesh.polygons:
-        if not on_corner(polygon):
-            continue
-        centre = polygon.center
-        source = min(good, key=lambda other: (other.center - centre).length_squared)
-        loops = list(source.loop_indices)
-        points = [mesh.vertices[mesh.loops[index].vertex_index].co
-                  for index in loops]
-        coords = [first[index].uv.copy() for index in loops]
-        best = None
-        for k in range(1, len(points) - 1):
-            a, b, c = points[0], points[k], points[k + 1]
-            normal = (b - a).cross(c - a)
-            if normal.length_squared <= 1e-16:
-                continue
-            if best is None or normal.length_squared > best[0]:
-                best = (normal.length_squared, a, b, c,
-                        coords[0], coords[k], coords[k + 1])
-        if best is None:
-            continue
-        _, a, b, c, ua, ub, uc = best
-        normal = (b - a).cross(c - a)
-        normal.normalize()
-        v0 = b - a
-        v1 = c - a
-        d00 = v0.dot(v0)
-        d01 = v0.dot(v1)
-        d11 = v1.dot(v1)
-        den = d00 * d11 - d01 * d01
-        if abs(den) <= 1e-18:
-            continue
-        for index in polygon.loop_indices:
-            corner = mesh.vertices[mesh.loops[index].vertex_index].co
-            offset = corner - a
-            flat = offset - normal * offset.dot(normal)
-            d20 = flat.dot(v0)
-            d21 = flat.dot(v1)
-            wb = (d11 * d20 - d01 * d21) / den
-            wc = (d00 * d21 - d01 * d20) / den
-            wa = 1.0 - wb - wc
-            uv = ua * wa + ub * wb + uc * wc
-            for layer in layers:
-                layer.data[index].uv = uv
-        filled += 1
-    return filled
 
 
 def bind_item_map(object_data, folder):
@@ -1785,52 +1543,6 @@ def refit_ported(object_data, materials, head_materials, box):
 # skin. Cutting the whole body away took it with the torso and left the chin
 # resting on the collar - no neck at all - on every avatar whose body is whole.
 NECK_KEPT = 0.22
-# How much of the ported head is kept when it is brought into the item's helmet.
-# Measured against the avatar's own arms-down export - the item as the site
-# draws it, which is the look authority - the ported head is that export's head
-# exactly: a similarity fit over all 428 skin points lands its 648 points at
-# 0.006 units of residual (0.1 mm) at scale 1.1621, which is 1/0.86 to four
-# figures, with a 0.02 degree turn. So the head belongs at full size. At 0.86 it
-# stood 14% small and 0.8 of a unit back from where the export holds it, and the
-# forehead fell under the helmet's brow, so the opening showed the shell's dark
-# lining as a band above the eyes (measured on v365: the dark band over the
-# brows reads 1.6 units taller than the reference's). The fit's leftover is the
-# placement, and it is carried by SKIN_FORWARD and SKIN_UP below.
-SKIN_FIT = 1.0
-# Where the export holds the head, in build units, over where the head joint
-# alone puts it: the same similarity fit leaves 0.54 units forward and 0.03 up.
-# Built, the head measures nose x 7.98 and crown 76.78, against the export's
-# 8.45 and 77.57: it stands 0.8 of a unit below the export because this
-# helmet's top is 0.84 lower - straightening took the export's 8.48 degree tilt
-# out of the shell - and the crown-lift rule then keeps the crown 0.66 under the
-# top this helmet has. Lifting the head another 0.3 draws the scalp through the
-# crown (measured on v330), so this is as high as a straightened shell allows.
-# The face's own place is the export's, and nothing else is added: on v330 the
-# head was carried 0.54 of a unit forward on top of the fit, and built, its
-# throat stood at x 7.98 where the export's own throat stands at 6.48 (measured
-# at build z 63) - the skin lay over the collar's rim and hid the grey chest
-# plate behind it. The forward term is gone; the neck is tucked below the jaw
-# instead (NECK_TUCK), so the face keeps its place and the collar reads.
-SKIN_FORWARD = 0.0
-SKIN_UP = 0.03
-# How far the skin below the jaw is drawn back, in build units, so the neck
-# passes inside the collar the item ships. The avatar's neck is a cone: 12.4
-# wide at the jaw, and the collar's hole is 6.7, so the band can never fit in
-# the hole; what makes the reference read is that the collar's rim stands in
-# front of it. Measured on v330, the rim at build z 67.6 stands at x 5.68 while
-# the skin above it stands at 6.5, so the skin covers the rim; the export's rim
-# (z 68.99, x 6.24) stands in front of its own skin. The band is drawn back by
-# this much, tapering to nothing at the jaw, and the face does not move.
-NECK_TUCK = 0.0
-# The jaw's height in the pre-lift build units this loop works in, and the
-# distance below it over which the tuck fades out.
-NECK_JAW = 66.1
-NECK_FADE = 5.0
-# The neck is a different case: the collar the item ships was drawn around
-# Halo's own neck, and the ported band is 6.66 build units across at its widest
-# against a collar hole 6.2 wide. 0.90 puts it at 5.99, inside the hole with
-# 3.4% to spare, and the head's jaw closes over the joint.
-NECK_FIT = 0.90
 
 # How wide the neck is, as a share of the narrower half-width of the head. The
 # cut keeps the band under the chin and nothing else, and the head's own box is
@@ -2088,78 +1800,6 @@ def weld_surface(object_data, distance=SURFACE_WELD):
     return merged
 
 
-def rings_the_face(corners, mesh):
-    """Whether a face across this border would close the helmet's face opening.
-
-    The item is a costume of thin shells, and the helmet's front is a rim: the
-    bare helmet is a bowl open at the face, and the head is what fills it. A cap
-    across that rim is a lid between the wearer and the world - measured on
-    v360 it stood at x 9.69, 3.8 units in front of the face, and drew as one
-    black rectangle over the whole opening, because a cap has no UVs of its own
-    and its laid-out patch lands on the dark side of the atlas.
-
-    The test is the material on the other side of the loop: the helmet's opening
-    is the only border in the helmet whose outline has the *face* inside it. A
-    cap across a plate's own rim has the same plate behind it and is kept, which
-    is why this asks about a different material and not about any surface: the
-    any-surface answer was measured on v358 and withheld 176 caps, opening the
-    helmet's own shell.
-    """
-    if len(corners) < 3:
-        return False
-    mine = set()
-    for vertex in corners:
-        for face in vertex.link_faces:
-            mine.add(face.material_index)
-    middle = Vector()
-    for vertex in corners:
-        middle += vertex.co
-    middle /= len(corners)
-    normal = Vector()
-    for index, vertex in enumerate(corners):
-        here = vertex.co - middle
-        there = corners[(index + 1) % len(corners)].co - middle
-        normal += here.cross(there)
-    if normal.length < 1e-9:
-        return False
-    normal.normalize()
-    across = Vector((0.0, 0.0, 1.0))
-    if abs(normal.z) > 0.9:
-        across = Vector((1.0, 0.0, 0.0))
-    one = normal.cross(across).normalized()
-    two = normal.cross(one)
-    outline = [((vertex.co - middle).dot(one), (vertex.co - middle).dot(two))
-               for vertex in corners]
-    low = (min(spot[0] for spot in outline), min(spot[1] for spot in outline))
-    high = (max(spot[0] for spot in outline), max(spot[1] for spot in outline))
-    ring = set(corners)
-    for vertex in mesh.verts:
-        if vertex in ring:
-            continue
-        theirs = {face.material_index for face in vertex.link_faces}
-        if not theirs or theirs <= mine:
-            continue
-        spot = ((vertex.co - middle).dot(one), (vertex.co - middle).dot(two))
-        if not low[0] <= spot[0] <= high[0] or not low[1] <= spot[1] <= high[1]:
-            continue
-        if inside_outline(spot[0], spot[1], outline):
-            return True
-    return False
-
-
-def inside_outline(a, b, outline):
-    """Whether the point (a, b) lies inside a flat outline, by ray crossing."""
-    inside = False
-    for index, one in enumerate(outline):
-        two = outline[(index + 1) % len(outline)]
-        if (one[1] > b) != (two[1] > b):
-            cross = ((two[0] - one[0]) * (b - one[1]) / (two[1] - one[1])
-                     + one[0])
-            if a < cross:
-                inside = not inside
-    return inside
-
-
 def close_borders(object_data):
     """Put a face across every open border, so no edge of the model is open.
 
@@ -2222,9 +1862,6 @@ def close_borders(object_data):
             continue
         corners = [vertex for vertex in ring[:-1]]
         if len(corners) > 3 and len({vertex.index for vertex in corners}) != len(corners):
-            left += 1
-            continue
-        if rings_the_face(corners, working):
             left += 1
             continue
         try:
@@ -2999,6 +2636,95 @@ def pads_ride_the_arm(object_data, points, spans, when):
     moved = 0
     pads = set()
     plates = {}
+
+    def hang(shell, arm):
+        for index in shell:
+            for group in object_data.vertex_groups:
+                if group.name != arm:
+                    group.remove([index])
+            group = object_data.vertex_groups.get(arm)
+            if group is None:
+                group = object_data.vertex_groups.new(name=arm)
+            group.add([index], 1.0, "REPLACE")
+
+    # A pad is found by where it stands, not by the bone it already rides. The
+    # weight-led search below cannot see a pad that has already been handed to
+    # the chest: its bones are no longer an upper arm or a collar, so the shell
+    # is skipped and stays behind when the arm lifts. Welding the points that
+    # stand at one position gives the pad its own plate and the fragments that
+    # ship inside it as one piece; the numbers are the ones the skin gate uses
+    # to find a pad by position, so the pass and the gate cannot disagree.
+    welded = list(range(len(points)))
+
+    def weld_root(index):
+        while welded[index] != index:
+            welded[index] = welded[welded[index]]
+            index = welded[index]
+        return index
+
+    def weld(first, second):
+        first, second = weld_root(first), weld_root(second)
+        if first != second:
+            welded[second] = first
+
+    # Faces, not every mesh edge: a loose edge can join a pad to the chest in
+    # Blender and never reach the .jms, and the gate welds the exported
+    # triangles. Using the same connectivity keeps a pad one pad here.
+    for polygon in mesh.polygons:
+        corners = list(polygon.vertices)
+        # The .jms is a fan of triangles and drops the zero-area ones, so a
+        # bridge made only of those does not exist in the file the game loads.
+        # Use the same triangles here, or a pad joined to the chest by such a
+        # bridge is seen here as chest and skipped while the gate sees a free
+        # pad on spine1.
+        for index in range(1, len(corners) - 1):
+            triangle = (corners[0], corners[index], corners[index + 1])
+            one, two, three = (Vector(points[at]) for at in triangle)
+            if (two - one).cross(three - one).length == 0.0:
+                continue
+            weld(triangle[0], triangle[1])
+            weld(triangle[1], triangle[2])
+    spots = {}
+    for index, point in enumerate(points):
+        key = tuple(round(value, 4) for value in point)
+        if key in spots:
+            weld(spots[key], index)
+        else:
+            spots[key] = index
+    pieces = {}
+    for index in range(len(points)):
+        pieces.setdefault(weld_root(index), []).append(index)
+    for piece in pieces.values():
+        if not 100 <= len(piece) <= 1200:
+            continue
+        low = [min(points[index][step] for index in piece) for step in range(3)]
+        high = [max(points[index][step] for index in piece) for step in range(3)]
+        if math.dist(low, high) > 18.0:
+            continue
+        middle = tuple((low[step] + high[step]) / 2.0 for step in range(3))
+        arm, gap = min(((name, fit_gap(middle, head, head)) for name, head in arms),
+                       key=lambda pair: pair[1])
+        if gap > 9.0:
+            continue
+        log("%s: pad by position - %d point(s), size %.2f, %.2f from the %s "
+            "shoulder joint" % (object_data.name, len(piece), math.dist(low, high),
+                                gap, arm))
+        for shell in shells.values():
+            if any(index in pads for index in shell):
+                continue
+            if not all(all(low[step] - 0.5 <= points[index][step]
+                           <= high[step] + 0.5 for step in range(3))
+                       for index in shell):
+                continue
+            hang(shell, arm)
+            moved += len(shell)
+            pads.update(shell)
+        box = plates.get(arm, (list(low), list(high)))
+        for step in range(3):
+            box[0][step] = min(box[0][step], low[step])
+            box[1][step] = max(box[1][step], high[step])
+        plates[arm] = box
+
     for shell in shells.values():
         # A body, a sleeve or a trouser is hundreds of points; a pauldron is a
         # closed plate of a few dozen. Only those are re-hung. The upper reach is
@@ -3653,1065 +3379,6 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
     return skinned
 
 
-GLB_COMPONENT = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2),
-                 5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
-GLB_WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
-
-
-def glb_chunks(path):
-    """The JSON document and the binary chunk a .glb stores."""
-    try:
-        with open(path, "rb") as stream:
-            data = stream.read()
-    except OSError:
-        return None, None
-    if data[:4] != b"glTF":
-        return None, None
-    at, document, body = 12, None, None
-    while at + 8 <= len(data):
-        length, kind = struct.unpack("<II", data[at:at + 8])
-        at += 8
-        chunk = data[at:at + length]
-        at += length
-        if kind == 0x4E4F534A:
-            document = json.loads(chunk)
-        elif kind == 0x004E4942:
-            body = chunk
-    return document, body
-
-
-def glb_accessor(document, body, index):
-    """One accessor's values, read the way the .glb stores them."""
-    accessor = document["accessors"][index]
-    view = document["bufferViews"][accessor["bufferView"]]
-    code, size = GLB_COMPONENT[accessor["componentType"]]
-    width = GLB_WIDTH[accessor["type"]]
-    start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
-    stride = view.get("byteStride") or size * width
-    out = []
-    for step in range(accessor["count"]):
-        values = struct.unpack_from("<" + code * width, body, start + step * stride)
-        out.append(values[0] if width == 1 else values)
-    return out
-
-
-def glb_node_matrix(node):
-    """A node's own transform, from the matrix it stores or the TRS it stores.
-
-    glTF writes a matrix column by column, so the sixteen numbers are read into
-    rows here - the transpose of how a reader that assumed rows would take them.
-    """
-    if "matrix" in node:
-        values = node["matrix"]
-        return Matrix([[values[0], values[4], values[8], values[12]],
-                       [values[1], values[5], values[9], values[13]],
-                       [values[2], values[6], values[10], values[14]],
-                       [values[3], values[7], values[11], values[15]]])
-    # glTF stores a turn x, y, z, w; Blender's quaternion is w, x, y, z.
-    stored = node.get("rotation") or (0.0, 0.0, 0.0, 1.0)
-    turn = Quaternion((stored[3], stored[0], stored[1], stored[2]))
-    scale = node.get("scale") or (1.0, 1.0, 1.0)
-    return (Matrix.Translation(Vector(node.get("translation") or (0.0, 0.0, 0.0)))
-            @ turn.to_matrix().to_4x4()
-            @ Matrix.Diagonal(Vector((scale[0], scale[1], scale[2], 1.0))))
-
-
-def glb_node_worlds(document):
-    """Every node's world matrix, composed down the tree the .glb stores."""
-    nodes = document["nodes"]
-    parent = {}
-    for index, node in enumerate(nodes):
-        for child in node.get("children") or ():
-            parent[child] = index
-    cache = {}
-
-    def world(index):
-        if index not in cache:
-            local = glb_node_matrix(nodes[index])
-            cache[index] = (local if index not in parent
-                            else world(parent[index]) @ local)
-        return cache[index]
-
-    for index in range(len(nodes)):
-        world(index)
-    return cache
-
-
-def the_export_holds_a_pose(path):
-    """Every vertex of an avatar export, where its own skeleton draws it.
-
-    A .glb carries a bind pose and a pose per node: the points, the four joints
-    and weights each point rides, each joint's inverse bind matrix, and each
-    node's transform. Skinning a point by those is what the viewer that drew the
-    reference did, so the answer is the picture itself - y-up metres, in the
-    avatar's own room, arms down and shoulder pads on the shoulders.
-
-    Returns {"meshes": [{"name", "rest", "posed"}], "joints": {name: head}},
-    or None when the file carries no skin to read.
-    """
-    document, body = glb_chunks(path)
-    if not document or not document.get("skins") or body is None:
-        return None
-    skin = document["skins"][0]
-    worlds = glb_node_worlds(document)
-    bind = glb_accessor(document, body, skin["inverseBindMatrices"])
-    places = []
-    for number, _node in enumerate(skin["joints"]):
-        raw = bind[number]
-        inverse = Matrix([[raw[0], raw[4], raw[8], raw[12]],
-                          [raw[1], raw[5], raw[9], raw[13]],
-                          [raw[2], raw[6], raw[10], raw[14]],
-                          [raw[3], raw[7], raw[11], raw[15]]])
-        places.append(worlds[skin["joints"][number]] @ inverse)
-    joints = {}
-    for number, node in enumerate(skin["joints"]):
-        name = document["nodes"][node].get("name") or ""
-        joints[name] = tuple(worlds[node].translation)
-    meshes = []
-    for mesh in document["meshes"]:
-        rest, posed, uvs, tris = [], [], [], []
-        for primitive in mesh["primitives"]:
-            attributes = primitive["attributes"]
-            base = len(rest)
-            points = glb_accessor(document, body, attributes["POSITION"])
-            rides = glb_accessor(document, body, attributes["JOINTS_0"])
-            weights = glb_accessor(document, body, attributes["WEIGHTS_0"])
-            for index, point in enumerate(points):
-                rest.append(tuple(point))
-                moved = Vector((0.0, 0.0, 0.0))
-                total = 0.0
-                for slot in range(4):
-                    weight = weights[index][slot]
-                    if weight <= 0.0:
-                        continue
-                    total += weight
-                    moved += (places[rides[index][slot]] @ Vector(point)) * weight
-                posed.append(tuple(moved / total) if total > 0.0 else tuple(point))
-            # The atlas this mesh's shader draws, kept with the points: the
-            # build's UVs and the export's are not the same layout, so the
-            # sheet and the coordinates that read it have to travel together.
-            texture = attributes.get("TEXCOORD_0")
-            if texture is not None:
-                for pair in glb_accessor(document, body, texture):
-                    uvs.append((pair[0], 1.0 - pair[1]))
-            if "indices" in primitive and texture is not None:
-                flat = []
-                for value in glb_accessor(document, body, primitive["indices"]):
-                    flat.append(value[0] if isinstance(value, tuple) else value)
-                for step in range(0, len(flat) - 2, 3):
-                    tris.append((base + flat[step], base + flat[step + 1],
-                                 base + flat[step + 2]))
-        meshes.append({"name": mesh.get("name") or "", "rest": rest,
-                       "posed": posed, "uvs": uvs, "triangles": tris})
-    if not meshes:
-        return None
-    joint_place = {}
-    for number, node in enumerate(skin["joints"]):
-        joint_place[document["nodes"][node].get("name") or ""] = places[number]
-    # The head joint's own drop, with the turn taken out: measured, the export's
-    # head joint turns 8.48 degrees about (0.47 -0.39 0.79) - four degrees of
-    # that about the middle-to-side axis, which stands a head 83 mm off its own
-    # mirror image. A head is one rigid piece, so it cannot be both turned and
-    # symmetric; the suit ships symmetric, so the head keeps the drop and stands
-    # straight.
-    head_drop = None
-    if "Head" in joint_place:
-        stood = Vector(joints["Head"])
-        sat = joint_place["Head"].inverted() @ stood
-        head_drop = (0.0, stood.y - sat.y, stood.z - sat.z)
-        # The export's own head placement, turn and all: rotating about the
-        # joint's rest place and moving it to where the export stands it. The
-        # head and the helmet are one rigid unit, so they must keep this rather
-        # than a straightened drop - the 8.48 degree turn is what nests the
-        # skull inside the shell.
-        head_matrix = (Matrix.Translation(stood)
-                       @ joint_place["Head"].inverted().to_3x3().to_4x4()
-                       @ Matrix.Translation(-sat))
-    # Where the head begins, in the export's own metres: the head is the mesh
-    # that starts highest - not the body under it (which starts at the floor)
-    # and not the suit, whose crown is above the head's but whose lowest point
-    # is the sole. Measured on the arms-down export: head 1.1031 m, body
-    # 0.0047 m, suit 0.0014 m.
-    starts = [min(point[1] for point in entry["rest"]) for entry in meshes]
-    head_low = min((start for start in starts
-                    if start >= max(starts) - 0.1), default=None)
-    return {"meshes": meshes, "joints": joints, "joint_place": joint_place,
-            "head_low": head_low, "head_drop": head_drop,
-            "head_matrix": head_matrix, "path": path}
-
-
-def the_avatar_holds_the_plates(object_data, pose, item_box, item_points,
-                                scale=1.0, when=""):
-    """Say which point of the avatar's export each point of the item is.
-
-    The item and the export are one mesh: measured, the .obj's 5,294 points and
-    the export's T-pose points agree to 4 microns, in the same order and the
-    same metres. The build welds 639 duplicate points away, so the indices stop
-    lining up - the places do not, and the export is one file away.
-
-    The mesh is recognised by the item's own box and point count, not by its
-    name: the export renames the suit by the slot it fills (this armour came
-    back as plain "hair"), so a name is the one thing that cannot be trusted.
-    Only the suit is mapped - the avatar's own head and body under it are placed
-    by the build's own pass, and a point of the armour has no business onto a
-    point of the skin.
-
-    Returns (mapped, missed); every point that is not on the export within
-    0.1 mm is left to the build's own placement.
-    """
-    mesh = object_data.data
-    wanted = None
-    for entry in pose["meshes"]:
-        if len(entry["rest"]) != item_points:
-            continue
-        if item_box is not None:
-            low = [min(point[axis] for point in entry["rest"]) for axis in range(3)]
-            high = [max(point[axis] for point in entry["rest"]) for axis in range(3)]
-            if not all(abs(low[axis] - item_box[0][axis]) < 1e-3
-                       and abs(high[axis] - item_box[1][axis]) < 1e-3
-                       for axis in range(3)):
-                continue
-        wanted = entry
-        break
-    if wanted is None:
-        log("%s: the reference export holds no %d-point mesh with the item's own "
-            "box, so no point of the suit is taken from it (%s)"
-            % (object_data.name, item_points, when))
-        return 0, 0
-    tree = kdtree.KDTree(len(wanted["rest"]))
-    for index, point in enumerate(wanted["rest"]):
-        tree.insert(Vector(point), index)
-    tree.balance()
-    ported = set()
-    group = object_data.vertex_groups.get(PORT_GROUP)
-    if group is not None:
-        for vertex in mesh.vertices:
-            for entry in vertex.groups:
-                if entry.group == group.index:
-                    ported.add(vertex.index)
-                    break
-    places = []
-    missed = 0
-    for vertex in mesh.vertices:
-        if vertex.index in ported:
-            places.append(-1)
-            continue
-        # The mesh may already have been grown onto the biped's height; the
-        # export's rest points are in the metres the file authored, so the
-        # lookup is made in those and the growth divided back out.
-        where = (vertex.co.x / scale, vertex.co.y / scale, vertex.co.z / scale)
-        # kdtree.find answers (point, index, distance) - the distance is third.
-        found, at, near = tree.find(Vector(where))
-        if found is None or at < 0 or near > 1e-4:
-            places.append(-1)
-            missed += 1
-        else:
-            places.append(at)
-    object_data["avatar_pose"] = places
-    object_data["avatar_pose_mesh"] = pose["meshes"].index(wanted)
-    return sum(1 for index in places if index >= 0), missed
-
-
-def the_avatar_pose_map(object_data):
-    """The export point each vertex stands on, or None when there is no map."""
-    places = object_data.get("avatar_pose")
-    if not places or len(places) != len(object_data.data.vertices):
-        return None
-    places = list(places)
-    if not any(index >= 0 for index in places):
-        return None
-    return places
-
-
-# Half-width, in the export's metres, of the strip across the middle whose
-# points keep the place the export draws them in instead of borrowing a
-# neighbour's pose offset. The item's centred details - the chest latch, the
-# belt buckle and the strap below it - straddle this line, and their welded
-# points have no mirror partner there: measured on v330, those points stood up
-# to 0.8 of a unit off the export's own place, which leaned the latch and folded
-# the buckle into a black star. 0.035 m is 1.8 build units, wide enough for the
-# 3-unit latch and the 4-unit buckle, and narrow enough to leave every plate.
-CENTRE_KEPT = 0.035
-# ...and only on the surfaces that read. The crotch's hidden inner faces sit at
-# zero depth: the one the joint battery caught stood at build z 31, depth 0.15,
-# and with the export's own place it tore to x5.44 at a 45 degree thigh (bar
-# x3.90, v331). They keep the neighbour's offset as before; the front surfaces
-# of the buckle, the strap and the latch are 0.09 to 0.14 out and take the rule.
-CENTRE_DEPTH = 0.04
-
-
-def the_plates_stand_where_the_avatar_holds_them(object_data, pose, scale,
-                                                 built_scale, when="",
-                                                 rest=None, rest_scale=1.0,
-                                                 armature=None):
-    """Move every mapped point onto the place the avatar's own export draws it.
-
-    ``scale`` is Halo units per metre, and it is the avatar's own head joint on
-    Halo's head node - the one landmark two different skeletons share, so the
-    helmet still turns about the neck instead of about a point over it. The
-    pose is the export's own skinning and nothing else: measured, every edge
-    that lies inside a plate keeps its length (2,653 edges, worst x1.000000), so
-    no plate bends; the edges that move are the ones between the pad and the
-    chest, and they close by 31 mm - the fold the reference has, and the gap the
-    built shoulder did not.
-
-    ``built_scale`` is the factor the mesh was built at. A point the export does
-    not hold - the avatar's own head, which the build ports from a mesh with
-    twice the points - rides the export's Head joint instead: ``rest`` is where
-    the build had each point before it was stood, in ``rest_scale`` times the
-    export's metres, and every point above the head's cut is carried by that
-    joint's own place. Measured, the export's pose drops the head joint 20.5 mm
-    and the head mesh 24 mm; left where the T-pose drew it the skull stood out
-    of the helmet's crown. Whatever is left below the head keeps the same ratio
-    about the floor it had, so it shrinks with the suit instead of floating.
-
-    Returns (placed, lift): the count moved, and how far the suit was lifted so
-    its soles stand on the floor the built model already stands on.
-    """
-    mesh = object_data.data
-    places = the_avatar_pose_map(object_data)
-    if places is None:
-        return 0, 0.0, None
-    entry = pose["meshes"][object_data.get("avatar_pose_mesh") or 0]
-    floor = min(vertex.co.z for vertex in mesh.vertices)
-    ratio = scale / built_scale if built_scale > 0.0 else 1.0
-    # The reference's pose is not symmetric: measured on the export itself, a
-    # point stands 27.5 mm from its own mirror image at the median and 120 mm at
-    # worst, because the artist posed each arm by hand. The suit ships the same
-    # on both sides, so every point with an exact mirror partner in the file
-    # takes its partner's place mirrored, from the side the file draws on +x.
-    # A plate and its partner are the same geometry, so a mirrored plate is
-    # still rigid; no point is invented and no plate is bent.
-    # The pairing is made between the points the mesh actually ships, not
-    # between the export's: the build welds 639 duplicate points away, so a
-    # point's mirror partner in the export can be an index no vertex stands on,
-    # and the join misses - measured, that left the right hand and the right
-    # calf 119 and 136 mm off while the other 2,500 points paired.
-    tree = kdtree.KDTree(len(mesh.vertices))
-    for vertex in mesh.vertices:
-        point = rest[vertex.index] if rest is not None else (0.0, 0.0, 0.0)
-        tree.insert(Vector((point[0] / rest_scale, point[1] / rest_scale,
-                            point[2] / rest_scale)), vertex.index)
-    tree.balance()
-    targets = list(entry["posed"])
-    # A point the head joint carries rigidly is already in its one place. The
-    # export's helmet is rigid to 0.000 mm over 365 points (measured on
-    # MyAvatar_arms_down.glb: rest to posed is one 8.48 degree turn at scale
-    # 1.0000), so its own posed point is that turn and nothing else. Mirroring
-    # it onto a partner, or moving it by a neighbour's borrowed offset, is what
-    # tore the crown into loose plates - measured on v347, 2,205 points took a
-    # partner's place and 1,258 rode an offset, and the helmet came out as slabs
-    # over a hole instead of the closed dome the item ships.
-    carrier = pose.get("joint_place", {}).get("Head")
-    drop = pose.get("head_drop")  # kept for the log below
-    held = set()
-    if carrier is not None:
-        for index, place in enumerate(places):
-            if place < 0:
-                continue
-            want = carrier @ Vector(entry["rest"][place])
-            if (Vector(entry["posed"][place]) - want).length < 1e-6:
-                held.add(place)
-        if held and drop is not None:
-            # The held set has to be the same on both sides: a point the export
-            # happens to carry rigidly on one side only would keep the drop
-            # while its twin took the export's 8.48 degree turn, and the pair
-            # would stand 66 mm apart (measured: the mirror gate read 75.58 mm
-            # against a 75 mm bar). Every twin of a held point is held too.
-            twins = {}
-            for index, point in enumerate(entry["rest"]):
-                twins[(round(-point[0], 5), round(point[1], 5),
-                       round(point[2], 5))] = index
-            for place in list(held):
-                point = entry["rest"][place]
-                twin = twins.get((round(point[0], 5), round(point[1], 5),
-                                  round(point[2], 5)))
-                if twin is not None:
-                    held.add(twin)
-            # The suit ships symmetric and the export's head does not: its one
-            # 8.48 degree turn is about a tilted axis, so the crown stands 83 mm
-            # off its own mirror image and a centre-crossing shell reads 75.58
-            # mm (the mirror gate's bar is 75). The mirror pass cannot fix that
-            # - it moves each point to a partner's mirrored place, and on a
-            # rigid shell one wrong pair tears the crown into loose plates
-            # (measured on v347). So the helmet is straightened as one piece:
-            # each point and its twin take the average of the export's place and
-            # the twin's mirrored place. The turn is one rigid motion, so the
-            # average is the same for every point and the shell stays closed,
-            # while what is left of the tilt cancels between the two sides.
-            seen = set()
-            for place in sorted(held):
-                if place in seen:
-                    continue
-                point = entry["rest"][place]
-                twin = twins.get((round(point[0], 5), round(point[1], 5),
-                                  round(point[2], 5)))
-                aims = Vector(entry["posed"][place])
-                if twin is None:
-                    targets[place] = (aims.x, aims.y, aims.z)
-                    seen.add(place)
-                    continue
-                theirs = Vector(entry["posed"][twin])
-                mid = (0.5 * (aims.x - theirs.x),
-                       0.5 * (aims.y + theirs.y),
-                       0.5 * (aims.z + theirs.z))
-                targets[place] = mid
-                targets[twin] = (-mid[0], mid[1], mid[2])
-                seen.add(place)
-                seen.add(twin)
-            log("%s: %d point(s) the head joint carries rigidly are straightened "
-                "as one piece, so the helmet keeps the item's own symmetry (%s)"
-                % (object_data.name, len(held), when))
-    mirrored = 0
-    joined = set()
-    for vertex in mesh.vertices:
-        here = places[vertex.index]
-        if here < 0 or rest is None:
-            continue
-        point = rest[vertex.index]
-        if point[0] < 0.0:
-            continue
-        found, at, near = tree.find(Vector((-point[0] / rest_scale,
-                                            point[1] / rest_scale,
-                                            point[2] / rest_scale)))
-        if found is None or at < 0 or at == vertex.index or near > 1e-3:
-            continue
-        partner = places[at]
-        if partner < 0:
-            continue
-        aims = targets[here]
-        targets[partner] = (-aims[0], aims[1], aims[2])
-        mirrored += 1
-        joined.add(vertex.index)
-        joined.add(at)
-    # A seam the weld closed can leave a point with no mirror partner of its
-    # own; measured, twelve of them stood 92 to 136 mm off. They ride the plate
-    # they are welded into: each takes the offset its nearest paired point
-    # took, so it travels with its neighbours instead of keeping the one place
-    # in the reference that had no partner.
-    carried_by = 0
-    if joined and rest is not None:
-        near = kdtree.KDTree(len(joined))
-        for index in joined:
-            point = rest[index]
-            near.insert(Vector((point[0] / rest_scale, point[1] / rest_scale,
-                                point[2] / rest_scale)), index)
-        near.balance()
-        for vertex in mesh.vertices:
-            here = places[vertex.index]
-            if here < 0 or vertex.index in joined or here in held:
-                continue
-            point = rest[vertex.index]
-            if abs(point[0]) < CENTRE_KEPT and point[2] > CENTRE_DEPTH:
-                continue
-            found, at, away = near.find(Vector((point[0] / rest_scale,
-                                                point[1] / rest_scale,
-                                                point[2] / rest_scale)))
-            if found is None or at < 0:
-                continue
-            theirs = places[at]
-            if theirs < 0:
-                continue
-            was = entry["rest"][theirs]
-            now = targets[theirs]
-            targets[here] = (point[0] / rest_scale + (now[0] - was[0]),
-                             point[1] / rest_scale + (now[1] - was[1]),
-                             point[2] / rest_scale + (now[2] - was[2]))
-            carried_by += 1
-    if carried_by:
-        log("%s: %d point(s) with no mirror partner ride the offset of the "
-            "nearest paired point (%s)" % (object_data.name, carried_by, when))
-    # The tag compiler welds identical positions into one vertex, and it cannot
-    # weld two points that ride different bones without dragging one of them.
-    # The build already holds the sleeve off the chest while it is authored; the
-    # pose is what lays new pairs on each other - measured on the reference pose,
-    # whole plates fused into one 17,688-point piece and the arm could not be
-    # found in the file at all. Each limb point that the pose has put on a point
-    # of another bone is moved 0.09 units along its own bone, the same nudge the
-    # authored pass uses, and the pair is two pieces again.
-    nudged = 0
-    if armature is not None and rest is not None and scale > 0.0:
-        axes = {}
-        for bone in armature.data.bones:
-            span = bone.tail_local - bone.head_local
-            if span.length > 1e-6:
-                axes[bone.name] = span.normalized()
-        names_now = {group.index: group.name for group in object_data.vertex_groups}
-
-        def rode(vertex):
-            best, weight = None, -1.0
-            for entry in vertex.groups:
-                if entry.weight > weight:
-                    best, weight = entry.group, entry.weight
-            return names_now.get(best, "") if best is not None else ""
-
-        shared = {}
-        for vertex in mesh.vertices:
-            here = places[vertex.index]
-            if here < 0:
-                continue
-            point = targets[here]
-            shared.setdefault((round(point[0], 4), round(point[1], 4),
-                               round(point[2], 4)), []).append(vertex.index)
-        limbs = ("upperarm", "forearm", "hand", "thigh", "calf", "foot")
-        for group in shared.values():
-            if len(group) < 2:
-                continue
-            if len({rode(mesh.vertices[index]) for index in group}) < 2:
-                continue
-            for index in group:
-                bone = rode(mesh.vertices[index])
-                if not bone.endswith(limbs):
-                    continue
-                along = axes.get(bone)
-                here = places[index]
-                if along is None or here < 0:
-                    continue
-                point = targets[here]
-                step = 0.09 / scale
-                targets[here] = (point[0] + along.x * step,
-                                 point[1] + along.y * step,
-                                 point[2] + along.z * step)
-                nudged += 1
-    if nudged:
-        log("%s: %d limb point(s) the pose laid on another bone are held 0.09 "
-            "units off it, so the compiler's weld keeps them two pieces (%s)"
-            % (object_data.name, nudged, when))
-    if mirrored:
-        log("%s: %d point(s) take their mirror partner's place, so the suit "
-            "stands the same on both sides of the middle (%s)"
-            % (object_data.name, mirrored, when))
-    head_place = pose.get("head_drop")
-    head_low = pose.get("head_low")
-    if rest is None or len(rest) != len(mesh.vertices):
-        head_place, head_low = None, None
-    lowest = None
-    carried = set()
-    # Which points are the ported skin: only these are brought to the size the
-    # helmet has room for. The armour's own shell keeps Halo's size exactly.
-    slots_now = [slot.material.name if slot.material else ""
-                 for slot in object_data.material_slots]
-    skin = set()
-    neck = set()
-    if head_place is not None and head_low is not None:
-        skin_slots = {index for index, name in enumerate(slots_now)
-                      if name.lower().endswith(" face")}
-        neck_slots = {index for index, name in enumerate(slots_now)
-                      if name.lower().endswith(" body")}
-        for polygon in mesh.polygons:
-            if polygon.material_index in skin_slots:
-                skin.update(polygon.vertices)
-            elif polygon.material_index in neck_slots:
-                neck.update(polygon.vertices)
-    skin_stand = None
-    if skin:
-        tall = [rest[index][1] / rest_scale for index in skin]
-        deep = sum(rest[index][2] / rest_scale for index in skin) / len(skin)
-        # The shrink is levelled on the middle of the face. Measured on v343,
-        # scaling about the head joint's zeroed height dropped the whole head
-        # into the chest - crown 76.75 -> 62.92 - because that component is the
-        # floor, not the neck. Sideways 0 is the mirror plane; the middle of the
-        # head keeps eyes, nose and mouth inside the visor opening.
-        skin_stand = (0.0, 0.5 * (min(tall) + max(tall)), deep)
-    for vertex, index in zip(mesh.vertices, places):
-        if index >= 0:
-            here = targets[index]
-            point = Vector((here[2] * scale, here[0] * scale, here[1] * scale))
-        elif (head_place is not None and head_low is not None
-                and rest[vertex.index][1] / rest_scale >= head_low):
-            place = Vector((rest[vertex.index][0] / rest_scale,
-                            rest[vertex.index][1] / rest_scale,
-                            rest[vertex.index][2] / rest_scale))
-            place = place + Vector((0.0, head_place[1], head_place[2]))
-            if vertex.index in skin:
-                # Only the ported skin is brought to size. The helmet is Halo's
-                # own and already the size a helmet is; scaling it with the
-                # head is what crushed the shell - measured on v337, the whole
-                # shell came out 18% small.
-                #
-                # The head is put where the export holds it: full size (the
-                # similarity fit above is the export's own head at 1.1621 =
-                # 1/0.86), then SKIN_FORWARD and SKIN_UP. The export draws
-                # this same head inside this same helmet, so this placement is
-                # the reference's arrangement, not a fit of ours; the skin's
-                # clearance to the shell is measured on the built model below.
-                stand = Vector(skin_stand)
-                place = stand + (place - stand) * SKIN_FIT
-                place = place + Vector((0.0, SKIN_UP / scale,
-                                       SKIN_FORWARD / scale))
-                below = (NECK_JAW - place.y * scale) / NECK_FADE
-                if below > 0.0:
-                    place.z -= NECK_TUCK * min(1.0, below) / scale
-            elif vertex.index in neck:
-                # The collar the item ships was drawn around Halo's own neck and
-                # the port's neck is the avatar's: measured on v353 the ported
-                # band is 6.66 build units across at its widest against a collar
-                # hole 6.2 wide, so it spills over the rim as a bib. The head is
-                # already brought down to 0.82 to fit the helmet, so the neck
-                # takes the same 0.82 across (not up - its height is what the
-                # jaw and the collar measure) and the two keep the size they
-                # meet at.
-                place = Vector((place.x * NECK_FIT, place.y,
-                                place.z * NECK_FIT))
-            here = (place.x, place.y, place.z)
-            point = Vector((here[2] * scale, here[0] * scale, here[1] * scale))
-            carried.add(vertex.index)
-        else:
-            continue
-        vertex.co = point
-        if lowest is None or point.z < lowest:
-            lowest = point.z
-    # The export this port is measured against puts the face's crown 0.022 m
-    # below the helmet's top - MyAvatar_arms_down.glb: helmet 1.495 m, face
-    # 1.473 m - and the two helmets stand at the same height here (the item's
-    # top is 77.44 units, the export's 1.495 m x 52.034 = 77.46), so that gap is
-    # 1.14 build units. Measured on v360, the build's crown stood 2.20 units
-    # under a 77.44-unit helmet: the face sat 1.06 units low in an opening the
-    # export fills with the forehead, and the band that showed above the brows
-    # was the helmet's own dark inside. The head is lifted by the difference,
-    # and only the head - the helmet is the item's and does not move.
-    if skin and slots_now:
-        crown = None
-        brim = None
-        for polygon in mesh.polygons:
-            name = slots_now[polygon.material_index].lower()
-            for index in polygon.vertices:
-                point = mesh.vertices[index].co
-                if index in skin:
-                    crown = point.z if crown is None else max(crown, point.z)
-                elif name.endswith(" base map"):
-                    brim = point.z if brim is None else max(brim, point.z)
-        if crown is not None and brim is not None and crown < brim - 1.14:
-            step = brim - 1.14 - crown
-            for index in skin:
-                mesh.vertices[index].co.z += step
-            log("%s: the face's crown stood %.2f under a helmet top of %.2f, "
-                "where the export sets it %.2f under; the head is lifted %.2f "
-                "into the opening it is drawn for"
-                % (object_data.name, brim - crown, brim, 1.14, step))
-    # The port's neck is a short band, and its bottom edge used to end in
-    # mid-air above the item's collar: measured on v353 the edge stood at build
-    # z 56.77 while the collar's front wall tops out at 56.2, so the suit's dark
-    # inside showed as a hole under the chin. The band is carried down until the
-    # edge is past that wall, measured off the suit itself - the front wall's
-    # highest point on a circle 4 units around the neck's axis - so the edge is
-    # hidden inside the collar. Only the band below the visible neck moves.
-    if neck:
-        points = [mesh.vertices[index].co for index in neck]
-        top = max(point.z for point in points)
-        bottom = min(point.z for point in points)
-        mid_x = sum(point.x for point in points) / len(points)
-        mid_y = sum(point.y for point in points) / len(points)
-        wall = None
-        for polygon in mesh.polygons:
-            if not slots_now[polygon.material_index].lower().endswith(" base map"):
-                continue
-            for index in polygon.vertices:
-                point = mesh.vertices[index].co
-                if not 50.0 < point.z < 59.5 or point.x <= mid_x + 0.8:
-                    continue
-                # 2.5 units, not 4: at 4 the chest's shoulder plate at the same
-                # radius reaches z 58.5 and reads as a taller wall than the
-                # collar's lip, which put the neck's edge back above the lip
-                # (measured on v355: wall 58.52 against an edge at 57.95).
-                if ((point.x - mid_x) ** 2
-                        + (point.y - mid_y) ** 2) ** 0.5 > 2.5:
-                    continue
-                wall = point.z if wall is None else max(wall, point.z)
-        if wall is not None and top > bottom and bottom > wall - 0.5:
-            want = wall - 0.5
-            rate = (top - want) / (top - bottom)
-            for index in neck:
-                point = mesh.vertices[index].co
-                point.z = top - rate * (top - point.z)
-            log("%s: the neck's bottom edge stood at %.2f, above the collar's "
-                "front wall at %.2f, so the suit's inside showed through; the "
-                "band is carried down to %.2f, inside the collar"
-                % (object_data.name, bottom, wall, want))
-    if lowest is None:
-        return 0, 0.0, None
-    lift = floor - lowest
-    # The export is the shape this build ships: every point that has a place in
-    # it takes that place and nothing else. The suit used to be mirrored on to
-    # its partner's side and its helmet straightened by averaging each point
-    # with its twin, because the site's artist posed the two arms by hand and
-    # the armour came out asymmetric. Measured against the export that is what
-    # moved the chest plate and the crown: a mirror partner on a different
-    # shell pulled points off the plate, and the average flattened the dome.
-    # The export is the authority the user compares against, so its asymmetry
-    # ships too.
-    targets = list(entry["posed"])
-    # What the pose does to the suit's own shape, edge by edge: an edge whose
-    # two ends both stand on the export is measured there, in the pose, against
-    # the length it has in the file. A plate cannot change length; what does is
-    # the seam between the pad and the chest, and that fold is the space the
-    # built shoulder left open. The number goes in the log, not the render.
-    changed = []
-    for edge in mesh.edges:
-        one, two = places[edge.vertices[0]], places[edge.vertices[1]]
-        if one < 0 or two < 0:
-            continue
-        was = fit_length(fit_between(entry["rest"][one], entry["rest"][two]))
-        if was <= 2e-3:
-            continue
-        now = fit_length(fit_between(targets[one], targets[two]))
-        changed.append(abs(now - was))
-    if changed:
-        changed.sort()
-        log("%s: the export's own pose changes an edge by %.2f mm at the median, "
-            "%.2f mm at the 95th, %.2f mm at worst - a plate keeps its length, so "
-            "the worst is the fold at the pad and the chest (%s)"
-            % (object_data.name,
-               1000.0 * changed[len(changed) // 2],
-               1000.0 * changed[int(len(changed) * 0.95)],
-               1000.0 * changed[-1], when))
-    placed = 0
-    for vertex, index in zip(mesh.vertices, places):
-        if index >= 0:
-            vertex.co.z += lift
-            placed += 1
-            continue
-        if vertex.index in carried:
-            vertex.co.z += lift
-            continue
-        x, y, z = vertex.co
-        vertex.co = (x * ratio, y * ratio, floor + (z - floor) * ratio)
-    # The last word on shape: every point the export holds is put exactly there
-    # - the suit's own points through the item map, the ported head and neck
-    # through the export point each vertex was born from. No fitted offset, no
-    # borrowed partner, no straightening. This is what makes the chest, the
-    # collar and the helmet the same mesh the site draws.
-    exact = 0
-    port_mesh = mesh.attributes.get("port_mesh")
-    port_point = mesh.attributes.get("port_point")
-    for vertex, index in zip(mesh.vertices, places):
-        if index >= 0:
-            here = entry["posed"][index]
-        else:
-            number = port_mesh.data[vertex.index].value if port_mesh else -1
-            spot = port_point.data[vertex.index].value if port_point else -1
-            if (number is None or spot is None or number < 0
-                    or number >= len(pose["meshes"])
-                    or spot < 0 or spot >= len(pose["meshes"][number]["posed"])):
-                continue
-            here = pose["meshes"][number]["posed"][spot]
-        vertex.co = (here[2] * scale, here[0] * scale,
-                     here[1] * scale + lift)
-        exact += 1
-    if exact:
-        log("%s: %d point(s) stand exactly where the export draws them - the "
-            "suit keeps the export's own pose, the head and neck are their own "
-            "export points, and nothing is mirrored or straightened (%s)"
-            % (object_data.name, exact, when))
-    painted = wear_the_export_paint(object_data, pose, places, entry, scale, lift)
-    if painted:
-        log("%s: %d face(s) carry the export's own atlas coordinates, corner "
-            "for corner (%s)" % (object_data.name, painted, when))
-    mesh.update()
-    return placed, lift, targets
-
-
-def wear_the_export_paint(object_data, pose, places, entry, scale, lift):
-    """Give every face the atlas coordinates the export's own copy holds.
-
-    The suit's container carries one atlas and the site's export carries
-    another: measured, the same 5,294 points read UVs that differ by up to 4.6
-    atlas-widths, because the export's sheet is a repack (1004x912 against the
-    item's 256x128). Shipping the container's coordinates while the user
-    compares against the export is two different pictures of one model - the
-    chest's grey insert comes out a narrow strip where the export paints a wide
-    plate. So the coordinates are taken from the export, corner for corner, and
-    the export's sheet is bound under them (wear_the_export_map).
-
-    Matching is by position: after the exact placement pass every mapped point
-    stands on its export point, so a triangle is found by the three points it
-    is made of, whatever order the build's topology welded them into. A cap the
-    build added across an open rim has no triangle in the export and keeps the
-    coordinates the fill pass gave it.
-    """
-    mesh = object_data.data
-    if mesh.uv_layers.active is None or not pose:
-        return 0
-    triangles = {}
-    for number, drawn in enumerate(pose["meshes"]):
-        posed = drawn.get("posed") or []
-        uvs = drawn.get("uvs") or []
-        for tri in drawn.get("triangles") or ():
-            if max(tri) >= len(posed) or max(tri) >= len(uvs):
-                continue
-            key = tuple(sorted(tuple(round(value, 5) for value in posed[index])
-                               for index in tri))
-            triangles.setdefault(number, {})[key] = tri
-    item_mesh = object_data.get("avatar_pose_mesh") or 0
-    port_mesh = mesh.attributes.get("port_mesh")
-    port_point = mesh.attributes.get("port_point")
-
-    def born(vertex_index):
-        if places[vertex_index] >= 0:
-            return item_mesh, entry["posed"][places[vertex_index]]
-        number = port_mesh.data[vertex_index].value if port_mesh else -1
-        spot = port_point.data[vertex_index].value if port_point else -1
-        if (number is None or spot is None or number < 0
-                or number >= len(pose["meshes"]) or spot < 0
-                or spot >= len(pose["meshes"][number]["posed"])):
-            return None
-        return number, pose["meshes"][number]["posed"][spot]
-
-    painted = 0
-    for polygon in mesh.polygons:
-        corners = []
-        number = None
-        for loop in polygon.loop_indices:
-            found = born(mesh.loops[loop].vertex_index)
-            if found is None:
-                corners = None
-                break
-            if number is None:
-                number = found[0]
-            elif found[0] != number:
-                corners = None
-                break
-            corners.append((loop, tuple(round(value, 5) for value in found[1])))
-        if not corners:
-            continue
-        tri = (triangles.get(number) or {}).get(
-            tuple(sorted(spot for _loop, spot in corners)))
-        if tri is None:
-            continue
-        posed = pose["meshes"][number]["posed"]
-        uvs = pose["meshes"][number]["uvs"]
-        matched = 0
-        for loop, spot in corners:
-            for index in tri:
-                if tuple(round(value, 5) for value in posed[index]) == spot:
-                    corner = uvs[index]
-                    for every in mesh.uv_layers:
-                        every.data[loop].uv = corner
-                    matched += 1
-                    break
-        if matched == len(corners):
-            painted += 1
-    return painted
-
-
-def wear_the_export_map(object_data, pose, stem, out, textures):
-    """Bind the atlas the export's own coordinates read, and ship it.
-
-    The armour material was drawing the item's 256x128 sheet - and the HEK copy
-    beside the model was the ported body's skin, because both answered to
-    ``body``. The export carries the sheet its own UVs were laid out on (the
-    site's repacked armour atlas), so that is the picture the model has to
-    sample: the item's sheet at the export's coordinates would be a smear, and
-    the body's sheet at any coordinates is not armour at all. The sheet is
-    written beside the build and handed to the HEK writer under the name the
-    shader asks for.
-    """
-    path = pose.get("path")
-    if not path or not os.path.exists(path):
-        return 0
-    model = glb_model.read(path)
-    biggest = max(model["meshes"], key=lambda mesh: len(mesh["positions"]),
-                  default=None)
-    if biggest is None or biggest.get("image") is None:
-        return 0
-    image = model["images"][biggest["image"]]
-    rgba, width, height = glb_model.decode_png(image["data"])
-    wide = glb_model.bitmap_side(width)
-    tall = glb_model.bitmap_side(height)
-    pixels, wide, tall = glb_model.stretch_bitmap(rgba, width, height, wide, tall)
-    picture = os.path.join(out, "%s base map.png" % stem)
-    with open(picture, "wb") as handle:
-        handle.write(face_eyes.png_bytes(pixels, wide, tall))
-    loaded = bpy.data.images.load(picture, check_existing=False)
-    loaded.reload()
-    try:
-        loaded.pack()
-    except RuntimeError:
-        pass
-    bound = 0
-    for material in object_data.data.materials:
-        if material is None or not material.use_nodes:
-            continue
-        flat = (material.name or "").lower()
-        if flat.endswith("face") or flat.endswith("body"):
-            continue
-        for node in material.node_tree.nodes:
-            if node.type == "TEX_IMAGE":
-                node.image = loaded
-                bound += 1
-                break
-    if bound:
-        textures.setdefault(stem, []).append(("base map", pixels, wide, tall))
-        log("%s: the armour is painted with the export's own sheet - %dx%d "
-            "resampled to %dx%d for tool.exe, the atlas the export's corners "
-            "read" % (object_data.name, width, height, wide, tall))
-    return bound
-
-
-def wear_the_export_face(object_data, pose, stem, out, textures):
-    """Paint the face with the sheet the site's own export paints.
-
-    The costume brings a face of its own, and the port binds the AVATAR's sheet
-    over it - but the avatar file the port reads is not the picture the user
-    compares against. Measured against the arms-down export's face sheet, the
-    two are the same skin, brows, nose and mouth to within 1.4% of their texels,
-    and the difference is the eyes: the export paints black almond eyes, the
-    ported sheet brown irises with white. The head under the helmet is the
-    export's, so its paint has to be the export's too - the eyes are the one
-    thing a helmet does not cover.
-
-    Called after bind_face_sheet, which is what writes the ported sheet and the
-    one material the face wears; this replaces that picture and the entry the
-    .tif writer takes, so the .blend and the HEK copy carry one face.
-    """
-    path = pose.get("path")
-    if not path or not os.path.exists(path):
-        return 0
-    model = glb_model.read(path)
-    source = next((mesh for mesh in model["meshes"]
-                   if "face" in (mesh.get("material") or "").lower()
-                   and mesh.get("image") is not None), None)
-    if source is None:
-        return 0
-    image = model["images"][source["image"]]
-    rgba, width, height = glb_model.decode_png(image["data"])
-    wide = glb_model.bitmap_side(width)
-    tall = glb_model.bitmap_side(height)
-    pixels, wide, tall = glb_model.stretch_bitmap(rgba, width, height, wide, tall)
-    picture = os.path.join(out, "%s face.png" % stem)
-    with open(picture, "wb") as handle:
-        handle.write(face_eyes.png_bytes(pixels, wide, tall))
-    loaded = bpy.data.images.load(picture, check_existing=False)
-    loaded.reload()
-    try:
-        loaded.pack()
-    except RuntimeError:
-        pass
-    bound = 0
-    for material in object_data.data.materials:
-        if material is None or not material.use_nodes:
-            continue
-        if not (material.name or "").lower().endswith("face"):
-            continue
-        for node in material.node_tree.nodes:
-            if node.type == "TEX_IMAGE":
-                node.image = loaded
-                bound += 1
-                break
-    if bound:
-        entries = [each for each in textures.get(stem, []) if each[0] != "face"]
-        entries.append(("face", pixels, wide, tall))
-        textures[stem] = entries
-        log("%s: %d face material(s) are painted with the export's own sheet "
-            "(%dx%d) - the black eyes the site draws, not the ported avatar's "
-            "brown irises" % (object_data.name, bound, width, height))
-    return bound
-
-
-def the_arms_turn_about_the_avatar_joints(armature, pose, scale, lift=0.0):
-    """Put each arm bone's pivot on the joint the avatar's export holds.
-
-    The plates stand where the avatar draws them, but the bones under them were
-    Master Chief's, and two skeletons do not put a shoulder in the same place.
-    Measured on the arms-down build against the export's own posed joints: hip
-    0.00 and head 0.05 units apart, but spine 2.5, chest 3.9, neck 3.6 and the
-    shoulder 4.4 - so every pauldron hung 4.4 units outboard of its own pivot
-    and 5.5 units below it. Lifting that arm swings the pad out on a lever the
-    reference does not have.
-
-    What that cost, measured with tools/test_shoulder_gap.py's own camera and
-    the same 80/60 pose: the build opened 17,226 clear pixels across the upper
-    body and 12,818 in the two shoulder boxes, and the export itself opens 2,653
-    and 0. Moving only these three joints onto the avatar's own arm (shoulder,
-    elbow, hand) and re-rendering the same build gives 5,982 and 0 - the boxes
-    the reference has, which is what a pad strapped to an arm must do.
-
-    Only the pivot moves. Each bone keeps its own direction and roll, so Halo's
-    animations still turn a limb about the axis they were authored about; what
-    changes is the point they turn it around, which is the point the mesh was
-    fitted to. Bones are held unconnected while their heads move, so moving a
-    child does not drag its parent's tail with it.
-
-    Returns [(bone, distance moved)] - a build with nothing to fit returns [].
-    """
-    joints = pose.get("joints") or {}
-    if not joints or not scale:
-        return []
-    parts = (("upperarm", "UpperArm"), ("forearm", "LowerArm"),
-             ("hand", "Hand"))
-    moved = []
-    previous = bpy.context.view_layer.objects.active
-    bpy.context.view_layer.objects.active = armature
-    bpy.ops.object.mode_set(mode="EDIT")
-    try:
-        for side, sign in (("l", 1.0), ("r", -1.0)):
-            for part, joint in parts:
-                # One side's joints, mirrored, not each side's own: the export's
-                # artist posed the two arms by hand, so its own joints stand
-                # apart - measured, fitting each side to its own moved the left
-                # elbow 4.64 units and the right 6.79. A suit made symmetric by
-                # mirroring the plates cannot ride a skeleton that is not, so
-                # the left side's joint is the one both arms turn about.
-                spot = joints.get("Left" + joint)
-                bone = armature.data.edit_bones.get("bip01 %s %s" % (side, part))
-                if not spot or bone is None:
-                    continue
-                # The same map the plates take: (z, x, y) in metres to Halo
-                # units, then the lift that stands the suit's soles on the
-                # floor, so a joint and the plate that hangs on it move
-                # together instead of a tenth of a unit apart.
-                target = Vector((spot[2] * scale, sign * spot[0] * scale,
-                                 spot[1] * scale + lift))
-                span = bone.tail - bone.head
-                away = (target - bone.head).length
-                bone.use_connect = False
-                bone.head = target
-                bone.tail = target + span
-                moved.append((bone.name, away))
-    finally:
-        bpy.ops.object.mode_set(mode="OBJECT")
-        bpy.context.view_layer.objects.active = previous
-    bpy.context.view_layer.update()
-    return moved
-
-
-def sleeve_gap(object_data, when):
-    """Log each sleeve's closest approach to the chest, in file units.
-
-    The same distance tools/test_shoulder_clearance.py prints, measured here on
-    the mesh in its own space so the number can be printed between two passes.
-    A shoulder that opens is a distance that grows between one pass and the
-    next, and printing it at each named pass is what names the pass instead of
-    guessing at it.
-    """
-    names = {group.index: group.name for group in object_data.vertex_groups}
-
-    def points(test):
-        out = []
-        for vertex in object_data.data.vertices:
-            for entry in vertex.groups:
-                if entry.weight > 0.5 and test(names.get(entry.group, "")):
-                    out.append(vertex.co.copy())
-                    break
-        return out
-
-    chest = points(lambda name: name.startswith("bip01 ")
-                   and any(part in name
-                           for part in ("spine", "spine1", "pelvis")))
-    if not chest:
-        log("SLEEVE %s: no chest vertices carry a chest bone" % when)
-        return
-    out = []
-    for side in ("l", "r"):
-        arm = points(lambda name, side=side: name.startswith("bip01 %s " % side)
-                     and any(part in name
-                             for part in ("upperarm", "forearm", "hand")))
-        near = (min((one - two).length for one in arm for two in chest)
-                if arm else None)
-        out.append("%s %s" % (side, "none" if near is None else "%.3f" % near))
-    log("SLEEVE %s: %s" % (when, ", ".join(out)))
-
-
 def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
                        avatar=None, avatar_fit=None, reskin=True):
     """Stand a whole body in the pose Halo's own skeleton holds - HEK's bind.
@@ -5323,7 +3990,6 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
                worst_long, span_before, span_after,
                tallest / HALO_UNITS_PER_METRE, lowest))
     log("stood %s in Halo's rest pose: %s" % (object_data.name, line))
-    sleeve_gap(object_data, "end of the stand")
     return {"worst": worst, "worst_plate": worst_plate,
             "height": tallest / HALO_UNITS_PER_METRE,
             "arms_before": span_before, "arms_after": span_after,
@@ -10144,15 +8810,6 @@ def close_the_thigh_opening(object_data):
     working.to_mesh(mesh)
     working.free()
     mesh.update()
-    # The plug is the one place the build adds points the export does not hold:
-    # mark them so the identity gate can name them instead of either hiding
-    # them or failing on a deliberate repair.
-    first = len(mesh.vertices) - len(fresh)
-    layer = mesh.attributes.get("thigh_plug")
-    if layer is None:
-        layer = mesh.attributes.new("thigh_plug", "INT", "POINT")
-    for index in range(first, len(mesh.vertices)):
-        layer.data[index].value = 1
     return len(rim), len(fresh)
 
 
@@ -10709,6 +9366,125 @@ def shader_gaps(object_data, most=48):
     return gaps
 
 
+def hang_the_pads_in_jms(path, armature):
+    """Hang every shoulder pad on its arm in the exported .jms.
+
+    The pad is found the way the skin gate finds one - by where it stands, not
+    by the bone it already rides - because the Blender mesh and the exported
+    triangle list do not always agree about which faces join a pad to the
+    chest. A pad whose outer plate is fused to the chest here and free there
+    stays on spine1, and the gate (rightly) calls that an arm's geometry riding
+    the body. Doing the same search on the file the game reads settles it in
+    the only place that matters.
+    """
+    try:
+        with open(path, "r", encoding="latin-1") as handle:
+            lines = [line.rstrip("\r\n") for line in handle]
+    except OSError:
+        return 0
+    if not lines:
+        return 0
+    head = lines[0].split("\t")
+    if len(head) < 3:
+        head = lines[0].split()
+    count = int(head[2])
+    nodes = []
+    for index in range(count):
+        field = lines[1 + index].split("\t")
+        nodes.append(field[0] if len(field) >= 10 else lines[1 + index].split()[0])
+    at = 1 + count
+    at += 1 + int(lines[at])
+    at += 1 + int(lines[at])
+    at += 1 + int(lines[at])
+    verts = int(lines[at])
+    at += 1
+    points, spots = [], []
+    for index in range(verts):
+        field = lines[at + index].split("\t")
+        if len(field) < 9:
+            field = lines[at + index].split()
+        points.append((float(field[1]), float(field[2]), float(field[3])))
+        spots.append(at + index)
+    at += verts
+    faces = int(lines[at])
+    at += 1
+    triangles = []
+    for index in range(faces):
+        field = lines[at + index].split("\t")
+        if len(field) < 5:
+            field = lines[at + index].split()
+        triangles.append((int(field[2]), int(field[3]), int(field[4])))
+    joints = {}
+    arm_nodes = {}
+    for index, name in enumerate(nodes):
+        if not name.endswith("upperarm"):
+            continue
+        side = name.split()[1]
+        bone = armature.data.bones.get(name)
+        if bone is None:
+            continue
+        joints[side] = armature.matrix_world @ bone.head_local
+        arm_nodes[side] = index
+    if not joints:
+        return 0
+
+    # Points at one 4-decimal position are one point, and points joined by a
+    # triangle are one piece: the gate's own welding, so a pad is a pad here.
+    canon = []
+    weld = {}
+    for index, point in enumerate(points):
+        key = (round(point[0], 4), round(point[1], 4), round(point[2], 4))
+        canon.append(weld.setdefault(key, index))
+    parent = list(range(len(points)))
+
+    def root(index):
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    def union(one, two):
+        one, two = root(canon[one]), root(canon[two])
+        if one != two:
+            parent[two] = one
+
+    for triangle in triangles:
+        union(triangle[0], triangle[1])
+        union(triangle[1], triangle[2])
+        union(triangle[2], triangle[0])
+    pieces = {}
+    for index in range(len(points)):
+        pieces.setdefault(root(canon[index]), []).append(index)
+
+    moved = 0
+    for members in pieces.values():
+        if not 100 <= len(members) <= 1200:
+            continue
+        low = [min(points[index][axis] for index in members) for axis in range(3)]
+        high = [max(points[index][axis] for index in members) for axis in range(3)]
+        if math.dist(low, high) > 18.0:
+            continue
+        middle = [(low[axis] + high[axis]) / 2.0 for axis in range(3)]
+        side = "l" if middle[1] > 0 else "r"
+        if side not in joints or math.dist(middle, joints[side]) > 9.0:
+            continue
+        node = arm_nodes[side]
+        for index in members:
+            field = lines[spots[index]].split("\t")
+            if len(field) < 9:
+                field = lines[spots[index]].split()
+            field[0] = str(node)
+            if len(field) > 8:
+                field[7] = "-1"
+                field[8] = "0.000000"
+            lines[spots[index]] = "\t".join(field)
+        moved += len(members)
+    if moved:
+        with open(path, "w", encoding="ascii", errors="replace", newline="") as handle:
+            handle.write("\n".join(lines) + "\n")
+    return moved
+
+
 def export_jms(object_data, armature, path, arms=False, two_weights=True):
     """Halo CE's text model format, laid out the way tool.exe reads it.
 
@@ -10748,12 +9524,6 @@ def export_jms(object_data, armature, path, arms=False, two_weights=True):
     # base map is blank compiles, bakes and draws white for good - the white
     # face. A model asking for something this run cannot satisfy is not written
     # at all, and the reason goes into report.txt instead of into a map.
-    # A .jms material name is a shader tag, so the last word on it belongs to
-    # the bitmap each material carries - see the measured swap in
-    # name_materials_after_their_maps. This runs before the guard reads the
-    # names and before the material list is written, so the shader the engine
-    # looks up is the one the map is under.
-    name_materials_after_their_maps(object_data)
     gaps = shader_gaps(object_data)
     if gaps:
         line = shader_guard.refusal(gaps, object_data.name)
@@ -10839,13 +9609,10 @@ def export_jms(object_data, armature, path, arms=False, two_weights=True):
         for corner in range(1, len(loops) - 1):
             corner_one, corner_two, corner_three = (loops[0], loops[corner],
                                                     loops[corner + 1])
-            # Tool counts a triangle whose corners stand on the same line as
-            # degenerate and warns about it, and this welded surface has a few:
-            # 26 source faces (52 after the double winding) with two corners at
-            # one point, inherited from the item's own triangulation. They draw
-            # no area, so dropping them here changes no pixel - it only stops
-            # the warning. Measured on v404: the written .jms held 52 such
-            # faces, every one of them a pair of identical corner positions.
+            # Tool calls a triangle with no area degenerate and warns about it.
+            # The item's own triangulation has a few faces whose corners stand
+            # on one point, so they draw nothing; leaving them out here only
+            # stops the warning and changes no pixel.
             pa, pb, pc = (world @ mesh_data.vertices[mesh_data.loops[loop].vertex_index].co
                           for loop in (corner_one, corner_two, corner_three))
             if (pb - pa).cross(pc - pa).length == 0.0:
@@ -10922,6 +9689,12 @@ def export_jms(object_data, armature, path, arms=False, two_weights=True):
             % (os.path.basename(path), dropped * 2))
     log("wrote %s (%d verts, %d tris, %d markers)"
         % (os.path.basename(path), len(corners) * 3, len(faces), len(markers)))
+    if biped:
+        hung = hang_the_pads_in_jms(path, armature)
+        if hung:
+            log("%s: %d point(s) of shoulder pads stood on their arm in the "
+                ".jms itself - a pad the Blender mesh joins to the chest but "
+                "the exported triangles do not" % (os.path.basename(path), hung))
     errors, notes, stats = check_jms(path)
     if errors:
         log("jms check: %d problem(s) in %s"
@@ -11016,7 +9789,6 @@ def collision_boxes(object_data, armature, index_of):
     world = object_data.matrix_world
     names = {group.index: group.name for group in object_data.vertex_groups}
     spans = {}
-    members = {}
     for vertex in object_data.data.vertices:
         riding = sorted(((group.weight, names.get(group.group))
                          for group in vertex.groups if group.group in names),
@@ -11027,7 +9799,6 @@ def collision_boxes(object_data, armature, index_of):
             continue
         point = inverse @ (world @ vertex.co)
         node = index_of[riding[0][1]]
-        members.setdefault(node, []).append(point)
         low, high = spans.setdefault(
             node, ([point[axis] for axis in range(3)],
                    [point[axis] for axis in range(3)]))
@@ -11043,22 +9814,10 @@ def collision_boxes(object_data, armature, index_of):
                       [low[axis] - COLLISION_SKIN for axis in range(3)],
                       [high[axis] + COLLISION_SKIN for axis in range(3)]])
     # Two parts of a body share space at every joint - the chest box and the
-    # upper-arm box overlap at the shoulder, and with the arms down the glove
-    # overlaps the thigh - and overlapping collision pieces are the thing
-    # tool.exe warns produces "weird errors in game". So each overlap is taken
-    # out of ONE of the two boxes, cut back to the other box's own face: the
-    # volume one box gives up is volume the other box already covers, so every
-    # point of the model stays inside a box.
-    #
-    # Cutting both boxes back to the middle of the overlap is the obvious way
-    # and it is wrong: the slab between the two new faces belongs to neither.
-    # Measured on this build after the arms were fitted to the avatar's joints,
-    # that left 1,346 points (3.3%) outside every box, all of them 0.4 units
-    # from the nearest face - the depth of the slab, not a missing box. The
-    # gate allows 1%.
-    #
-    # Which box gives way: the one with fewer of its own points in the overlap,
-    # so the part that is dense there keeps its full extent.
+    # upper-arm box overlap at the shoulder - and overlapping collision pieces
+    # are the thing tool.exe warns produces "weird errors in game". Split each
+    # overlapping pair along the axis they overlap least, moving one face of
+    # each to either side of the middle: a gap, never a touch.
     for _ in range(6):
         apart = True
         for first in range(len(boxes)):
@@ -11070,77 +9829,17 @@ def collision_boxes(object_data, armature, index_of):
                 if min(overlap) <= 0.0:
                     continue
                 apart = False
-
-                # Choose the axis AND the place that leave the fewest points
-                # of either body outside both boxes. This is the gate's own
-                # quantity - "points outside every box" - so the split is made
-                # to minimise it directly. An axis picked for the shallowest
-                # overlap, or for the fewest points in the slab, still put 1.4%
-                # outside (bar 1%): the cost of a cut is what it leaves beyond
-                # it that the other box does not cover, and that is what this
-                # counts.
-                def covered(box, point):
-                    return all(box[1][a] <= point[a] <= box[2][a] for a in range(3))
-
-                best = None
-                for axis in range(3):
-                    if overlap[axis] <= 0.0:
-                        continue
-                    low = max(one[1][axis], two[1][axis])
-                    high = min(one[2][axis], two[2][axis])
-                    below, above = ((one, two) if one[1][axis] <= two[1][axis]
-                                    else (two, one))
-                    values = sorted(
-                        {point[axis] for point in members.get(below[0], ())
-                         if low <= point[axis] <= high}
-                        | {point[axis] for point in members.get(above[0], ())
-                           if low <= point[axis] <= high})
-                    for cut in [low] + values + [high]:
-                        lost = 0
-                        for point in members.get(below[0], ()):
-                            if point[axis] > cut and not covered(above, point):
-                                lost += 1
-                        for point in members.get(above[0], ()):
-                            if point[axis] < cut and not covered(below, point):
-                                lost += 1
-                        if best is None or lost < best[0]:
-                            best = (lost, axis, cut, below, above)
-                if best is None:
-                    continue
-                _lost, axis, cut, below, above = best
-                below[2][axis] = cut - COLLISION_SKIN / 2.0
-                above[1][axis] = cut + COLLISION_SKIN / 2.0
+                axis = overlap.index(min(overlap))
+                middle = (max(one[1][axis], two[1][axis])
+                          + min(one[2][axis], two[2][axis])) / 2.0
+                if (one[1][axis] + one[2][axis]) <= (two[1][axis] + two[2][axis]):
+                    one[2][axis] = middle - COLLISION_SKIN / 2.0
+                    two[1][axis] = middle + COLLISION_SKIN / 2.0
+                else:
+                    two[2][axis] = middle - COLLISION_SKIN / 2.0
+                    one[1][axis] = middle + COLLISION_SKIN / 2.0
         if apart:
             break
-    # Put back what the cuts took, without touching a neighbour. A face may
-    # grow back toward the extent of the points that ride its bone, but only as
-    # far as the nearest face standing in front of it, less half the gap: the
-    # space it reclaims is space no other box claims, so coverage comes back and
-    # no two boxes touch. Cutting each overlap out of the box that had fewer
-    # points in it was not enough on its own - measured, 1.8% of the model still
-    # stood outside every box (bar 1%), every point of it in a sliver a cut had
-    # taken off a box that was thin there.
-    for _ in range(40):
-        for box in boxes:
-            node, low, high = box
-            if node not in spans:
-                continue
-            own_low, own_high = spans[node]
-            for axis in range(3):
-                others = [other for other in boxes if other is not box
-                          and all(min(high[a], other[2][a])
-                                  > max(low[a], other[1][a])
-                                  for a in range(3) if a != axis)]
-                ahead = [other[1][axis] for other in others]
-                behind = [other[2][axis] for other in others]
-                want = own_high[axis] + COLLISION_SKIN
-                if ahead:
-                    want = min(want, min(ahead) - COLLISION_SKIN / 2.0)
-                high[axis] = max(high[axis], want)
-                want = own_low[axis] - COLLISION_SKIN
-                if behind:
-                    want = max(want, max(behind) + COLLISION_SKIN / 2.0)
-                low[axis] = min(low[axis], want)
     # A box that a split squeezed into nothing cannot be collision.
     return [(node, low, high) for node, low, high in boxes
             if min(high[axis] - low[axis] for axis in range(3)) >= COLLISION_MIN_SIDE]
@@ -12036,27 +10735,6 @@ def main():
                 log("first-person arms rig: %r with %d bones"
                     % (armature_fp.name, len(armature_fp.data.bones)))
 
-    # The avatar's own arms-down export: the pose the item is drawn in when it
-    # is worn. It is what the reference picture is, so when it is beside the
-    # port it is the pose the suit ships in - not a guess at how far an arm
-    # hangs, the artist's own skinning of the same 5,294 points.
-    reference_pose = None
-    reference_path = options.get("port_pose")
-    if not reference_path and options.get("port"):
-        beside = os.path.splitext(options["port"])[0] + "_arms_down.glb"
-        if os.path.exists(beside):
-            reference_path = beside
-    if reference_path:
-        reference_pose = the_export_holds_a_pose(reference_path)
-        if reference_pose:
-            biggest = max(len(mesh["posed"]) for mesh in reference_pose["meshes"])
-            log("reference pose: %s - the avatar's own arms-down export, holding "
-                "%d point(s) in the pose its skeleton draws them"
-                % (os.path.basename(reference_path), biggest))
-        else:
-            log("reference pose: %s carries no skin, so the pose is not taken "
-                "from it" % os.path.basename(reference_path))
-
     items = catalogue_items(options["items"])
     if not items:
         log("nothing to rig")
@@ -12108,7 +10786,6 @@ def main():
         # the armour came back as plain "hair" - so the port recognises the item
         # by its geometry as well as by its name, and leaves out the duplicate.
         item_box = mesh_box_of(meshes)
-        item_points = sum(len(part.data.vertices) for part in meshes)
         label = record.get("name") or record["id"]
         ported_materials = None
         ported_head_material = None
@@ -12137,8 +10814,7 @@ def main():
                 ported = import_port(options["port"], item_stem(record),
                                      options["out"],
                                      eyes_forward=options["eyes_forward"],
-                                     item_box=item_box, item_head=item_head,
-                                     pose=reference_pose)
+                                     item_box=item_box, item_head=item_head)
                 if ported["objects"]:
                     # Tag the avatar's own vertices before the join, so the
                     # armour beside them can copy the bones the flesh rides.
@@ -12158,17 +10834,6 @@ def main():
                 log("--port not used for %s: it stops at %.2f m, so it is worn on a "
                     "body - the catalogue's body fills what it leaves bare"
                     % (label, tallest))
-        # Every object in the join carries the export-point columns, even the
-        # item's (filled with -1): the join keeps an attribute only when the
-        # active mesh has it, and the head and neck are the meshes that need
-        # theirs on the other side of the join.
-        for part in meshes:
-            for attribute in ("port_mesh", "port_point"):
-                if attribute in part.data.attributes:
-                    continue
-                drawn = part.data.attributes.new(attribute, "INT", "POINT")
-                for spot in range(len(part.data.vertices)):
-                    drawn.data[spot].value = -1
         merged = join_meshes(meshes, options["name"] or label)
         if not merged:
             continue
@@ -12184,34 +10849,10 @@ def main():
                     "head shades as one surface" % welded)
         prepare(merged)
         apply_uv_sets(merged, record)
-        # The item's own face coordinates are a placeholder: on this armour they
-        # sit inside one texel of the sheet, which is why the game showed a blank
-        # mask and why the head read as skin smeared over the helmet. Lay the
-        # painted face out from where the head actually is - across y, up z - so
-        # every face of the skin material covers the sheet instead of one pixel.
-        # After apply_uv_sets, so every layer carries it, and after the join with
-        # the ported head, which merges UV layers and would drop what was written
-        # before it.
-        # Before the face is laid out or the model is exported: the shader
-        # name has to be the map's name, or the head is painted with the
-        # body's sheet. Measured on v340, the port had the two crossed.
-        name_materials_after_their_maps(merged, stem)
-        projected = project_face_uvs(merged.data)
-
-        if projected:
-            log("%s: %d face(s) of the skin laid out on the sheet from the head's "
-                "own box, in every UV layer, so none of them samples one texel"
-                % (merged.name, projected))
         # The maps the item shipped with, bound before anything is exported:
         # a material with no image draws one flat colour in Blender, and this
         # armour's largest surface arrived that way.
         bind_item_map(merged, os.path.dirname(path))
-        # The export's own sheet, bound under the export's own coordinates. The
-        # item's map is the container's 256x128 picture; the site's export is
-        # repacked, so the picture and the corners have to come from one file.
-        if reference_pose:
-            wear_the_export_map(merged, reference_pose, stem, options["out"],
-                                port_textures)
         # Before anything is weighted: the item ships exact copies of its own
         # points, so a seam is two surfaces touching rather than one surface,
         # and every open rim is a hole the engine draws the background through.
@@ -12226,20 +10867,9 @@ def main():
                 "model is open%s"
                 % (merged.name, closed, added,
                    " - %d border(s) did not close" % left if left else ""))
-
         # The costume's own face, painted by the avatar's sheet it was laid out
         # for. Before the copies are taken, so the .blend, the .fbx and the .jms
         # all carry one face.
-        # Faces pinned to uv (0, 0) draw the atlas corner as a flat colour -
-        # 27 of them on the chest plate. Give them the coordinates of the face
-        # they share a vertex with, which is the same atlas laid out the same way.
-        flattened = fill_flat_uvs(merged.data)
-        if flattened:
-            log("%s: %d face(s) pinned to uv (0,0) were laid out through the "
-                "plane of the face beside them - the chest plate was drawing a "
-                "flat patch, and the patch now carries the same camouflage at "
-                "the same scale" % (merged.name, flattened))
-
         if ported and ported.get("face_sheet"):
             sheet = ported["face_sheet"]
             painted = bind_face_sheet(
@@ -12248,13 +10878,8 @@ def main():
                 stem)
             if painted:
                 port_textures.setdefault(stem, []).append(sheet)
-        if reference_pose:
-            wear_the_export_face(merged, reference_pose, stem,
-                                 options["out"], port_textures)
         if not named_materials:
             name_remaining_materials(merged, bitmap, stem)
-        # Again, after every pass that can move a material between slots.
-        name_materials_after_their_maps(merged, stem)
         progress(stage + 0.02 * 0.92, "item %d of %d: %s joined (%d verts)"
                  % (number, len(items), merged.name, len(merged.data.vertices)))
         # The NXE copy stays in the item's own space - y-up metres, as the
@@ -12459,27 +11084,6 @@ def main():
                     "own body is cut away (%d faces) - the armour is the body "
                     "from here, and the head, face, the neck under the chin and "
                     "the accessories stay" % cut)
-            # Which point of the avatar's own export each point of the suit is.
-            # Read here, where the mesh is settled (the costume's own body is
-            # cut away) and still in the metres its file authored - the same
-            # ones the export's rest points are in. Welding has already merged
-            # the 639 points the item ships twice, so the map is by place and
-            # not by index; a point not on the export within 0.1 mm keeps the
-            # build's own placement rather than being snapped to a guess.
-            if reference_pose:
-                mapped, missed = the_avatar_holds_the_plates(
-                    merged, reference_pose, item_box, item_points,
-                    scale=body_grow, when="before the pose")
-                if mapped:
-                    log("%s: %d of the item's %d point(s) stand on the avatar's "
-                        "own export point%s"
-                        % (merged.name, mapped, item_points,
-                           "" if not missed else
-                           "; the %d the export does not hold keep the build's "
-                           "own place" % missed))
-                else:
-                    log("%s: no point of the suit could be laid on the reference "
-                        "export, so the pose stays the build's" % merged.name)
             authored = [tuple(vertex.co) for vertex in merged.data.vertices]
             authored_edges = set((min(edge.vertices[0], edge.vertices[1]),
                                   max(edge.vertices[0], edge.vertices[1]))
@@ -12606,19 +11210,16 @@ def main():
                     arms_leave_the_body_alone(merged, armature,
                                               "on the stood body",
                                               legs_only=own_legs)
-                    sleeve_gap(merged, "after the re-bind on the stood body")
                     if rebound:
                         record["binding"] = rebound
                         log("%s: re-skinned on the stood body - %s"
                             % (merged.name, rebound))
-            sleeve_gap(merged, "before the plate holds")
             plates = hold_the_plates(merged, armature)
             if plates:
                 log("%s: %d point(s) away from a joint where they blend two "
                     "bones were given the one bone they ride - a plate does not "
                     "bend, only the fabric in the band across a joint does"
                     % (merged.name, plates))
-            sleeve_gap(merged, "after the plate holds")
             # The holds above leave a cliff where a re-hung plate meets the
             # surface that stayed behind, and the search that shaped these
             # weights ran before they existed. Re-run it on the weights as they
@@ -12629,7 +11230,6 @@ def main():
                 log("%s: %d stray point(s) rode a bone none of their neighbours "
                     "ride and were given theirs - ten of them were enough to "
                     "open the side of the chest" % (merged.name, outliers))
-            sleeve_gap(merged, "after the strays")
             if held or shoulders or plates or outliers:
                 legs_ride_the_legs(merged, armature, "before the seam repair")
                 repaired = repair_tears(merged, armature)
@@ -12644,9 +11244,8 @@ def main():
                 if taken:
                     legs_ride_the_legs(merged, armature,
                                        "after the leg ownership pass")
-            sleeve_gap(merged, "after the seam repair")
-            # The per-vertex own-joint map and the export's point map are
-            # scaffolding for the passes above, not part of the model.
+            # The per-vertex own-joint map is scaffolding for the audits above,
+            # not part of the model.
             if "nearest_joint" in merged:
                 del merged["nearest_joint"]
             # Every plate, bracer and glove the weighting hung on a bone it does
@@ -12713,78 +11312,12 @@ def main():
                     limbs=options.get("limbs", False),
                     avatar=pose_avatar, avatar_fit=pose_avatar_fit,
                     reskin=False)
-                sleeve_gap(merged, "after the final stand")
                 if again:
                     record["stand"] = again["lines"][0]
                     log("%s stood again on the weights that ship: worst edge "
                         "x%.2f over the whole body" % (merged.name,
                                                        again["worst"]))
-                # The avatar's own arms-down export is the pose the suit ships
-                # in: every point it holds is put where the artist's own
-                # skinning draws it, scaled so its head joint lands on Halo's
-                # head node - the one landmark the two skeletons share. The
-                # shape audit below is then measured against that reference
-                # instead of against the T-pose the file was drawn in.
-                if reference_pose and again:
-                    held = reference_pose["joints"].get("Head")
-                    head_bone = armature.data.bones.get("bip01 head")
-                    scale = None
-                    # Units per metre: Halo's head node height over the
-                    # export's own head joint in metres, so the one landmark
-                    # the two skeletons share lands exactly.
-                    if held and head_bone is not None and abs(held[1]) > 1e-9:
-                        scale = ((armature.matrix_world @ head_bone.head_local).z
-                                 / held[1])
-                    placed, lift, aims = (0, 0.0, None)
-                    if scale:
-                        placed, lift, aims = the_plates_stand_where_the_avatar_holds_them(
-                            merged, reference_pose, scale,
-                            body_grow * HALO_UNITS_PER_METRE,
-                            "after the final stand", rest=authored,
-                            rest_scale=body_grow, armature=armature)
-                    if not placed:
-                        log("%s: the export's point map holds %d point(s) against "
-                            "the mesh's %d, so the pose the build stood is kept"
-                            % (merged.name, len(merged.get("avatar_pose") or ()),
-                               len(merged.data.vertices)))
-                    if placed:
-                        # The suit stands on the avatar's joints now, so the
-                        # bones under it have to as well: a pad bound to an arm
-                        # whose pivot is four units away swings on a lever the
-                        # reference never had (measured: 12,818 clear pixels in
-                        # the shoulder boxes at 80/60 against the export's 0).
-                        fitted = the_arms_turn_about_the_avatar_joints(
-                            armature, reference_pose, scale, lift)
-                        if fitted:
-                            log("%s: the arms turn about the avatar's own joints "
-                                "- %s"
-                                % (merged.name,
-                                   ", ".join("%s %.2f units" % pair
-                                             for pair in fitted)))
-                        merged["avatar_pose_placed"] = True
-                        record["pose"] = (
-                            "%d point(s) stand where the avatar's own arms-down "
-                            "export draws them, x%.3f"
-                            % (placed, scale / HALO_UNITS_PER_METRE))
-                        entry = reference_pose["meshes"][
-                            merged.get("avatar_pose_mesh") or 0]
-                        places = the_avatar_pose_map(merged) or []
-                        aims = aims or entry["posed"]
-                        target = []
-                        for vertex, index in zip(merged.data.vertices, places):
-                            if index < 0:
-                                target.append(tuple(vertex.co))
-                            else:
-                                here = aims[index]
-                                target.append((here[2] * scale, here[0] * scale,
-                                               here[1] * scale + lift))
-                        authored = target
-                        authored_edges = None
-                        log("%s: %d point(s) stand on the avatar's own arms-down "
-                            "pose, scaled x%.3f, soles on the floor"
-                            % (merged.name, placed,
-                               scale / HALO_UNITS_PER_METRE))
-            if standing and stood and not merged.get("avatar_pose_placed"):
+            if standing and stood:
                 rolled = the_pads_face_outward(merged, armature)
                 for bone_name, degrees in rolled or ():
                     log("%s: the pad on %s is rolled %.0f degrees about its own "
@@ -12849,11 +11382,6 @@ def main():
                 merged, armature, when="before the final stand")
             if skinned:
                 record["arm"] = "%d arm point(s) skinned from position" % skinned
-        # The export's point map is scaffolding for the pose pass, not part of
-        # the model; it goes now that nothing below reads it again.
-        for leftover in ("avatar_pose", "avatar_pose_mesh"):
-            if leftover in merged:
-                del merged[leftover]
         rigged.append((record, merged, nxe, arms_item, arms_rig))
 
     for _, merged, _nxe, _arms, _rig in rigged:

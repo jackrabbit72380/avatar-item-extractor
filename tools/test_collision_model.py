@@ -29,76 +29,12 @@ What is asserted, and only the last one depends on a stored file:
   * the file is byte for byte the one pinned in tools/fixtures. A difference is
     reported as the point counts of each file, so a change can be read before it
     is accepted.
-
-The pin moved to v333 when the suit, its head and its neck were stood on the
-points of the avatar's own arms-down export, point for point. That is the build
-the user compares against, and it moves the boxes with it: the file is still 747
-lines, 441 pairs of numbers follow the points (the largest single number moves
-5.60 units, at the leg, whose stance the export sets), and both content checks
-pass on it - 15 of 15 boxes, 0.8% of the model outside every box against the
-1.0% bar. The box list, the parts and the region are unchanged.
-
-The pin moved to v331 when the collar stopped meeting the neck where it is
-widest and the centred details stopped borrowing a neighbour's pose offset.
-Two changes: the ported skin's band below the jaw is drawn back (the head no
-longer stands 0.54 forward of the export's own throat), and the 1.8-unit strip
-across the middle keeps the export's own place instead of the offset of the
-nearest paired point - the chest latch and the belt buckle straddle that line,
-and the offset had leaned the latch and folded the buckle into a black star.
-72 of the file's 747 lines follow the belt's and the collar's points, the
-largest single number in the file moves 0.05 units, the file is the same 57249
-bytes, and the coverage check passed on it (0.9% uncovered, 15 of 15 boxes).
-The head box, the arms, the legs and the pelvis did not move.
-
-The pin moved to v330 when the ported head was put at the size and place the
-avatar's own arms-down export holds it: a similarity fit over the head's 428
-skin points lands on the export's head at 0.1 mm, at scale 1.1621, which is
-1/0.86 - so the head belongs at full size, 0.54 units forward and 0.03 up of
-where the head joint alone puts it. 36 of the file's 747 lines follow it, the
-largest single number in the file moves 0.06 units, the file is the same 57249
-bytes, and the coverage check passed on it (0.9% uncovered, 15 of 15 boxes).
-The head box, the arms, the legs and the pelvis did not move.
-
-The pin moved to v329 when the head was brought from 0.82 to 0.86 (measured:
-0.82 came from a band-width comparison, not from a collision) and the neck kept
-0.90 across for the collar's 6.2-unit hole: 36 of the file's 747 lines follow
-it, the largest single number in the file moves 0.03 units, the file is the same
-57249 bytes, and the coverage check passed on it (0.9% uncovered, 15 of 15
-boxes). The head box, the arms, the legs and the pelvis did not move.
-
-The pin moved to v326 when the face was lifted 1.06 units into the helmet
-opening (the export sets the face's crown 1.14 units under the helmet's top and
-this build had it 2.20 under) and when the border caps stopped being laid
-across any rim whose outline holds another material: 36 of the file's 747 lines
-follow the neck's lower ring, the largest single number in the file moves 0.06
-units, the file is the same 57249 bytes, and the coverage check passed on it
-(0.9% uncovered, 15 of 15 boxes). The head box, the arms, the legs and the
-pelvis did not move.
-
-The pin moved from v285 to v316, and to v320 when the helmet was straightened:
-the head box grew 1.33 units across and dropped 0.29 at its top, because the
-export's 8.48 degree tilt was taken out of the head as one piece (coverage 0.9%
-against the 1% bar, 15 of 15 boxes). Re-pinned only after that check passed.
-The pin moved from v285 to v316 when the suit was stood in the avatar's own
-arms-down export and its arm bones were fitted to that export's joints. Two
-things in the file follow the mesh, not a decision: the boxes are the extents
-of the points that ride each bone, and the cut between two overlapping boxes is
-now made where it leaves the fewest points outside both (measured, that is what
-brought the uncovered share from 3.3% to 0.9% against the 1% bar). Re-pinned
-after the coverage check passed on the built file, so the pin records a model
-that was measured, not one that was hoped for. The pin moved from v320 to v324
-when the ported neck's band was narrowed to the head's 0.82 and carried down
-inside the collar: 36 of the file's 747 lines follow it, and the largest change
-is a box corner at (-7.13, -7.49) moving from z 56.70 to 55.02 - the box that
-holds the neck's lowest ring, which is now 1.67 units lower. The file is the
-same 57249 bytes, the coverage check passed on it (0.9% uncovered, 15 of 15
-boxes), and the head box, the arms, the legs and the pelvis did not move.
 """
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v333.jms")
+FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v285.jms")
 
 # The parts of a body a shot has to stop at, by the node that carries them. The
 # collar bones are not here: the armour has no plate of its own there, and a box
