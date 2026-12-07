@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "340"
-BUILD = "the item is the model: its own points, UVs and paint ship, and every shader the build asks for names the map its material really carries"
+VERSION = "341"
+BUILD = "the base map is read with the item's atlas layout, not the tiling set its texture record names, so the sheet's panels land once instead of repeating seven times across the suit"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -538,19 +538,51 @@ def apply_uv_sets(object_data, record):
     layers = object_data.data.uv_layers
     if layers.active:
         layers.active.name = "uv0"
+    # A UV set is one coordinate per point, so a corner takes the coordinate
+    # of the point it stands on. Read by corner position instead, a set lands
+    # on the wrong points as soon as the mesh has more corners than points.
+    point_of = [loop.vertex_index for loop in object_data.data.loops]
     added = 0
     for index, pairs in enumerate(record.get("uv_sets") or [], 1):
         layer = layers.new(name="uv%d" % index)
-        data = layer.data
-        for position, pair in enumerate(pairs):
-            if position >= len(data):
-                break
-            data[position].uv = (pair[0], pair[1])
+        for corner, point in enumerate(point_of):
+            if point < len(pairs):
+                layer.data[corner].uv = (pairs[point][0], pairs[point][1])
         added += 1
     if added:
         log("%s: %d UV set(s) added (%s)"
             % (object_data.name, added,
                ", ".join(layer.name for layer in layers)))
+    # The item can name a tiling set for its base colour while the sheet is an
+    # atlas. Measured on the Marine armour: the base colour names a set running
+    # u -3.63..3.96, and the sheet's own layout sits in another set at
+    # 0.056..0.943. The 256x128 sheet is an atlas of panels, not a tile; sampled
+    # with the tiling set it repeats seven times across the suit and draws
+    # patchwork, which is what "the UVs are wrong" looked like. The set that
+    # stays inside the sheet is the one the paint was laid out for, so it
+    # becomes uv0 - the layer the .jms writes - and the tiling set keeps its
+    # data under another name.
+    if not point_of:
+        return
+
+    def inside(layer):
+        return sum(1 for corner in range(len(point_of))
+                   if -0.01 <= layer.data[corner].uv.x <= 1.01
+                   and -0.01 <= layer.data[corner].uv.y <= 1.01) / float(len(point_of))
+
+    base = layers.get("uv0")
+    if base is None:
+        return
+    named = inside(base)
+    best_share, best = max(((inside(layer), layer) for layer in layers
+                            if layer != base),
+                           default=(0.0, None), key=lambda pair: pair[0])
+    if named < 0.9 and best is not None and best_share > 0.99:
+        base.name = "uv0 tiling"
+        best.name = "uv0"
+        log("%s: the base map is an atlas, so uv0 is the set that stays inside "
+            "the sheet (%.0f%% of corners), not the tiling set (%.0f%%)"
+            % (object_data.name, 100.0 * best_share, 100.0 * named))
 
 
 def import_obj(path):
@@ -1455,7 +1487,7 @@ def project_face_uvs(mesh):
             return False
         if not layers:
             return True
-        first = layers[0].data
+        first = (mesh.uv_layers.get("uv0") or layers[0]).data
         points = [first[index].uv for index in polygon.loop_indices]
         span = max(max(point.x for point in points) - min(point.x for point in points),
                    max(point.y for point in points) - min(point.y for point in points))
@@ -1509,7 +1541,7 @@ def fill_flat_uvs(mesh):
     layers = list(mesh.uv_layers)
     if not layers:
         return 0
-    first = layers[0].data
+    first = (mesh.uv_layers.get("uv0") or layers[0]).data
 
     def area(polygon):
         points = [first[index].uv for index in polygon.loop_indices]
@@ -10759,7 +10791,8 @@ def shader_gaps(object_data, most=48):
             for polygon in faces[::step]:
                 if not polygon.loop_indices:
                     continue
-                uv = layers[0].data[polygon.loop_indices[0]].uv
+                uv = (mesh.uv_layers.get("uv0") or layers[0]).data[
+                    polygon.loop_indices[0]].uv
                 x = int((uv[0] % 1.0) * (width - 1))
                 y = int((uv[1] % 1.0) * (height - 1))
                 at = (y * width + x) * 4

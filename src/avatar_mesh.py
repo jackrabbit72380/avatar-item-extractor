@@ -803,6 +803,27 @@ def write_obj(path, batches, up_axis="x", material=None):
             if record.get("kind") == "texture" and record.get("id") == 1:
                 uv_index = record.get("uv_set") or 0
                 break
+        # The record can name a tiling set while the sheet is an atlas. Measured
+        # on the Marine armour: the named set runs u -3.63..3.96, and the paint's
+        # own layout is another set at 0.056..0.943. The 256x128 sheet is an
+        # atlas of panels, not a tile, so writing the tiling set repeats it
+        # seven times across the suit and the .obj opens as patchwork. When the
+        # named set lies mostly outside the sheet and another set lies wholly
+        # inside it, the inside set is the one the paint was laid out for.
+        count = max((len(entry) for entry in sets), default=0)
+        if count > 1 and sets:
+            def share(index):
+                inside = sum(1 for entry in sets
+                             if entry and index < len(entry)
+                             and -0.01 <= entry[index][0] <= 1.01
+                             and -0.01 <= entry[index][1] <= 1.01)
+                return inside / float(len(sets))
+
+            if share(uv_index) < 0.9:
+                for index in range(count):
+                    if share(index) > 0.99:
+                        uv_index = index
+                        break
         for entry in sets:
             u, v = entry[uv_index] if uv_index < len(entry) else (entry[0] if entry else (0.0, 0.0))
             lines.append("vt %.6f %.6f" % (u, 1.0 - v))
