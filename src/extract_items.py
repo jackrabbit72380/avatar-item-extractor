@@ -1978,6 +1978,94 @@ def item_colour(tables, fallback=None):
     return CLAY
 
 
+def export_paint(batches, texture, path):
+    r"""Take the avatar export's own coordinates and sheet for the item it holds.
+
+    The item's container and the avatar's own export carry the same mesh -
+    measured on this armour, both hold 5,294 points, in the same order and the
+    same metres, agreeing to 4 microns - but not the same picture of it. The
+    container's base map is the 256x128 sheet its own UV set was drawn for;
+    the export repacks that paint into a 1004x912 atlas and rewrites every
+    point's coordinates for it. Sampled with one layout while the other is on
+    screen, the same plate lands on a different panel, so the model is right
+    and reads wrong - which is what "the UVW map does not match the export" is.
+
+    So when the export holds this item's mesh, its coordinates replace the set
+    the base colour names and its atlas replaces the base map. Everything
+    downstream is written from that one set: the .obj's vt, the .blend's
+    layers, the .jms, and every mask, because the masks are resampled into the
+    set the base map samples. The mesh itself is not touched - the item's own
+    geometry stays exactly as the container drew it.
+
+    Points are matched in order and checked by position, because a mesh that
+    only looks like the item's is worse than none: an export of a different
+    body would put its paint on this one. Returns what was taken, or None when
+    the export carries no mesh of this item.
+    """
+    if not texture:
+        return None
+    try:
+        import glb_model
+    except ImportError:
+        return None
+    model = glb_model.read(path)
+    points = []
+    for batch in batches:
+        points.extend(tuple(vertex) for vertex in batch["vertices"])
+    total = len(points)
+    if not total:
+        return None
+
+    def same(one, other):
+        return all(abs(one[axis] - other[axis]) < 1e-3 for axis in range(3))
+
+    found = None
+    for entry in model.get("meshes") or []:
+        positions = entry.get("positions") or []
+        coords = entry.get("uvs") or []
+        if len(positions) != total or len(coords) != total:
+            continue
+        if entry.get("image") is None or entry["image"] >= len(model["images"]):
+            continue
+        if not all(same(here, there) for here, there in zip(points, positions)):
+            continue
+        found = entry
+        break
+    if found is None:
+        return None
+
+    uv_set = texture.get("uv_set") or 0
+    at = 0
+    for batch in batches:
+        count = len(batch["vertices"])
+        uvs = batch.get("uvs") or []
+        # One entry per point, and one coordinate per set inside it - the layout
+        # the reader writes and the .obj reader indexes.
+        for index in range(count):
+            entry = list(uvs[index]) if index < len(uvs) else []
+            while len(entry) <= uv_set:
+                entry.append((0.0, 0.0))
+            entry[uv_set] = tuple(found["uvs"][at + index])
+            uvs[index] = entry
+        batch["uvs"] = uvs
+        at += count
+
+    image = model["images"][found["image"]]
+    rgba, width, height = glb_model.decode_png(image["data"])
+    wide = glb_model.bitmap_side(width)
+    tall = glb_model.bitmap_side(height)
+    pixels, wide, tall = glb_model.stretch_bitmap(rgba, width, height, wide, tall)
+    texture["rgba"] = pixels
+    texture["width"] = wide
+    texture["height"] = tall
+    texture["format_label"] = "RGBA repacked by the avatar export"
+    us = [pair[0] for pair in found["uvs"]]
+    vs = [pair[1] for pair in found["uvs"]]
+    return {"file": os.path.basename(path), "points": total, "uv_set": uv_set,
+            "source": (width, height), "atlas": (wide, tall),
+            "range": (min(us), max(us), min(vs), max(vs))}
+
+
 def write_report(path, stem, source, size, facts, batches, texture, tables):
     """What the container actually held, written before any Blender runs.
 
@@ -2041,9 +2129,16 @@ def write_report(path, stem, source, size, facts, batches, texture, tables):
     if texture:
         lines.append("base map:  %dx%d %s from %s, written as .png, .tga and .tif"
                      % (texture["width"], texture["height"],
-                        "DXT5" if texture["format"] == 0x14 else "DXT1",
+                        texture.get("format_label")
+                        or ("DXT5" if texture["format"] == 0x14 else "DXT1"),
                         facts.get("texture_source")
                         or "block %s" % facts.get("texture_block")))
+        painted = facts.get("export_paint")
+        if painted:
+            lines.append("uvs:       %d point(s) read %s's own layout, u %.4f..%.4f"
+                         " v %.4f..%.4f - the sheet and the coordinates are one"
+                         " picture, not the container's"
+                         % ((painted["points"], painted["file"]) + painted["range"]))
     else:
         lines.append("base map:  none - the item carries no texture")
         lines.append("           its colour is written as %s colour.png/.tga/.tif"
@@ -2345,7 +2440,33 @@ def main(argv=None):
                         metavar="PNG",
                         help="where that detail shows: white = detail. Default is the"
                              " texels the item paints (or the detail art's own coverage)")
+    parser.add_argument("--export", default=None, metavar="GLB",
+                        help="an avatar export (MyAvatar.glb): the mesh it carries"
+                             " keeps that file's own coordinates and sheet. Found"
+                             " beside the items when not given")
     args = parser.parse_args(argv)
+    if args.export is None:
+        # The export is how the item looks in the avatar's own file, and a
+        # .bat run has it beside the items already (the rigging pass reads the
+        # same file for the head). Found, not assumed: a run with no export
+        # extracts exactly what the container holds, as every version before it.
+        folders = list(args.root)
+        if args.source:
+            folders.append(args.source if os.path.isdir(args.source)
+                           else os.path.dirname(os.path.abspath(args.source)))
+        for folder in folders:
+            if not folder or not os.path.isdir(folder):
+                continue
+            for name in ("MyAvatar_arms_down.glb", "MyAvatar.glb"):
+                candidate = os.path.join(folder, name)
+                if os.path.exists(candidate):
+                    args.export = candidate
+                    print("the avatar's own export is beside the items (%s), so the"
+                          " item it carries keeps that export's coordinates and"
+                          " sheet" % name)
+                    break
+            if args.export:
+                break
     global TINT_MODE, DETAIL_MODE, DETAIL_MASK, SHINE_MODE, GLOW_MASK
     if args.tint is not None:
         TINT_MODE = args.tint
@@ -2547,6 +2668,25 @@ def main(argv=None):
                 path, item_id, package, data)
             facts["icon_colour"] = icon_colour(read_png(icon_png))
 
+            # The export's own coordinates and sheet, before the .obj is written
+            # and before any mask is resampled: the model, its paint and the
+            # masks that sit on it then all read one layout. The item's own
+            # geometry is not touched - only the coordinates its points carry.
+            if batches and facts.get("texture") and args.export:
+                painted = export_paint(batches, facts["texture"], args.export)
+                if painted:
+                    facts["export_paint"] = painted
+                    facts["texture_source"] = (
+                        "%s, the atlas the export itself binds (%dx%d),"
+                        " written %dx%d"
+                        % ((painted["file"],) + painted["source"]
+                           + painted["atlas"]))
+                    print("  %s: %s carries this item's mesh point for point, so"
+                          " its %d coordinate(s) and sheet are the export's own"
+                          " - u %.4f..%.4f v %.4f..%.4f"
+                          % ((item_id, painted["file"], painted["points"])
+                             + painted["range"]))
+
             if batches:
                 parsed += 1
                 if args.obj:
@@ -2635,7 +2775,9 @@ def main(argv=None):
                     "tif": "%s base map.tif" % stem,
                     "width": texture["width"],
                     "height": texture["height"],
-                    "format": "DXT5" if texture["format"] == 0x14 else "DXT1",
+                    "format": (texture.get("format_label")
+                               or ("DXT5" if texture["format"] == 0x14
+                                   else "DXT1")),
                     "bytes": texture["pixels"],
                     "block": facts.get("texture_block"),
                 }

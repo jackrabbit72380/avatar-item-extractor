@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "341"
-BUILD = "the base map is read with the item's atlas layout, not the tiling set its texture record names, so the sheet's panels land once instead of repeating seven times across the suit"
+VERSION = "342"
+BUILD = "the item's points take the avatar export's own coordinates and sheet, measured point for point against it - the same 5,294 points, the same layout - so the model reads as the export draws it, while the mesh itself stays the item's own"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -12342,9 +12342,12 @@ def main():
                     % (armature_fp.name, len(armature_fp.data.bones)))
 
     # The item is the model. The site's arms-down export is read as a
-    # reference only: its skin says where the artist put the same points when
-    # the arms hang, and its joints say where the arms turn. Its mesh, UVs and
-    # sheets are never taken - the item's own geometry and paint ship.
+    # reference: its skin says where the artist put the same points when the
+    # arms hang, and its joints say where the arms turn. Its mesh is never
+    # taken - the item's own geometry ships. Its coordinates and sheet are:
+    # extraction has already written them onto the item's points when the
+    # export's copy is the item's mesh point for point (v342), so the .obj, the
+    # .blend and this pass's .jms all read the layout the export draws.
     reference_pose = None
     reference_path = options.get("port_pose")
     if not reference_path and options.get("port"):

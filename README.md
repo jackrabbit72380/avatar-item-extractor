@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v341.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v342.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -508,9 +508,11 @@ as `jms check : ok`. That proves the file is well formed - only the compiler can
 prove `tool.exe` accepts it.
 
 The `.obj` carries the UV set the item binds its first texture slot to, because
-that is all an OBJ can hold. The item's other sets travel in `catalogue.json` and
-become real layers in the `.blend` - `uv0`, `uv1`, `uv2` - so a map that belongs
-on a later set has somewhere to go.
+that is all an OBJ can hold - unless the avatar's own export carries the item's
+mesh, in which case its points carry the export's own coordinates and sheet
+(v342, matched point for point and measured). The item's other sets travel in
+`catalogue.json` and become real layers in the `.blend` - `uv0`, `uv1`, `uv2` -
+so a map that belongs on a later set has somewhere to go.
 
 Every item also gets an image to bind, in `.png`, `.tga` and `.tif`: the decoded
 base map when the container carries a texture, and otherwise its own colour as a
@@ -697,8 +699,9 @@ suit can be built with the decal or without it.
 
 The masks are the same four channels either way; only which channel holds which
 mask moves, and the colour change channel is the team colour. The mask follows
-the UV set the item's base-colour material names, which is the space the shader
-samples the base map and the mask in together - and the images are written with
+the UV set the item's base-colour material names - or, when the avatar's export
+carries the item, the set that replaced it (v342) - which is the space the
+shader samples the base map and the mask in together - and the images are written with
 v running down the picture, the way the pack stores its textures, so a mask sits
 on the base map's own islands rather than on their mirror image.
 
@@ -820,9 +823,11 @@ running the rigging pass again over items that are already extracted.
 head, the face (the same head again, split into two patches either side of the
 face so the eyes and mouth can carry more detail), and the small patch of neck
 an armour leaves bare. Those are taken. The copy of the item the export carries
-- its own armour, already placed on the avatar - is left out by name, because
-the item being rigged is in the run already, and it is the one that keeps its
-textures, UVs, masks and decal.
+- its own armour, already placed on the avatar - is not added as geometry: the
+item being rigged is in the run already, and the masks and decal are its own
+data. Its *coordinates* and its sheet are another matter: since v342 extraction
+takes those when the export's copy is the item's mesh point for point, because
+that is the layout and the paint the user compares the model against.
 
 One exception decides itself. A costume whose export carries a face sheet has a
 head of its own, and that head is the one its helmet was modelled round. Adding
@@ -1057,6 +1062,50 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v342: the item's points carry the export's own coordinates and sheet
+
+The avatar's export and the item's container hold the same mesh. Measured on
+this armour: both are 5,294 points in the same order, the same metres, agreeing
+to 4 microns, and 4,876 triangles. What they do not share is the picture of it.
+The container's base map is the 256x128 sheet its own texture record was drawn
+for; the export repacks that paint into a 1004x912 atlas and rewrites every
+point's coordinates for it. Sampled with one layout while the other is on
+screen, the same plate lands on a different panel - the model is right and reads
+wrong, which is what "the UVW map does not match the export" is.
+
+Extraction now takes the export's coordinates for the set the base colour names
+and the export's atlas as the base map, before the `.obj`, the `.blend` and the
+`.jms` are written and before any mask is resampled - so the model, its paint
+and the masks that sit on it all read one layout. The mesh itself is not taken
+from the export: not a point, a weight or a pose. Geometry is v341's, to the
+bit.
+
+Measured on the v342 build:
+
+- the `.obj`'s 5,294 texture coordinates are the export's own to **5e-7**
+  (`vt` u 0.0020..0.9979, v 0.0027..0.9978 after the once-only V flip every
+  `.obj` gets);
+- in the `.jms`, **92.19%** of the suit's 33,480 corners carry a coordinate that
+  is exactly one of the export's; the rest are seam averages from welding the
+  639 duplicate points the item ships, median 0.0000 and 95th percentile 0.0027
+  away from the nearest export coordinate;
+- the base map is the export's atlas, written 1024x1024 because `tool.exe`
+  takes a power of two a side - mean colour 76.5, 72.4, 57.1 against the
+  export's 76.5, 72.4, 57.1;
+- the decal, the multipurpose and the change-colour masks are resampled into
+  that same set: the decal changes 68.2% of the atlas exactly as it changed
+  68.2% of the item's own sheet, so it lands where it did, on a different
+  layout.
+
+The export is found beside the items (`MyAvatar_arms_down.glb`, then
+`MyAvatar.glb`) or named with `--export`; `report.txt` says which file it was
+and gives the coordinate range it took (`uvs: 5294 point(s) read ...`), so the
+answer to "which layout is in this file" is in the build rather than in a
+conversation.
+
+Renders: `docs/shots/v342-front.png`, `docs/shots/v342-front-80-60.png` and
+`docs/shots/v342-quarter.png`.
 
 ### v341: the base map is read with its atlas layout, not its tiling set
 
@@ -1571,7 +1620,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v341.bat` and
+`Extract UNSC Marine Armor Avatar-v342.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1712,7 +1761,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v341.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v342.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1762,9 +1811,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v341.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v342.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v341.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v342.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

@@ -6,10 +6,11 @@ exported by 360sona carries the game's own body, head and hands, already posed o
 the avatar skeleton and cut down to the parts the item does not cover.
 
 That export also carries the item's own geometry again, re-textured into its own
-atlas. That copy is not used: extraction already reads the item from its
-container, where every vertex, UV set, mask and decal is the item's own data, and
-the export's atlas is a re-pack that cannot become a Halo bitmap anyway (1004 by
-912 is not a power of two). So a port keeps the body and head and drops the
+atlas. Its *points* are not used: extraction already reads the item from its
+container, where every vertex, mask and decal is the item's own data. Its
+*coordinates and sheet* are: when the copy is the item's mesh point for point,
+extraction takes both (v342) and writes the atlas at a power of two a side,
+because 1004 by 912 is not one. So a port keeps the body and head and drops the
 meshes named after the item.
 
 Nothing here imports ``bpy``. The reading, the choosing, the PNG decoding and
