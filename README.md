@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v343.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v344.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1074,6 +1074,28 @@ item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
 
+### v344: the chest's sternum inset is filled as one clean panel
+
+Measured on the export's atlas: the sternum inset's coordinates - u
+**0.749..0.773**, v **0.545..0.620** - land on the flat grey the atlas pads
+with, crossed by the steel and olive edges of the islands beside it. Its own
+geometry is a clean 7-point shield, but sampled there it read as a lopsided grey
+shape torn across the chest, because the visible grey was the piece of padding
+that happened to fall inside the plate's edges.
+
+The inset is a closed island in that layout: every triangle whose three
+coordinates sit inside that box belongs to it, and nothing else samples the box.
+Extraction now finds those triangles, fills the island with the grey its own
+texels carry (**113,113,113**), and bleeds the fill three texels into the
+padding. Only those **1,525** texels are written. The UVW map is unchanged -
+the export's own coordinates - and so is the geometry.
+
+Measured on the v344 build: 12,912 triangles, 38,736 corners, 3 materials, node
+checksum 1828349080; the plate reads as a clean, symmetric metal panel.
+`src/jms_check.py` passes, `tools/release-check.py` passes every step, and
+`tools/test_all.py` reports 17 of 36 passed and 19 skipped. Renders:
+`docs/shots/v344-front.png` and `docs/shots/v344-chest.png`.
+
 ### v343: the export's atlas is bound as it comes, not blended again
 
 v342 gave the item the export's own coordinates and base map. It left the
@@ -1657,7 +1679,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v343.bat` and
+`Extract UNSC Marine Armor Avatar-v344.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1798,7 +1820,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v343.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v344.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1848,9 +1870,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v343.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v344.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v343.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v344.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "343"
-BUILD = "the export's atlas is bound as it comes: its own second slot is already composed into that picture, and blending the slot again in the container's old 256x128 layout put its art on other panels - the chest and neck read wrong; the report now names the plain map to bind, measured against the export"
+VERSION = "344"
+BUILD = "the chest's sternum inset is filled as one clean panel: the export atlas leaves its coordinates on the flat grey it pads with, crossed by the steel and olive edges of the islands beside it, so the inset read as a lopsided grey shape torn across the chest; its own triangles are found by their measured coordinates and filled with the grey its texels carry, and its UVW and geometry are unchanged"
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
