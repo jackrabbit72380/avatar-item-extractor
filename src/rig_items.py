@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "358"
-BUILD = "the first-person arms' .jms is written into fp\\models again - the one folder the compile script hands to tool.exe. When the body's .jms moved from source\\ into models\\, the arms' .jms was left written into fp\\source, and the compile step, which builds the first-person hands only when fp\\models holds a .jms, never compiled them. The arms' .jms is the same as v357 (3,452 faces, 1,726 unique triangles, 10,356 corners, 1 material, 37 nodes); the body's .jms, the .blend, the skin, the UVW and every map are unchanged from v357."
+VERSION = "359"
+BUILD = "the back waist and the inside of the right wall read the suit's cloth, not atlas slivers. 58 base-map faces the export mapped onto three-texel columns of the atlas, the flat grey beside them, or (the inside of the right wall) across u 0.777..0.987 are laid out by straight projections onto the atlas's own dark cloth block (x 90..156, rows 652..724): the hips and the belt's lower slope (49 faces), the recessed band under the back plate (7 faces), the inside face of the belt band (1 face) and the 23-point inside face of the right wall (1 face). No texel is painted; the geometry, the .jms layout and every map are unchanged from v358."
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -11500,6 +11500,173 @@ def the_chest_panel_reads_as_the_reference(object_data):
     return len(corners)
 
 
+# The atlas's clean block of dark under-suit cloth: x 90..156, rows 652..724
+# (u 0.0879..0.1523, v 0.2930..0.3633), 66 by 72 texels of dark folds with
+# nothing else in them. The dark cloth faces of the hips already read beside
+# it (x 90..120 / 180..211, rows 981..1002).
+WAIST_CLOTH_LEFT, WAIST_CLOTH_RIGHT = 90.0, 156.0
+WAIST_CLOTH_TOP, WAIST_CLOTH_BOTTOM = 652.0, 724.0
+WAIST_CLOTH_Y = 4.6
+WAIST_CLOTH_Z0, WAIST_CLOTH_Z1 = 41.9, 47.8
+# The block's fold highlights sit in columns x 115..123 and 141..147 (up to
+# 0.27 linear, twice the dark cloth). The inside faces stretch the block over
+# a whole wall, so they take only the even dark columns x 124..140, rows
+# 656..720 (0.13..0.14 linear, the same as the cloth around them).
+WAIST_DARK_LEFT, WAIST_DARK_RIGHT = 124.0, 140.0
+WAIST_DARK_TOP, WAIST_DARK_BOTTOM = 656.0, 720.0
+
+
+def the_back_waist_reads_as_the_suit(object_data):
+    """Lay the back's strip-mapped faces out on the cloth they should read.
+
+    Measured on the v358 build, the export maps whole sheets of the back onto
+    slivers of the atlas, and drawn across the back they read as the errors
+    the close-up screenshots show:
+
+    * the back of the hips is one 12-point face (area 27.5) and twenty
+      triangles on a 13-texel-wide column of the atlas (x 321..335, rows
+      600..713) cut by a vent column, the cloth folds and a grey edge -
+      drawn across the hips, that column reads as a blurred face;
+    * sixteen triangles above it and the belt's lower slope read three- and
+      four-texel columns (x 333..335, 462..473) and the flat grey at x
+      741..771, rows 461..550, so the top of the belt and the slope under it
+      draw grey wedges and stripes;
+    * the recessed band under the back plate (z 50.75..51.5) reads a
+      six-texel column (x 948..955) and draws vertical stripes with two
+      pale wedges where it crosses other islands;
+    * the 23-point inside face of the right wall (area 27.0) reads across
+      u 0.777..0.987 - a dozen islands and the padding between them - so
+      the armpit opening shows stripes, grey wedges and a smear.
+
+    Each group is laid out by one straight projection at the density the
+    plates beside it already carry, and no texel is painted:
+
+    * the hips (z 42.0..47.75), the belt's lower slope (z 47.7..49.1) and the
+      recessed band (z 50.6..51.6) read the atlas's dark cloth block (x
+      90..156, rows 652..724), 66 by 72 texels of dark folds;
+    * the inside of the right wall and the inside face of the belt band read
+      the even dark columns of the same block (x 124..140, rows 656..720),
+      so no fold highlight stretches across the opening; the inside of the
+      left wall keeps its own flat patch.
+
+    Faces that already read their island - the olive rims at x 0.769..0.799
+    and v 0.564..0.655, the olive panels at u 0.358..0.387 / 0.938..0.968,
+    the side faces at u 0.165..0.195 / 0.264..0.294 and the dark cloth at
+    u 0.088..0.117 / 0.176..0.206 - sit outside these boxes and are not
+    touched.
+    """
+    mesh = object_data.data
+    layer = mesh.uv_layers.active or (mesh.uv_layers[0] if mesh.uv_layers else None)
+    if layer is None:
+        return 0
+    names = [(m.name or "").lower() if m else "" for m in mesh.materials]
+    wide = 1024.0
+    cloth_u0 = WAIST_CLOTH_LEFT / wide
+    cloth_u1 = WAIST_CLOTH_RIGHT / wide
+    cloth_v0 = 1.0 - WAIST_CLOTH_BOTTOM / wide
+    cloth_v1 = 1.0 - WAIST_CLOTH_TOP / wide
+    cloth_axis = (cloth_u0 + cloth_u1) / 2.0
+    step_y = (cloth_u1 - cloth_u0) / (2.0 * WAIST_CLOTH_Y)
+    step_z = (cloth_v1 - cloth_v0) / (WAIST_CLOTH_Z1 - WAIST_CLOTH_Z0)
+
+    dark_u0 = WAIST_DARK_LEFT / wide
+    dark_u1 = WAIST_DARK_RIGHT / wide
+    dark_v0 = 1.0 - WAIST_DARK_BOTTOM / wide
+    dark_v1 = 1.0 - WAIST_DARK_TOP / wide
+
+    def cloth_yz(y, z):
+        u = cloth_axis + y * step_y
+        v = cloth_v0 + (z - WAIST_CLOTH_Z0) * step_z
+        return (min(max(u, cloth_u0), cloth_u1),
+                min(max(v, cloth_v0), cloth_v1))
+
+    def place(loop_index, uv):
+        layer.data[loop_index].uv = (round(uv[0], 6), round(uv[1], 6))
+
+    hips = band = slope = inside = 0
+    for polygon in mesh.polygons:
+        index = polygon.material_index
+        if index < 0 or index >= len(names) or not names[index].endswith("base map"):
+            continue
+        centre = polygon.center
+        uvs = [layer.data[loop].uv for loop in polygon.loop_indices]
+        us = [uv.x for uv in uvs]
+        vs = [uv.y for uv in uvs]
+        if (-5.4 <= centre.x <= -2.0 and abs(centre.y) <= 5.0
+                and 42.0 <= centre.z <= 47.75
+                and min(us) >= 0.305 and max(us) <= 0.478
+                and min(vs) >= 0.29 and max(vs) <= 0.42):
+            for loop in polygon.loop_indices:
+                corner = mesh.vertices[mesh.loops[loop].vertex_index].co
+                place(loop, cloth_yz(corner.y, corner.z))
+            hips += 1
+        elif (centre.x < -5.5 and abs(centre.y) <= 3.5
+                and 50.6 <= centre.z <= 51.6
+                and min(us) >= 0.92 and max(us) <= 0.94
+                and min(vs) >= 0.37 and max(vs) <= 0.56):
+            for loop in polygon.loop_indices:
+                corner = mesh.vertices[mesh.loops[loop].vertex_index].co
+                u = cloth_axis + corner.y * step_y
+                v = cloth_v1 - (51.6 - corner.z) * step_z
+                place(loop, (min(max(u, cloth_u0), cloth_u1),
+                             min(max(v, cloth_v0), cloth_v1)))
+            band += 1
+        elif (-6.6 <= centre.x <= -4.8 and abs(centre.y) <= 2.6
+                and 47.5 <= centre.z <= 49.2
+                and min(us) >= 0.72 and max(us) <= 0.755
+                and min(vs) >= 0.46 and max(vs) <= 0.555):
+            for loop in polygon.loop_indices:
+                corner = mesh.vertices[mesh.loops[loop].vertex_index].co
+                u = cloth_axis + corner.y * step_y
+                v = cloth_v1 - (49.1 - corner.z) * step_z
+                place(loop, (min(max(u, cloth_u0), cloth_u1),
+                             min(max(v, cloth_v0), cloth_v1)))
+            slope += 1
+        elif (polygon.area > 10.0 and -3.0 <= centre.x <= 0.0
+                and -8.0 <= centre.y <= -4.0 and 49.0 <= centre.z <= 54.0):
+            # The 23-point inside face of the right wall. It spans the whole
+            # cloth block, fold highlights included, so it takes the block's
+            # even dark columns over its own bounds instead.
+            corners = [mesh.vertices[mesh.loops[loop].vertex_index].co
+                       for loop in polygon.loop_indices]
+            x0 = min(c.x for c in corners)
+            x1 = max(c.x for c in corners)
+            z0 = min(c.z for c in corners)
+            z1 = max(c.z for c in corners)
+            for loop, corner in zip(polygon.loop_indices, corners):
+                u = dark_u0 + (corner.x - x0) / max(x1 - x0, 1e-6) * (dark_u1 - dark_u0)
+                v = dark_v0 + (corner.z - z0) / max(z1 - z0, 1e-6) * (dark_v1 - dark_v0)
+                place(loop, (u, v))
+            inside += 1
+        elif (polygon.area > 8.0 and -5.2 <= centre.x <= -3.8
+                and 47.0 <= centre.z <= 49.5):
+            # The inside face of the belt band, seen as a pale sliver at the
+            # band's right edge; it read the band's olive island. It takes the
+            # even dark columns over its own bounds, so it neither clamps onto
+            # one corner nor stretches a fold highlight.
+            corners = [mesh.vertices[mesh.loops[loop].vertex_index].co
+                       for loop in polygon.loop_indices]
+            y0 = min(c.y for c in corners)
+            y1 = max(c.y for c in corners)
+            z0 = min(c.z for c in corners)
+            z1 = max(c.z for c in corners)
+            for loop, corner in zip(polygon.loop_indices, corners):
+                u = dark_u0 + (corner.y - y0) / max(y1 - y0, 1e-6) * (dark_u1 - dark_u0)
+                v = dark_v0 + (corner.z - z0) / max(z1 - z0, 1e-6) * (dark_v1 - dark_v0)
+                place(loop, (u, v))
+            inside += 1
+    mesh.update()
+    if hips or band or slope or inside:
+        log("%s: the back waist reads as the suit - %d hip face(s) and %d "
+            "recessed-band face(s) moved off three atlas slivers onto the dark "
+            "cloth block (x 90..156, rows 652..724); %d belt-slope face(s) "
+            "moved off the flat grey (x 741..771, rows 461..550) onto the "
+            "same cloth; %d inside wall face(s) moved from across the whole "
+            "atlas onto the same cloth block"
+            % (object_data.name, hips, band, slope, inside))
+    return hips + band + slope + inside
+
+
 
 def export_jms(object_data, armature, path, arms=False, two_weights=True):
     """Halo CE's text model format, laid out the way tool.exe reads it.
@@ -13881,6 +14048,7 @@ def main():
             join_the_right_thigh_seam(merged)
             drop_loose_points(merged, "before the export")
             the_chest_panel_reads_as_the_reference(merged)
+            the_back_waist_reads_as_the_suit(merged)
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe
                 # compiles: that is the tag. A copy parked in source\ as well
