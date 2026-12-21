@@ -11,7 +11,7 @@ These rules apply to every build and every change in this repository.
 
 ## In-game shaded previews
 
-- Every build reply shows pictures drawn the way the game draws the model: `python3 tools/render_halo_shaded.py "<item> superhigh.jms" "<textures folder>" <out dir> [zoom] [focus x y z]`. It samples each material's own base map through the model's UVs and lights it, with no Blender and no GPU.
+- Every build reply shows pictures drawn the way the game draws the model: `python3 tools/render_halo_shaded.py "<item> superhigh.jms" "<textures folder>" <out dir> [zoom] [focus x y z]`. It samples each material's own base map through the model's UVs and lights it, with no Blender and no GPU. The light comes from above and to one side, not from the camera: every plate must show its lit and shaded faces.
 - Do not use untextured, flat-grey or studio-lit renders as the build preview.
 - Look at every picture before showing it. Put each picture on its own line with a blank line before and after, and keep the files small enough to open.
 - The previews kept in `docs/shots/` for the newest build are these shaded renders.

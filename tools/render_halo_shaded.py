@@ -143,9 +143,18 @@ def sheet_for(materials, uvs, shaders, folder, stem):
 def render_shaded(points, triangles, uvs, shaders, sheets, target,
                   size=760, zoom=1.0, background=(18, 20, 26), focus=None):
     side, level, out = R.basis(target)
-    light = tuple(-a for a in target)
-    norm = math.sqrt(sum(a * a for a in light)) or 1.0
-    light = tuple(a / norm for a in light)
+
+    def unit(v):
+        norm = math.sqrt(sum(a * a for a in v)) or 1.0
+        return tuple(a / norm for a in v)
+
+    # The light must come from above and to one side, not from the camera: a
+    # light at the camera lights every face in view the same, which reads flat.
+    # Key is upper left in front of the model, fill is weaker, from the right.
+    key = unit(tuple(-0.55 * side[a] + 0.62 * level[a] + 0.56 * out[a]
+                     for a in range(3)))
+    fill = unit(tuple(0.62 * side[a] - 0.25 * level[a] + 0.55 * out[a]
+                      for a in range(3)))
     flat = [(sum(p[a] * side[a] for a in range(3)),
              sum(p[a] * level[a] for a in range(3)),
              sum(p[a] * out[a] for a in range(3))) for p in points]
@@ -178,8 +187,14 @@ def render_shaded(points, triangles, uvs, shaders, sheets, target,
         if length < 1e-12:
             continue
         nx, ny, nz = nx / length, ny / length, nz / length
-        facing = nx * light[0] + ny * light[1] + nz * light[2]
-        shade = 0.35 + 0.65 * abs(facing)
+        n_side = nx * side[0] + ny * side[1] + nz * side[2]
+        n_level = nx * level[0] + ny * level[1] + nz * level[2]
+        n_out = nx * out[0] + ny * out[1] + nz * out[2]
+        if n_out < 0.0:
+            n_side, n_level, n_out = -n_side, -n_level, -n_out
+        keyed = n_side * key[0] + n_level * key[1] + n_out * key[2]
+        filled = n_side * fill[0] + n_level * fill[1] + n_out * fill[2]
+        shade = 0.24 + 0.84 * max(0.0, keyed) + 0.14 * max(0.0, filled)
         u_one, v_one = uvs[one]
         u_two, v_two = uvs[two]
         u_three, v_three = uvs[three]

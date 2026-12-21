@@ -1102,9 +1102,9 @@ collision model is byte for byte v350's. `tools/test_all.py` reports 17 of 37
 passed and 20 skipped (`test_uvw.py` is one of the skipped: it needs a compiled
 model to read). `tools/test_uvw.py` now bars the base map and the arms at 0.
 
-Previews: the 12 shaded renders differ from v355 by at most 537 pixels and 18
-levels in any one view, and close-ups of the glove, boot, belt and helmet gap
-show the same paint beside each line. Renders: `docs/shots/v356-front.png`,
+Previews: the 12 shaded renders differ from v355 by 98 to 367 pixels of
+577,600 and at most 15 colour levels in any one view, and close-ups of the
+glove, boot, belt and helmet gap show the same paint beside each line. Renders: `docs/shots/v356-front.png`,
 `docs/shots/v356-quarter.png`, `docs/shots/v356-glove.png` and
 `docs/shots/v356-boot.png` - in-game shaded renders from
 `tools/render_halo_shaded.py`.
