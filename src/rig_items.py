@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "361"
-BUILD = "the v360 remap of the trousers and the left knee pad is rolled back. On the shaded previews the dark brown flap under the belt, its ribbed seam and the dark seams between the legs read as the suit's own leather and webbing, and drawing the atlas's khaki cloth over them left flat rectangular patches with straight seams. v361 restores v359's UVW: the same maps, faces and coordinates on every face the export draws (body .jms md5 7f4e7fb3639986da9533ced4d176f27d, first-person arms 12481b0cce08f15182cacfe64302fb84; against v359 the body .jms differs only in which of two coincident duplicate quads at the right thigh is written, 48 corner lines). No texel is painted; everything else is v359 unchanged."
+VERSION = "362"
+BUILD = "the shoulder pads' UVW is fixed. On the shaded previews the pad plates showed pale grey wedges and streaks: three outer plates (left area 7.6, right 6.3 and 5.7) stretched from the ribbed olive strip (atlas rows 0..106) across the flat grey divider (rows 113..129), and the right pad's inner plate (area 15.4) read a ten-texel strip at x 752..762, rows 967..1009 that holds a grey band and a near-black block. v362 lays each outer plate over the ribbed strip its rows start in (rows 0..112) at the same horizontal scale, and gives the right inner plate its left mirror's clean ribs (x 694..733, rows 218..356). No texel is painted; chest, trousers, knee pads and everything the export already draws cleanly are unchanged."
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -11668,6 +11668,122 @@ def the_back_waist_reads_as_the_suit(object_data):
 
 
 
+# The atlas's ribbed olive strip for the shoulder pads' outer plates: x 809..924,
+# rows 0..112 (clean ribs, with the pale tab band at rows 100..112). Rows
+# 113..129 are the atlas's flat grey divider (187,187,187) and rows 130..230
+# hold the next texture sheet.
+PAD_STRIP_BOTTOM = 112.0
+
+
+def the_shoulder_pads_read_their_plates(object_data):
+    """Keep the shoulder pads' plates on their own clean texture.
+
+    Measured on the v361 build, three of the pad's outer plates cross the
+    atlas's flat grey divider (rows 113..129) and one inner plate reads a
+    ten-texel strip:
+
+    * the left pad's outer plate (a 9-point face, area 7.6) reads x 869..924,
+      rows 0..197: its top corner reaches row 197 while its side corners sit
+      at rows 2..106, so the top of the plate stretches across the grey
+      divider (rows 113..129) and draws pale grey wedges;
+    * the right pad's two outer plates (7-point faces, areas 6.3 and 5.7)
+      read x 809..839 and x 843..874, rows 0..154, and stretch the same way
+      across the divider;
+    * the right pad's inner plate (an 8-point face, area 15.4) reads a
+      ten-texel column, x 752..762, rows 967..1009 - a khaki edge, a grey
+      band, a near-black block and grey - so it draws a grey trapezoid and a
+      black strip; its left mirror (area 18.3) reads a clean 39 by 138 block
+      of ribs at x 694..733, rows 218..356.
+
+    No texel is painted:
+
+    * each outer plate is laid over the ribbed strip its own rows start in
+      (rows 0..112), at the same horizontal scale, so it no longer reaches
+      the divider;
+    * the right inner plate takes its left mirror's mapping (each corner
+      reads the UV of the mirror's nearest corner, distance-weighted over
+      the three nearest).
+
+    Faces that already read clean parts of the pad's own cells are not
+    touched.
+    """
+    mesh = object_data.data
+    layer = mesh.uv_layers.active or (mesh.uv_layers[0] if mesh.uv_layers else None)
+    if layer is None:
+        return 0
+    names = [(m.name or "").lower() if m else "" for m in mesh.materials]
+    wide = 1024.0
+
+    def place(loop_index, uv):
+        layer.data[loop_index].uv = (round(uv[0], 6), round(uv[1], 6))
+
+    plates = 0
+    inner = []
+    mirror = None
+    for polygon in mesh.polygons:
+        index = polygon.material_index
+        if index < 0 or index >= len(names) or not names[index].endswith("base map"):
+            continue
+        centre = polygon.center
+        uvs = [layer.data[loop].uv for loop in polygon.loop_indices]
+        x0 = min(uv.x for uv in uvs) * wide
+        x1 = max(uv.x for uv in uvs) * wide
+        r0 = (1.0 - max(uv.y for uv in uvs)) * wide
+        r1 = (1.0 - min(uv.y for uv in uvs)) * wide
+        if (polygon.area >= 5.0 and -6.0 <= centre.x <= 2.0
+                and 8.0 <= abs(centre.y) <= 13.0 and 50.0 <= centre.z <= 56.0
+                and 800.0 <= x0 and x1 <= 930.0 and r0 <= 10.0 and r1 >= 140.0):
+            # The pad's outer plate: rows 0..r1 -> rows 0..112.
+            scale = PAD_STRIP_BOTTOM / r1
+            for loop, uv in zip(polygon.loop_indices, uvs):
+                place(loop, (uv.x, 1.0 - (1.0 - uv.y) * scale))
+            plates += 1
+            continue
+        if (10.0 <= polygon.area <= 20.0 and -6.0 <= centre.x <= 0.5
+                and 47.0 <= centre.z <= 54.0):
+            if (745.0 <= x0 and x1 <= 770.0 and 960.0 <= r0 and r1 <= 1012.0
+                    and centre.y < 0.0):
+                inner.append(polygon)
+            elif (690.0 <= x0 and x1 <= 740.0 and 215.0 <= r0 and r1 <= 360.0
+                    and centre.y > 0.0):
+                inner.append(polygon)
+    for polygon in inner:
+        corners = [mesh.vertices[mesh.loops[loop].vertex_index].co
+                   for loop in polygon.loop_indices]
+        if polygon.center.y > 0.0:
+            # The left pad's inner plate is the clean reference.
+            mirror = [(c.x, -c.y, c.z, layer.data[loop].uv.x,
+                       layer.data[loop].uv.y)
+                      for c, loop in zip(corners, polygon.loop_indices)]
+    for polygon in inner:
+        if polygon.center.y > 0.0 or mirror is None:
+            continue
+        corners = [mesh.vertices[mesh.loops[loop].vertex_index].co
+                   for loop in polygon.loop_indices]
+        for loop, corner in zip(polygon.loop_indices, corners):
+            near = sorted(((corner.x - rx) ** 2 + (corner.y - ry) ** 2
+                           + (corner.z - rz) ** 2, u, v)
+                          for rx, ry, rz, u, v in mirror)[:3]
+            total = 0.0
+            u = v = 0.0
+            for dist, cu, cv in near:
+                weight = 1.0 / max(dist, 1e-12)
+                u += weight * cu
+                v += weight * cv
+                total += weight
+            place(loop, (u / total, v / total))
+        plates += 1
+    mesh.update()
+    if plates:
+        log("%s: the shoulder pads read their plates - %d pad plate(s) kept off "
+            "the grey divider and the ten-texel strip: outer plates laid over "
+            "rows 0..112 of the ribbed strip, right inner plate on the left "
+            "one's clean ribs (x 694..733, rows 218..356)"
+            % (object_data.name, plates))
+    return plates
+
+
+
 def export_jms(object_data, armature, path, arms=False, two_weights=True):
     """Halo CE's text model format, laid out the way tool.exe reads it.
 
@@ -14049,6 +14165,7 @@ def main():
             drop_loose_points(merged, "before the export")
             the_chest_panel_reads_as_the_reference(merged)
             the_back_waist_reads_as_the_suit(merged)
+            the_shoulder_pads_read_their_plates(merged)
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe
                 # compiles: that is the tag. A copy parked in source\ as well

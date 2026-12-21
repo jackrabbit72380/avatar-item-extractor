@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v361.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v362.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1073,6 +1073,39 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v362: the shoulder pads read their own plates
+
+The v361 shaded previews showed pale grey wedges and streaks on both shoulder
+pads. Measured on the v361 build, the plates were stretched off the atlas's
+ribbed olive strip (x 809..924, rows 0..112) into the flat grey divider under
+it (rows 113..129, RGB 187,187,187): the left pad's outer plate (9 points, area
+7.6, x 869..924) reached row 197 while its side corners sat at rows 0..106, and
+the right pad's two outer plates (7 points, areas 6.3 and 5.7, x 809..839 and
+x 843..874) reached row 154; their UVs crossed the divider over 773, 422 and
+422 texels. The right pad's inner plate (8 points, area 15.4) read a ten-texel
+strip, x 752..762 rows 967..1009 - a khaki edge, a grey band, a near-black
+block and grey (38 of its 224 samples grey, grey area 2.6 texels) - so it drew
+a grey trapezoid and a black strip; its left mirror (area 18.3) read clean ribs
+at x 694..733, rows 218..356. These are the item's own export UVs.
+
+v362 adds `the_shoulder_pads_read_their_plates()`: each outer plate is laid
+over rows 0..112 of the ribbed strip its own rows start in, at the same
+horizontal scale, so it no longer reaches the divider; the right inner plate
+takes its left mirror's mapping (each corner reads the UV of the mirror's
+nearest corner, distance-weighted over the three nearest). No texel is painted
+and every other face keeps its UVW. Faces whose UV box touches the divider
+(rows 115.5..129.5, x 256..1024) drop from 19 to 16 and none of the 16 is on
+the shoulder pads; the padded rims, ribs, bolt cells and the trousers are
+untouched. Body `.jms` md5 25f5d03d5b81e98ae029602a7f01737a; the first-person
+arms' `.jms` is unchanged (md5 12481b0cce08f15182cacfe64302fb84).
+`tools/release-check.py /tmp/v362` reports "all release checks pass" (UVW:
+base map 0 zero-area, face 506, body 0; the chest pins stay 12 / 6 / 10; 0 of
+37,320 corners outside 0..1; 0 faces on the atlas corner) and
+`tools/test_all.py` reports 17 of 37 passed and 20 skipped.
+
+Renders: `docs/shots/v362-front.png`, `docs/shots/v362-quarter.png`,
+`docs/shots/v362-pad-045.png` and `docs/shots/v362-pad-315.png`.
 
 ### v361: the v360 remap of the trousers is rolled back - v359's model is back
 
@@ -2246,7 +2279,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v361.bat` and
+`Extract UNSC Marine Armor Avatar-v362.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -2392,7 +2425,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v361.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v362.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -2442,9 +2475,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v361.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v362.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v361.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v362.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
