@@ -1083,14 +1083,12 @@ line of the sheet draws a single stretched row or column of paint.
 * `fill_flat_uvs` (the 152 border caps closing open edges) extrapolated its
   corners past the source triangle. 86 corners on 28 faces left the sheet -
   worst u 1.018 and v 1.072, on shoulder, chest, back and boot caps. Every
-  coordinate is now kept on the sheet (0..1), and a cap whose rounded UV area
-  is zero (none on this build now; 8 were slivers before) is laid out as a
-  small patch inside the source triangle's own UV footprint at the cap's own
-  aspect.
+  coordinate is now kept on the sheet (0..1).
 * `close_the_thigh_opening` (the band that closes the right thigh's opening)
   copied the rim's texture coordinates, and the rim edges lie along one column
   of the atlas. The band's 8 triangles had zero UV area and drew one stretched
-  column of paint. The band is now laid out one step sideways from the rim's
+  column of paint - these were the 8 zero-area faces the v354 build carried,
+  not border caps. The band is now laid out one step sideways from the rim's
   column, perpendicular to the rim edge in UV, at the same texel density as
   the plate it continues; the rim corners keep their own coordinates.
 

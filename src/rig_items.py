@@ -99,7 +99,7 @@ ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
 VERSION = "355"
-BUILD = "the UVW stays on the atlas: every corner of a filled border cap lies inside 0..1, no cap is mapped onto a line of the sheet, and the band that closes the right thigh's opening is laid out beside its rim's column instead of on it. The model, its skin, the shield and its four rivets, the chest panel's V tee and the lower fan's UV fix are as v354."
+BUILD = "the UVW stays on the atlas: every corner of a filled border cap lies inside 0..1, and the band that closes the right thigh's opening is laid out beside its rim's column instead of on it. The model, its skin, the shield and its four rivets, the chest panel's V tee and the lower fan's UV fix are as v354."
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -1538,13 +1538,12 @@ def fill_flat_uvs(mesh):
     a smear. Faces pinned to one pixel away from the corner are left alone:
     the item maps trim and under-suit there on purpose.
 
-    Two faults measured on v354 are fixed here. A corner extrapolated past
-    the source triangle ran off the edge of the sheet (up to u 1.018, v 1.072
-    on 21 faces, which wrap round the atlas in game) and a cap whose corners
-    all projected onto one line of the sheet drew a single stretched row or
-    column (8 faces). Every coordinate written here now stays on the sheet,
-    and a face with no area in UV is laid out as a small patch inside the
-    source triangle's own footprint, at the cap's own aspect, instead.
+    One fault measured on v354 is fixed here. A corner extrapolated past the
+    source triangle ran off the edge of the sheet (86 corners on 28 faces, up
+    to u 1.018 and v 1.072, which wrap round the atlas in game). Every
+    coordinate written here now stays on the sheet (0..1). The 8 zero-area
+    faces the v354 build carried were not caps: they were the band that closes
+    the right thigh's opening, laid out in close_the_thigh_opening.
     """
     layers = list(mesh.uv_layers)
     if not layers:
@@ -1600,7 +1599,6 @@ def fill_flat_uvs(mesh):
         den = d00 * d11 - d01 * d01
         if abs(den) <= 1e-18:
             continue
-        placed = []
         for index in polygon.loop_indices:
             corner = mesh.vertices[mesh.loops[index].vertex_index].co
             offset = corner - a
@@ -1611,51 +1609,11 @@ def fill_flat_uvs(mesh):
             wc = (d00 * d21 - d01 * d20) / den
             wa = 1.0 - wb - wc
             uv = ua * wa + ub * wb + uc * wc
-            placed.append((index, (round(min(max(uv.x, 0.0), 1.0), 6),
-                                   round(min(max(uv.y, 0.0), 1.0), 6))))
-        # A cap with no area in UV draws a single stretched row or column:
-        # lay it out as a small patch inside the source triangle's own UV
-        # footprint, at the cap's own aspect, so it reads the paint beside it.
-        # The area is measured on the six decimals the .jms writes: eight v354
-        # caps were slivers whose area vanished in that rounding.
-        values = [uv for _, uv in placed]
-        spread = 0.0
-        for k in range(1, len(values) - 1):
-            ax = values[k][0] - values[0][0]
-            ay = values[k][1] - values[0][1]
-            bx = values[k + 1][0] - values[0][0]
-            by = values[k + 1][1] - values[0][1]
-            spread += abs(ax * by - ay * bx)
-        if spread <= 2e-12:
-            middle_uv = ((ua.x + ub.x + uc.x) / 3.0,
-                         (ua.y + ub.y + uc.y) / 3.0)
-            half_u = min(max(abs(ua.x - middle_uv[0]),
-                             abs(ub.x - middle_uv[0]),
-                             abs(uc.x - middle_uv[0]), 0.002), 0.02)
-            half_v = min(max(abs(ua.y - middle_uv[1]),
-                             abs(ub.y - middle_uv[1]),
-                             abs(uc.y - middle_uv[1]), 0.002), 0.02)
-            tangent = polygon.normal.cross(Vector((0.0, 0.0, 1.0)))
-            if tangent.length_squared < 1e-8:
-                tangent = polygon.normal.cross(Vector((1.0, 0.0, 0.0)))
-            tangent.normalize()
-            bitangent = polygon.normal.cross(tangent)
-            flat_placed = placed
-            offsets = [mesh.vertices[mesh.loops[index].vertex_index].co - centre
-                       for index, _ in flat_placed]
-            across = max((abs(offset.dot(tangent)) for offset in offsets),
-                         default=0.0) or 1.0
-            along = max((abs(offset.dot(bitangent)) for offset in offsets),
-                        default=0.0) or 1.0
-            placed = []
-            for (index, _), offset in zip(flat_placed, offsets):
-                u = middle_uv[0] + offset.dot(tangent) / across * half_u
-                v = middle_uv[1] + offset.dot(bitangent) / along * half_v
-                placed.append((index, (round(min(max(u, 0.0), 1.0), 6),
-                                       round(min(max(v, 0.0), 1.0), 6))))
-        for index, uv in placed:
+            # On the sheet, at the six decimals the .jms writes.
+            placed = (round(min(max(uv.x, 0.0), 1.0), 6),
+                      round(min(max(uv.y, 0.0), 1.0), 6))
             for layer in layers:
-                layer.data[index].uv = uv
+                layer.data[index].uv = placed
         filled += 1
     return filled
 
@@ -10262,8 +10220,8 @@ def close_the_thigh_opening(object_data):
         return 0, 0
     # The rim's own texture coordinates, read before the band is built. The
     # rim edges lie along one column of the atlas, so a band that copies them
-    # reads a single line of the sheet: 8 zero-area UV triangles on the v355
-    # build. The band is laid out beside that line instead (below).
+    # reads a single line of the sheet: the v354 build had 8 zero-area UV
+    # triangles there. The band is laid out beside that line instead (below).
     entry = working.loops.layers.uv.active
     rim_uv = {}
     if entry is not None:

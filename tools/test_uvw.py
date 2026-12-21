@@ -10,9 +10,11 @@ without a word. A coordinate that leaves the sheet wraps round the atlas and
 draws another panel's paint; a face whose corners lie on one line of the sheet
 draws a single stretched row or column; a face still on (0, 0) draws the atlas
 corner as a flat patch. All three have shipped: v352 fixed two chest texels
-that read the wrong island, and v354 still had 21 filled border caps whose UVW
-ran off the edge of the sheet (up to u 1.018, v 1.072) and 8 that read one
-line. v355 keeps every filled cap on the sheet.
+that read the wrong island, and v354 still had 28 filled border caps whose UVW
+ran off the edge of the sheet (86 corners, up to u 1.018, v 1.072) and 8
+zero-area triangles in the band that closes the right thigh's opening - not in
+a cap. v355 keeps every filled cap on the sheet and lays that band beside its
+rim's column.
 
 What is asserted on the biped model:
 
