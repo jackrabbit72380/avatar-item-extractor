@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v359.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v360.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1073,6 +1073,60 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v360: the trousers and the left knee pad read their cloth and plate
+
+A whole-body audit of the v359 build measured every base-map face's UV box
+against the atlas and compared each face with its left/right mirror (the same
+height and centre, mirrored in y). It found 71 more faces the export maps like
+the back waist was:
+
+* the front fly: 15 faces (z 36.4..38.7) read one 27-texel column of the atlas
+  (x 337..368, rows 354..528) cut by a brown block, olive, yellow and grey, so
+  the front of the trousers drew a brown rectangle with a straight lower edge;
+* the front crotch seams: 13 faces read an eight-texel ribbed strip (x
+  988..996, rows 558..632) and 13 read a 30-texel mixed strip (x 528..556,
+  rows 554..642) whose right side is darker than its khaki left mirror
+  (luminance 94 against 163);
+* the back crotch seam and the back of the inner thighs: 20 faces read a
+  ribbed eight-texel strip (x 267..275, rows 558..641) and 6 read ribbed
+  five- to twelve-texel strips (x 882..887, x 978..983, rows 586..634); the
+  back-left hip (3 faces) read the fly's column;
+* the left knee pad (area 23.4) read across a 73-texel island boundary
+  (x 141..214, rows 673..780) that includes grey wedges; its right mirror
+  (area 23.9) reads one clean olive block (x 1..41, rows 242..348).
+
+`rig_items.py` now lays these faces out, and no texel is painted (v360,
+`the_trousers_and_knee_pads_read_the_cloth`):
+
+* the 41 front and 29 back trouser faces are laid out by two straight
+  projections onto the atlas's khaki cloth block (x 16..104, rows 2..46, 88 by
+  44 texels): the front over y -3.9..3.9 and z 31.5..39.2, the back over
+  y -3.3..3.3 and z 31.2..41.2;
+* the left knee pad takes the right pad's own mapping, mirrored in y: each
+  corner reads the UV of the right pad's nearest corner (all but one of them
+  coincide) and the one bevel corner without a twin reads the
+  distance-weighted mean of its three nearest.
+
+The 71 faces are 102 triangles changed in the body's `.jms` (636 corner lines,
+the front and back copy of 318 corners; md5 f832855188eae5be4f85d74bdbecd97d);
+the faces are identical to v359's (12,440 faces, 37,320 corners, 3 materials,
+19 nodes) and the first-person arms' `.jms` is unchanged (md5
+12481b0cce08f15182cacfe64302fb84). `tools/release-check.py /tmp/v360` reports
+"all release checks pass" (UVW: base map 0 zero-area, face 506, body 0; the
+chest pins stay 12 / 6 / 10; 0 of 37,320 corners outside 0..1; 0 faces on the
+atlas corner) and `tools/test_all.py` reports 17 of 37 passed and 20 skipped.
+Compiled under wine with Halo's own `tool.exe`: `tool.exe model "UNSC Marine
+Armor"` builds the 12,440-triangle superhigh model with no warning, now 6,378
+vertices (`tags\unsc marine armor\unsc marine armor.gbxmodel`, 713,871 bytes:
+faces whose UVs now join their neighbours share vertices) and `tool.exe model
+"UNSC Marine Armor\fp"` builds 1,675 vertices and 3,452 triangles
+(`tags\unsc marine armor\fp\fp.gbxmodel`, 146,435 bytes).
+
+Renders: `docs/shots/v360-front.png`, `docs/shots/v360-quarter.png`,
+`docs/shots/v360-legs.png` and `docs/shots/v360-legs-back.png`; unlit base-map
+close-ups of the fixed places: `docs/shots/v360-fly.png`,
+`docs/shots/v360-back-crotch.png` and `docs/shots/v360-knee.png`.
 
 ### v359: the back waist and the inside of the right wall read the suit's cloth
 
@@ -2168,7 +2222,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v359.bat` and
+`Extract UNSC Marine Armor Avatar-v360.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -2314,7 +2368,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v359.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v360.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -2364,9 +2418,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v359.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v360.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v359.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v360.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
