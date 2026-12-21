@@ -13,10 +13,12 @@ nothing, v266 shipped with the shoulder collar 6.75 units from the joint, and
 v268 shipped with a collar check that could not fail for that. In each case
 some check passed. The checks themselves were not enough - what was missing was
 running all of them on the build that was about to be packed. This runs the
-five that answer the skin, the collision, the legs and the shoulders, and exits
-non-zero if any fails:
+ones that answer the skin, the UVW, the collision, the legs and the shoulders,
+and exits non-zero if any fails:
 
     tools/test_halo_skin.py        the compiled .jms, deformation and weights
+    tools/test_uvw.py              the compiled .jms texture coordinates stay on
+                                   the sheet and the chest keeps its texels
     tools/test_collision_model.py  every body part has a box, and the file is
                                    the one pinned in tools/fixtures
     tools/test_shoulder_gap.py     background seen through the shoulder, by pixel
@@ -85,6 +87,7 @@ def main(argv):
     # has no body parts for the boxes or the suit's weights to be measured
     # against. Walk order is not stable, so the models folder is named.
     jms = find(build, "superhigh.jms", folder="models")
+    arms = find(build, "fp arms superhigh.jms")
     blend = find(build, "halo.blend")
     if jms is None:
         sys.stderr.write("no superhigh.jms under %r - nothing was built\n" % build)
@@ -95,6 +98,9 @@ def main(argv):
         return 2
     steps = [("the compiled .jms", [sys.executable,
                                     os.path.join(HERE, "test_halo_skin.py"), jms]),
+             ("the UVW", [sys.executable,
+                          os.path.join(HERE, "test_uvw.py"), jms]
+              + ([arms] if arms else [])),
              ("the collision model", [sys.executable,
                                       os.path.join(HERE, "test_collision_model.py"),
                                       build])]

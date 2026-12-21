@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "354"
-BUILD = "the neck and the collar are back the way they were: the v352 funnel and the v353 sleeve that stood in the collar's opening are removed, the ported neck patch is where the export put it, and the shoulder-pad search is as it was again. The shield and its four rivets, the chest panel's V tee and the lower fan's UV fix are unchanged."
+VERSION = "355"
+BUILD = "the UVW stays on the atlas: every corner of a filled border cap lies inside 0..1, no cap is mapped onto a line of the sheet, and the band that closes the right thigh's opening is laid out beside its rim's column instead of on it. The model, its skin, the shield and its four rivets, the chest panel's V tee and the lower fan's UV fix are as v354."
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -1537,6 +1537,14 @@ def fill_flat_uvs(mesh):
     camouflage at the same texel density as the surface beside it instead of
     a smear. Faces pinned to one pixel away from the corner are left alone:
     the item maps trim and under-suit there on purpose.
+
+    Two faults measured on v354 are fixed here. A corner extrapolated past
+    the source triangle ran off the edge of the sheet (up to u 1.018, v 1.072
+    on 21 faces, which wrap round the atlas in game) and a cap whose corners
+    all projected onto one line of the sheet drew a single stretched row or
+    column (8 faces). Every coordinate written here now stays on the sheet,
+    and a face with no area in UV is laid out as a small patch inside the
+    source triangle's own footprint, at the cap's own aspect, instead.
     """
     layers = list(mesh.uv_layers)
     if not layers:
@@ -1592,6 +1600,7 @@ def fill_flat_uvs(mesh):
         den = d00 * d11 - d01 * d01
         if abs(den) <= 1e-18:
             continue
+        placed = []
         for index in polygon.loop_indices:
             corner = mesh.vertices[mesh.loops[index].vertex_index].co
             offset = corner - a
@@ -1602,6 +1611,49 @@ def fill_flat_uvs(mesh):
             wc = (d00 * d21 - d01 * d20) / den
             wa = 1.0 - wb - wc
             uv = ua * wa + ub * wb + uc * wc
+            placed.append((index, (round(min(max(uv.x, 0.0), 1.0), 6),
+                                   round(min(max(uv.y, 0.0), 1.0), 6))))
+        # A cap with no area in UV draws a single stretched row or column:
+        # lay it out as a small patch inside the source triangle's own UV
+        # footprint, at the cap's own aspect, so it reads the paint beside it.
+        # The area is measured on the six decimals the .jms writes: eight v354
+        # caps were slivers whose area vanished in that rounding.
+        values = [uv for _, uv in placed]
+        spread = 0.0
+        for k in range(1, len(values) - 1):
+            ax = values[k][0] - values[0][0]
+            ay = values[k][1] - values[0][1]
+            bx = values[k + 1][0] - values[0][0]
+            by = values[k + 1][1] - values[0][1]
+            spread += abs(ax * by - ay * bx)
+        if spread <= 2e-12:
+            middle_uv = ((ua.x + ub.x + uc.x) / 3.0,
+                         (ua.y + ub.y + uc.y) / 3.0)
+            half_u = min(max(abs(ua.x - middle_uv[0]),
+                             abs(ub.x - middle_uv[0]),
+                             abs(uc.x - middle_uv[0]), 0.002), 0.02)
+            half_v = min(max(abs(ua.y - middle_uv[1]),
+                             abs(ub.y - middle_uv[1]),
+                             abs(uc.y - middle_uv[1]), 0.002), 0.02)
+            tangent = polygon.normal.cross(Vector((0.0, 0.0, 1.0)))
+            if tangent.length_squared < 1e-8:
+                tangent = polygon.normal.cross(Vector((1.0, 0.0, 0.0)))
+            tangent.normalize()
+            bitangent = polygon.normal.cross(tangent)
+            flat_placed = placed
+            offsets = [mesh.vertices[mesh.loops[index].vertex_index].co - centre
+                       for index, _ in flat_placed]
+            across = max((abs(offset.dot(tangent)) for offset in offsets),
+                         default=0.0) or 1.0
+            along = max((abs(offset.dot(bitangent)) for offset in offsets),
+                        default=0.0) or 1.0
+            placed = []
+            for (index, _), offset in zip(flat_placed, offsets):
+                u = middle_uv[0] + offset.dot(tangent) / across * half_u
+                v = middle_uv[1] + offset.dot(bitangent) / along * half_v
+                placed.append((index, (round(min(max(u, 0.0), 1.0), 6),
+                                       round(min(max(v, 0.0), 1.0), 6))))
+        for index, uv in placed:
             for layer in layers:
                 layer.data[index].uv = uv
         filled += 1
@@ -10173,9 +10225,11 @@ def close_the_thigh_opening(object_data):
     the opening; that rim is extruded into the gap and the new band is carried
     up 1.40 and in 0.35, behind the upper plate - so the window closes at the
     surface the plate already describes and the silhouette is unchanged. The
-    new points take the weights, material and texture coordinates of the rim
-    they were grown from, so Halo draws them as the plate and moves them with
-    the same bone.
+    new points take the weights and material of the rim they were grown from,
+    and the band's texture coordinates are laid out beside the rim's own
+    column of the sheet (the rim edges lie along one column, so copying them
+    drew a single stretched line of paint), so Halo draws them as the plate
+    and moves them with the same bone.
 
     The band is pinned to the measured opening: on a build where it holds no rim
     edge this does nothing and says so, rather than carrying some other plate
@@ -10206,6 +10260,19 @@ def close_the_thigh_opening(object_data):
         log("%s: the measured thigh opening holds no rim edge on this build - "
             "nothing carried across it" % object_data.name)
         return 0, 0
+    # The rim's own texture coordinates, read before the band is built. The
+    # rim edges lie along one column of the atlas, so a band that copies them
+    # reads a single line of the sheet: 8 zero-area UV triangles on the v355
+    # build. The band is laid out beside that line instead (below).
+    entry = working.loops.layers.uv.active
+    rim_uv = {}
+    if entry is not None:
+        for edge in rim:
+            if len(edge.link_loops) != 1:
+                continue
+            loop = edge.link_loops[0]
+            rim_uv[loop.vert] = loop[entry].uv.copy()
+            rim_uv[loop.link_loop_next.vert] = loop.link_loop_next[entry].uv.copy()
     grown = bmesh.ops.extrude_edge_only(working, edges=rim)
     fresh = [item for item in grown["geom"] if isinstance(item, bmesh.types.BMVert)]
     faces = [item for item in grown["geom"] if isinstance(item, bmesh.types.BMFace)]
@@ -10236,6 +10303,36 @@ def close_the_thigh_opening(object_data):
             face.smooth = True
             if face.normal.dot(beside.normal) < 0.0:
                 face.normal_flip()
+        # Lay the band out beside the rim's own column: a new corner takes its
+        # rim corner's coordinate and steps sideways, perpendicular to the rim
+        # edge in UV, by 0.45 of the rim edge's own span. The rim corners keep
+        # the coordinates they already carry. Same texel density as the plate
+        # it continues, and a real area on the sheet. Which rim corner a new
+        # corner stands on is read from position: step back by the offset the
+        # band was moved and take the nearer rim corner.
+        if rim_uv:
+            along = [loop for loop in face.loops if loop.vert in rim_uv]
+            raised = [loop for loop in face.loops if loop.vert not in rim_uv]
+            if len(along) == 2 and len(raised) == 2:
+                base_a = raised[0].vert.co - offset
+                base_b = raised[1].vert.co - offset
+                if ((base_a - along[1].vert.co).length_squared
+                        + (base_b - along[0].vert.co).length_squared
+                        < (base_a - along[0].vert.co).length_squared
+                        + (base_b - along[1].vert.co).length_squared):
+                    along.reverse()
+                    raised.reverse()
+                uv_a = along[0][entry].uv.copy()
+                uv_b = along[1][entry].uv.copy()
+                across = uv_b - uv_a
+                if across.length_squared > 1e-12:
+                    step = Vector((-across.y, across.x)) * 0.45
+                    if not all(0.0 <= corner.x + step.x <= 1.0
+                               and 0.0 <= corner.y + step.y <= 1.0
+                               for corner in (uv_a, uv_b)):
+                        step = -step
+                    raised[0][entry].uv = uv_a + step
+                    raised[1][entry].uv = uv_b + step
     working.to_mesh(mesh)
     working.free()
     mesh.update()

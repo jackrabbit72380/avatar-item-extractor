@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""The texture coordinates of the compiled .jms: on the sheet, and on the texels.
+
+Usage:
+    python3 tools/test_uvw.py "<item> superhigh.jms"
+
+Why this exists. Halo CE's gbxmodel vertex stores one texture coordinate - u, v
+and a w that is always zero - and tool.exe compiles whatever is written there
+without a word. A coordinate that leaves the sheet wraps round the atlas and
+draws another panel's paint; a face whose corners lie on one line of the sheet
+draws a single stretched row or column; a face still on (0, 0) draws the atlas
+corner as a flat patch. All three have shipped: v352 fixed two chest texels
+that read the wrong island, and v354 still had 21 filled border caps whose UVW
+ran off the edge of the sheet (up to u 1.018, v 1.072) and 8 that read one
+line. v355 keeps every filled cap on the sheet.
+
+What is asserted on the biped model:
+
+  * every corner carries w = 0 and finite u, v;
+  * every corner lies on the sheet, 0..1 (to 1e-4 for six-decimal rounding);
+  * no face has all three corners on the atlas corner (0, 0);
+  * zero-area UV triangles never exceed what the export itself carries - 844
+    on the base map (the item's own atlas layout, both windings), 506 on the
+    face sheet (the avatar's head, both windings) and none on the body sheet;
+  * the chest keeps the texels v352 measured: the shield panel on the clean
+    grey strip (12 faces), the V above it on the olive tee (6 faces) and the
+    lower fan's moved corner on the island's olive (10 faces).
+
+On the first-person arms model (37 nodes, one material) the same slot rules
+hold and the zero-area count is pinned to the 758 faces its own arms carry.
+
+Exit 2 means "no compiled model given": test_all.py counts that as a skip.
+"""
+
+import math
+import sys
+
+# Measured baselines, faces with both windings. The item's own export lays 422
+# of its triangles along one line of the atlas and the avatar's head 253; a
+# cap added by this build that reads a line is one more than the sheet had.
+ZERO_UV_BIPED = (("base map", 844), ("face", 506), ("body", 0))
+ZERO_UV_ARMS = 758
+
+# The texels the chest was measured against on v352 (atlas x, row -> u, v).
+GREY = (1000.0 / 1024.0, 1021.0 / 1024.0,
+        1.0 - 452.0 / 1024.0, 1.0 - 374.0 / 1024.0)
+OLIVE = (792.0 / 1024.0, 816.0 / 1024.0,
+         1.0 - 496.0 / 1024.0, 1.0 - 454.0 / 1024.0)
+FAN_CORNER = (1004.0 / 1024.0, 1.0 - 873.0 / 1024.0)
+GREY_FACES, OLIVE_FACES, FAN_FACES = 12, 6, 10
+
+
+def read_jms(path):
+    """The texture coordinate slot and the faces of one .jms, by its counts."""
+    lines = [line.rstrip("\r\n") for line in open(path, encoding="latin-1")]
+    at = 0
+    head = lines[at].split("\t")
+    at += 1
+    if len(head) != 3 or head[0] != "8200":
+        raise ValueError("not a .jms: header is %r" % (lines[0][:40],))
+    nodes = int(head[2])
+    at += nodes
+    count = int(lines[at])
+    at += 1
+    materials = [lines[at + k].split("\t")[0].lower() for k in range(count)]
+    at += count
+    at += 1 + int(lines[at])                  # markers
+    at += 1 + int(lines[at])                  # regions
+    count = int(lines[at])
+    at += 1
+    uvs, w_bad, not_finite = [], 0, 0
+    for k in range(count):
+        parts = lines[at + k].split("\t")
+        u, v, w = float(parts[9]), float(parts[10]), float(parts[11])
+        if w != 0.0:
+            w_bad += 1
+        if not (math.isfinite(u) and math.isfinite(v)):
+            not_finite += 1
+        uvs.append((u, v))
+    at += count
+    count = int(lines[at])
+    at += 1
+    faces = []
+    for k in range(count):
+        parts = lines[at + k].split("\t")
+        faces.append((int(parts[1]),
+                      int(parts[2]), int(parts[3]), int(parts[4])))
+    return nodes, materials, uvs, w_bad, not_finite, faces
+
+
+def uv_area(a, b, c):
+    return abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+
+
+def inside(point, box, slack=0.002):
+    u0, u1, v0, v1 = box
+    return u0 - slack <= point[0] <= u1 + slack and v0 - slack <= point[1] <= v1 + slack
+
+
+def check(path):
+    nodes, materials, uvs, w_bad, not_finite, faces = read_jms(path)
+    failed = 0
+
+    def report(ok, name, detail):
+        nonlocal failed
+        print("  %s %s - %s" % ("PASS" if ok else "FAIL", name, detail))
+        failed += 0 if ok else 1
+
+    report(w_bad == 0 and not_finite == 0,
+           "every corner has w = 0 and finite u, v",
+           "%d corners, %d with w != 0, %d not finite"
+           % (len(uvs), w_bad, not_finite))
+
+    outside = worst = 0
+    for u, v in uvs:
+        over = max(-u, u - 1.0, -v, v - 1.0, 0.0)
+        if over > 1e-4:
+            outside += 1
+            worst = max(worst, over)
+    report(outside == 0, "every corner lies on the sheet 0..1",
+           "%d of %d outside%s"
+           % (outside, len(uvs), "" if not outside else ", worst %.4f" % worst))
+
+    on_corner = sum(1 for _s, a, b, c in faces
+                    if all(abs(uvs[j][0]) <= 1e-6 and abs(uvs[j][1]) <= 1e-6
+                           for j in (a, b, c)))
+    report(on_corner == 0, "no face sits on the atlas corner (0,0)",
+           "%d of %d faces" % (on_corner, len(faces)))
+
+    zero = {}
+    for shader, a, b, c in faces:
+        if uv_area(uvs[a], uvs[b], uvs[c]) <= 1e-12:
+            zero[shader] = zero.get(shader, 0) + 1
+    if nodes == 37 or "face" not in " ".join(materials):
+        allowance = ZERO_UV_ARMS
+        count = sum(zero.values())
+        report(count <= allowance,
+               "zero-area UV triangles stay at the arms' own count",
+               "%d faces (bar %d)" % (count, allowance))
+    else:
+        parts, ok = [], True
+        for tail, allowance in ZERO_UV_BIPED:
+            count = sum(number for shader, number in zero.items()
+                        if materials[shader].endswith(" " + tail))
+            parts.append("%s %d (bar %d)" % (tail, count, allowance))
+            ok = ok and count <= allowance
+        report(ok, "zero-area UV triangles stay at the export's own count",
+               "; ".join(parts))
+
+        grey = sum(1 for _s, a, b, c in faces
+                   if all(inside(uvs[j], GREY) for j in (a, b, c)))
+        olive = sum(1 for _s, a, b, c in faces
+                    if all(inside(uvs[j], OLIVE) for j in (a, b, c)))
+        fan = sum(1 for _s, a, b, c in faces
+                  if any(abs(uvs[j][0] - FAN_CORNER[0]) < 1e-5
+                         and abs(uvs[j][1] - FAN_CORNER[1]) < 1e-5
+                         for j in (a, b, c)))
+        report(grey == GREY_FACES,
+               "the chest panel samples the clean grey strip",
+               "%d faces (expected %d)" % (grey, GREY_FACES))
+        report(olive == OLIVE_FACES,
+               "the V above the shield samples the olive tee",
+               "%d faces (expected %d)" % (olive, OLIVE_FACES))
+        report(fan == FAN_FACES,
+               "the lower fan keeps its olive corner",
+               "%d faces (expected %d)" % (fan, FAN_FACES))
+
+    print("  corners %d, faces %d, materials %d, nodes %d"
+          % (len(uvs), len(faces), len(materials), nodes))
+    return failed
+
+
+def main(argv):
+    if not argv:
+        print(__doc__)
+        print("needs a compiled .jms to measure: without one there is nothing to "
+              "say about a file, so this is a skip (exit 2), not a pass.")
+        return 2
+    ok = True
+    for path in argv:
+        print("uvw: %s" % path.split("/")[-1])
+        try:
+            failed = check(path)
+        except (OSError, ValueError, IndexError) as error:
+            print("  FAIL cannot read the file - %s" % error)
+            failed = 1
+        if failed:
+            print("  %d UVW check(s) failed" % failed)
+            ok = False
+        else:
+            print("  PASS: the UVW stays on the sheet and the chest reads its "
+                  "measured texels")
+        print("")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

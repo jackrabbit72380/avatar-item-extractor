@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v354.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v355.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1074,6 +1074,51 @@ item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
 
+### v355: the UVW stays on the sheet
+
+Two UVW faults measured on the v354 build are fixed. A coordinate that leaves
+the sheet wraps round the atlas in game, and a face whose corners lie on one
+line of the sheet draws a single stretched row or column of paint.
+
+* `fill_flat_uvs` (the 152 border caps closing open edges) extrapolated its
+  corners past the source triangle. 86 corners on 28 faces left the sheet -
+  worst u 1.018 and v 1.072, on shoulder, chest, back and boot caps. Every
+  coordinate is now kept on the sheet (0..1), and a cap whose rounded UV area
+  is zero (none on this build now; 8 were slivers before) is laid out as a
+  small patch inside the source triangle's own UV footprint at the cap's own
+  aspect.
+* `close_the_thigh_opening` (the band that closes the right thigh's opening)
+  copied the rim's texture coordinates, and the rim edges lie along one column
+  of the atlas. The band's 8 triangles had zero UV area and drew one stretched
+  column of paint. The band is now laid out one step sideways from the rim's
+  column, perpendicular to the rim edge in UV, at the same texel density as
+  the plate it continues; the rim corners keep their own coordinates.
+
+`tools/test_uvw.py` is new and runs in `tools/release-check.py`: every corner
+of the biped and the first-person arms carries w = 0 and finite u, v on the
+sheet (0..1); no face sits on the atlas corner (0,0); zero-area UV triangles
+never exceed what the export itself carries (base map 844, face sheet 506,
+body 0; the arms' own 758); and the chest keeps the texels v352 measured - the
+shield panel on the grey strip (12 faces), the V tee on the olive block (6
+faces) and the lower fan's moved corner at (1004, 873) (10 faces). On the v354
+build it fails on two lines: 86 corners off the sheet and base map 860.
+
+Measured on the v355 build: 12,918 triangles, 38,754 corners, 3 materials,
+node checksum 1828349080, 0 corners off the sheet, 0 with w != 0, 0 non-finite,
+0 on the atlas corner, zero-area UV triangles base map 844 (the item's own),
+face 506, body 0. `src/jms_check.py` passes and
+`tools/release-check.py /tmp/v355` reports "all release checks pass". The
+collision model is byte for byte v350's. `tools/test_all.py` reports 17 of 37
+passed and 20 skipped (`test_uvw.py` is one of the skipped: it needs a compiled
+model to read).
+
+Renders: `docs/shots/v355-front.png`, `docs/shots/v355-quarter.png`,
+`docs/shots/v355-chest.png` and `docs/shots/v355-thigh.png` - in-game shaded
+renders from `tools/render_halo_shaded.py`.
+
+Project rules for every build (one carrier on GitHub, in-game shaded previews,
+the UVW check) are in `AGENTS.md`.
+
 ### v354: the neck and the collar are back as they were
 
 The v352 funnel and the v353 sleeve were both wrong, and both are removed. The
@@ -1953,7 +1998,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v354.bat` and
+`Extract UNSC Marine Armor Avatar-v355.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1971,10 +2016,15 @@ Before a build becomes a release, run every check that can stop it:
 python3 tools/release-check.py "/tmp/build"
 ```
 
-That is the `.jms` skinning and weights, the collision model (every body part has
-a box, and the file is the one pinned in `tools/fixtures`), the shoulder by pixel,
-the shoulder by distance and the legs, all on the build folder that is about to be
-packed, and it exits non-zero if any of them fails.
+That is the `.jms` texture coordinates (UVW), the skinning and weights, the
+collision model (every body part has a box, and the file is the one pinned in
+`tools/fixtures`), the shoulder by pixel, the shoulder by distance and the legs,
+all on the build folder that is about to be packed, and it exits non-zero if any
+of them fails. The UVW step lives in `tools/test_uvw.py`: every corner of the
+biped and the first-person arms carries w = 0, finite u, v on the sheet (0..1),
+no face sits on the atlas corner, no more zero-area UV triangles are added than
+the export itself carries, and the chest panel, the V tee and the lower fan
+still read their measured texels.
 
 The leg check asks the question the eye asks: is the leg closed? At every unit of
 height from the sole to the hip it casts a horizontal ray at the leg from each of
@@ -2094,7 +2144,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v354.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v355.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -2144,9 +2194,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v354.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v355.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v354.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v355.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
@@ -2222,6 +2272,15 @@ unpacked build to check a shipped version.
 ```sh
 python3 tools/test_halo_skin.py "…/source/UNSC Marine Armor superhigh.jms"
 ```
+
+```sh
+python3 tools/test_uvw.py "…/source/UNSC Marine Armor superhigh.jms" "…/source/UNSC Marine Armor - fp arms superhigh.jms"
+```
+
+The texture coordinates of the compiled `.jms`: every corner carries w = 0 and
+finite u, v on the sheet (0..1), no face sits on the atlas corner (0,0), no more
+zero-area UV triangles than the export itself carries, and the chest keeps the
+texels v352 measured (the grey strip, the V tee, the lower fan's olive corner).
 
 ```sh
 python3 tools/test_shoulder_gap.py "…/source/UNSC Marine Armor - halo.blend" --save gap.png
