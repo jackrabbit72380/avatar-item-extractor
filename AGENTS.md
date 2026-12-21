@@ -11,8 +11,11 @@ These rules apply to every build and every change in this repository.
 
 ## In-game shaded previews
 
-- Every build reply shows pictures drawn the way the game draws the model: `python3 tools/render_halo_shaded.py "<item> superhigh.jms" "<textures folder>" <out dir> [zoom] [focus x y z]`. It samples each material's own base map through the model's UVs and lights it, with no Blender and no GPU. The light comes from above and to one side, not from the camera: every plate must show its lit and shaded faces.
-- Do not use untextured, flat-grey or studio-lit renders as the build preview.
+- Every build reply shows pictures of the model with its own base maps on it and a light on it, the way the game draws it: Blender Cycles renders of the built `.blend` from the build folder, with `tools/render_figure.py` for the whole figure and `tools/render_pose.py` for close-ups:
+  `blender -b --factory-startup --python tools/render_figure.py -- "<build>/extracted for blender users/UNSC Marine Armor - halo.blend" <out dir> [shoulder] [elbow]`
+  `blender -b --factory-startup --python tools/render_pose.py -- "<build>/extracted for blender users/UNSC Marine Armor - halo.blend" <out dir> 0 0 [chest|legs|hands|shoulders|...]`
+  The camera at 90 degrees is the front of the model; 0 degrees is its side.
+- Do not use untextured, flat-grey or flat per-face colour renders as the build preview. `tools/render_halo_shaded.py` draws flat per-face colour with no soft shading and reads unshaded; do not use it for build previews.
 - Look at every picture before showing it. Put each picture on its own line with a blank line before and after, and keep the files small enough to open.
 - The previews kept in `docs/shots/` for the newest build are these shaded renders.
 
