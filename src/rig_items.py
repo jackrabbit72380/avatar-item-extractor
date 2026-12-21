@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "344"
-BUILD = "the chest's sternum inset is filled as one clean panel: the export atlas leaves its coordinates on the flat grey it pads with, crossed by the steel and olive edges of the islands beside it, so the inset read as a lopsided grey shape torn across the chest; its own triangles are found by their measured coordinates and filled with the grey its texels carry, and its UVW and geometry are unchanged"
+VERSION = "354"
+BUILD = "the neck and the collar are back the way they were: the v352 funnel and the v353 sleeve that stood in the collar's opening are removed, the ported neck patch is where the export put it, and the shoulder-pad search is as it was again. The shield and its four rivets, the chest panel's V tee and the lower fan's UV fix are unchanged."
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -10942,6 +10942,377 @@ def hang_the_pads_in_jms(path, armature, object_data=None):
 
 
 
+# The sternum panel's own UVW, as the export carries it: the outer edge of each
+# mirrored half and the centre line the halves mirror about, then its top and
+# bottom points.
+PANEL_U_EDGE, PANEL_U_AXIS = 0.749004, 0.772972
+PANEL_V_TOP, PANEL_V_BOTTOM = 0.379816, 0.455044
+# The one clean plain-grey strip on the atlas that is big enough for the panel:
+# 22 by 78 texels at x 1000..1021, rows 374..452, every texel 128 grey.
+PANEL_GREY_LEFT, PANEL_GREY_RIGHT = 1000.0, 1021.0
+PANEL_GREY_TOP, PANEL_GREY_BOTTOM = 374.0, 452.0
+# The shield the reference draws on the chest, measured against the four
+# rivets the chest plate carries: a flat top 2.32 units wide at z 53.88, its
+# sides straight down to z 51.59, then a taper to a flat bottom 1.34 wide at
+# z 50.45. The top edge sits 0.26 below the top rivets and the bottom edge
+# 0.40 above the bottom ones, as the reference's does.
+SHIELD_TOP_Z = 53.88
+SHIELD_SIDE_Z = 51.59
+SHIELD_BOTTOM_Z = 50.45
+SHIELD_TOP_HALF = 1.16
+SHIELD_BOTTOM_HALF = 0.67
+SHIELD_MIDDLE_Z = 52.11
+# The chest's own front surface, measured on the built model: x 4.10 at the
+# shield's top edge, 4.84 at its middle and 5.30 at its bottom. The panel's
+# face follows that curve and stands 0.06 in front of it, so the plate fills
+# the opening instead of sitting behind the rim.
+SHIELD_SURFACE = (4.10, 0.4909, -0.0411, 0.0221)
+SHIELD_PROUD = 0.10
+SHIELD_TOP_PROUD = 0.05
+
+
+def the_chest_panel_reads_as_the_reference(object_data):
+    """Rebuild the sternum panel as the reference's flat-topped shield.
+
+    The export's own UVW for the panel - u 0.749004 / 0.772972, v 0.379816 ..
+    0.455044 - puts its 25 by 77 texel box across the atlas's plain grey and
+    across the islands packed beside it. Measured there, the box is 58.7% grey,
+    13.4% olive and 27.9% dark: that olive is the streak across the panel's top
+    left and those dark texels are the wedges under it, so the grey never reads
+    as one panel. The UVW is moved onto the atlas's own clean grey with one
+    affine step that keeps the island's layout, its mirror about the centre
+    line and its scale to within 12%, and no texel is painted.
+
+    The panel's own silhouette is the export's kite: a point at the top, a
+    point at the bottom and four corners between them. The reference draws a
+    flat-topped shield instead, and the chest plate's opening is measured
+    against the four rivets it carries: a flat top 2.32 units wide at z 53.88,
+    straight sides down to z 51.59, a taper to a flat bottom 1.34 wide at
+    z 50.45, and the top edge 0.26 below the top rivets. The panel's seven
+    points are stood on that outline - the top point becomes the top right
+    corner, the left point the top left, the two side points the shield's
+    sides, the two lower corners its bottom corners and the bottom point the
+    bottom left - and its face follows the chest's own curve 0.10 in front of
+    it, so the plate fills the opening and its edge is the shield's edge.
+    The chest plate's own rim is narrowed onto the same outline, so no gap
+    of inside face is left beside the shield.
+
+    The opening's top is the chest plate's V, which stands above the shield's
+    flat top; that V is filled with one triangle of the chest plate's own
+    material, so the olive surface runs from the shield's top edge up to the
+    collar and no inside face shows through.
+    """
+    mesh = object_data.data
+    layer = mesh.uv_layers.active or (mesh.uv_layers[0] if mesh.uv_layers else None)
+    if layer is None:
+        return 0
+    corners = []
+    for polygon in mesh.polygons:
+        for loop_index in polygon.loop_indices:
+            u, v = layer.data[loop_index].uv
+            if (PANEL_U_EDGE - 0.0005 <= u <= PANEL_U_AXIS + 0.0005
+                    and PANEL_V_TOP - 0.0005 <= v <= PANEL_V_BOTTOM + 0.0005):
+                corners.append(loop_index)
+    if not corners:
+        return 0
+    # The panel's seven points, by the UVW they carry: the three on the mirror
+    # line are its top, middle and bottom points; the four on the outer edge
+    # are its two sides and its two lower corners.
+    points = {}
+    for loop_index in corners:
+        index = mesh.loops[loop_index].vertex_index
+        if index in points:
+            continue
+        point = mesh.vertices[index]
+        if point.co.z < 47.0 or point.co.z > 55.5 or point.co.x < 3.0:
+            continue
+        points[index] = (layer.data[loop_index].uv[0], point.co.copy())
+    if len(points) < 7:
+        return 0
+    axis = [index for index in points
+            if abs(points[index][0] - PANEL_U_AXIS) < 0.0005]
+    edge = [index for index in points
+            if abs(points[index][0] - PANEL_U_EDGE) < 0.0005]
+    if len(axis) < 3 or len(edge) < 4:
+        return 0
+    top = max(axis, key=lambda index: points[index][1].z)
+    bottom = min(axis, key=lambda index: points[index][1].z)
+    middle = [index for index in axis if index not in (top, bottom)][0]
+    sides = sorted(edge, key=lambda index: -points[index][1].z)[:2]
+    lower = sorted(edge, key=lambda index: points[index][1].z)[:2]
+    right = max(sides, key=lambda index: points[index][1].y)
+    left = min(sides, key=lambda index: points[index][1].y)
+    lower_right = max(lower, key=lambda index: points[index][1].y)
+    lower_left = min(lower, key=lambda index: points[index][1].y)
+
+    def surface_x(y, z):
+        """The chest's own front surface at this point, measured on the build."""
+        drop = SHIELD_TOP_Z - z
+        return (SHIELD_SURFACE[0] + SHIELD_SURFACE[1] * drop
+                + SHIELD_SURFACE[2] * drop * drop
+                + SHIELD_SURFACE[3] * y * y)
+
+    def rim_x(y, z):
+        """The chest plate's own plane, where the shield's top edge meets it."""
+        return 3.771 - 0.0024 * y + 0.4496 * (54.618 - z)
+
+    # The shield's outline, in the panel's own order: top right, right side,
+    # bottom right, bottom left, left side, top left, then the middle.
+    outline = {
+        top: (SHIELD_TOP_HALF, SHIELD_TOP_Z),
+        right: (SHIELD_TOP_HALF, SHIELD_SIDE_Z),
+        lower_right: (SHIELD_BOTTOM_HALF, SHIELD_BOTTOM_Z),
+        bottom: (-SHIELD_BOTTOM_HALF, SHIELD_BOTTOM_Z),
+        lower_left: (-SHIELD_TOP_HALF, SHIELD_SIDE_Z),
+        left: (-SHIELD_TOP_HALF, SHIELD_TOP_Z),
+        middle: (0.0, SHIELD_MIDDLE_Z),
+    }
+    for index, (y, z) in outline.items():
+        if z >= SHIELD_TOP_Z - 1e-6:
+            x = rim_x(y, z) + SHIELD_TOP_PROUD
+        else:
+            x = surface_x(y, z) + SHIELD_PROUD
+        mesh.vertices[index].co = (x, y, z)
+
+    # The chest plate's own rim is the opening the panel sits in, and it stood
+    # wider than the shield: its side points at +-1.904 and its lower corners
+    # at +-1.333 left a gap of bare inside face beside the panel's sides. The
+    # rim is brought onto the shield's own outline - side points to +-1.16,
+    # lower corners to +-0.67 at z 50.45 - so the olive surface meets the
+    # panel's edge and the opening is the shield.
+    # The rim points are also set back behind the panel's own face, so the
+    # olive surface behind it never cuts across the shield: the side points
+    # to x 4.86 (the shield's side edge stands at 4.94 there) and the lower
+    # plate's centre point, which stood 0.05 proud of the shield's bottom
+    # edge, down onto the rim at z 50.45.
+    for vertex in mesh.vertices:
+        if abs(vertex.co.z - 52.056) < 0.02 and abs(abs(vertex.co.y) - 1.904) < 0.02:
+            vertex.co.y = math.copysign(SHIELD_TOP_HALF, vertex.co.y)
+            vertex.co.x = 4.86
+        if abs(vertex.co.z - 51.074) < 0.02 and abs(abs(vertex.co.y) - 1.333) < 0.02:
+            vertex.co.y = math.copysign(SHIELD_BOTTOM_HALF, vertex.co.y)
+            vertex.co.z = SHIELD_BOTTOM_Z
+            vertex.co.x = 5.31
+        if (abs(vertex.co.x - 5.407) < 0.01 and abs(vertex.co.y) < 0.02
+                and abs(vertex.co.z - 50.673) < 0.02):
+            vertex.co = (5.36, 0.0, SHIELD_BOTTOM_Z)
+        # The upper plates' apex stood 0.773 off the centre line, left over
+        # from the pose port, so the two upper plates were different widths
+        # and the atlas rivet fell on the left plate's edge and on the right
+        # plate's middle. It is put back on the centre line.
+        if (abs(vertex.co.x - 3.773) < 0.02 and abs(vertex.co.y + 0.773) < 0.02
+                and abs(vertex.co.z - 54.618) < 0.02):
+            vertex.co.y = 0.0
+
+    wide = 1024.0
+    pad_u_axis = PANEL_GREY_LEFT / wide
+    pad_u_edge = PANEL_GREY_RIGHT / wide
+    pad_v_top = 1.0 - PANEL_GREY_TOP / wide
+    pad_v_bottom = 1.0 - PANEL_GREY_BOTTOM / wide
+    along_u = (pad_u_edge - pad_u_axis) / (PANEL_U_EDGE - PANEL_U_AXIS)
+    along_v = (pad_v_top - pad_v_bottom) / (PANEL_V_TOP - PANEL_V_BOTTOM)
+    for loop_index in corners:
+        u, v = layer.data[loop_index].uv
+        layer.data[loop_index].uv = (
+            pad_u_axis + (u - PANEL_U_AXIS) * along_u,
+            pad_v_bottom + (v - PANEL_V_BOTTOM) * along_v)
+    mesh.update()
+
+    # The left side plates were hung on the panel's own top-left corner and
+    # left side point while the right side plates hang on the rim's right
+    # side point and the panel's bottom-right corner. That left the left
+    # plates lying across the upper plate as a crease and pulled the rim's
+    # left side out of the shield's outline. The left plates are re-hung on
+    # the rim's left side point and the panel's bottom-left corner, the
+    # mirror of the right side's own, and the lower plate's centre point is
+    # put back on the centre line so its two bottom rivets mirror each other.
+    working = bmesh.new()
+    working.from_mesh(mesh)
+    uv_layer = working.loops.layers.uv.active
+
+    def vertex_at(x, y, z, tol=0.02):
+        for vertex in working.verts:
+            co = vertex.co
+            if (abs(co.x - x) < tol and abs(co.y - y) < tol
+                    and abs(co.z - z) < tol):
+                return vertex
+        return None
+
+    panel_top_left = vertex_at(4.156, -1.160, SHIELD_TOP_Z)
+    panel_left_side = vertex_at(5.138, -1.160, SHIELD_SIDE_Z)
+    rim_left_side = vertex_at(4.860, -1.160, 52.056)
+    panel_bottom_left = vertex_at(5.410, -SHIELD_BOTTOM_HALF, SHIELD_BOTTOM_Z)
+    if (panel_top_left is not None and panel_left_side is not None
+            and rim_left_side is not None and panel_bottom_left is not None):
+        swaps = {panel_top_left: rim_left_side,
+                 panel_left_side: panel_bottom_left}
+        targets = [
+            ((4.156, -1.160, SHIELD_TOP_Z), (3.775, -2.154, 54.598),
+             (4.508, -2.524, 51.776)),
+            ((4.508, -2.524, 51.776), (5.243, -1.946, 50.977),
+             (4.156, -1.160, SHIELD_TOP_Z)),
+            ((4.156, -1.160, SHIELD_TOP_Z), (5.243, -1.946, 50.977),
+             (5.138, -1.160, SHIELD_SIDE_Z)),
+            ((5.138, -1.160, SHIELD_SIDE_Z), (5.243, -1.946, 50.977),
+             (5.216, -0.950, 49.746)),
+        ]
+        rehung = []
+        for face in working.faces:
+            if len(face.verts) != 3:
+                continue
+            for target in targets:
+                if all(abs(vertex.co.x - x) < 0.02
+                       and abs(vertex.co.y - y) < 0.02
+                       and abs(vertex.co.z - z) < 0.02
+                       for vertex, (x, y, z) in zip(face.verts, target)):
+                    rehung.append(face)
+                    break
+        for face in rehung:
+            uvs = [loop[uv_layer].uv.copy() for loop in face.loops]
+            material = face.material_index
+            smooth = face.smooth
+            verts = [swaps.get(vertex, vertex) for vertex in face.verts]
+            working.faces.remove(face)
+            new_face = working.faces.new(verts)
+            new_face.material_index = material
+            new_face.smooth = smooth
+            for loop, uv in zip(new_face.loops, uvs):
+                loop[uv_layer].uv = uv
+        log("%s: %d left side plate(s) re-hung on the rim's left side point "
+            "and the panel's bottom-left corner" % (object_data.name, len(rehung)))
+    lower_centre = None
+    for vertex in working.verts:
+        co = vertex.co
+        if (abs(co.x - 5.211) < 0.02 and abs(co.y + 0.903) < 0.02
+                and abs(co.z - 49.760) < 0.02):
+            for face in vertex.link_faces:
+                if any(abs(other.co.x - 5.36) < 0.02
+                       and abs(other.co.y) < 0.02
+                       and abs(other.co.z - SHIELD_BOTTOM_Z) < 0.02
+                       for other in face.verts):
+                    lower_centre = vertex
+                    break
+            if lower_centre is not None:
+                break
+    if lower_centre is not None:
+        lower_centre.co = (5.216, 0.0, 49.746)
+    working.to_mesh(mesh)
+    working.free()
+    mesh.update()
+
+    # The chest plate above the shield's flat top: a tee of the plate's own
+    # material, a rectangle over the plate's inner corners (y +-1.16, z 53.88
+    # to 54.40) and a triangle from there to the V's own apex. It fills the V
+    # opening above the shield, so no inside face shows through, and it covers
+    # the dark band the upper plates drew there: the plates' UVs carry the
+    # atlas's rivet at (703, 706) so the two top rivets land at +-1.57, z
+    # 54.21, and the same island's dark bottom border (rows 698..710, x
+    # 708..722) falls on the plates' inner corners just above the shield's top
+    # edge - measured on v351, that strip drew dark from y 0.25 to 1.15 at z
+    # 53.9..54.4 on both sides. The tee stands 0.05 in front of the plates'
+    # plane, its lower edge is the shield's own top edge, and all of it reads
+    # one clean olive block of the atlas (x 792..816, rows 454..496); the
+    # rivets at +-1.57 stand outside it and are not touched.
+    apex = None
+    for vertex in mesh.vertices:
+        if (abs(vertex.co.x - 3.773) < 0.02
+                and abs(vertex.co.y) < 0.02
+                and abs(vertex.co.z - 54.618) < 0.02):
+            apex = vertex.co.copy()
+            break
+    if apex is not None:
+        groups = [(element.group, element.weight)
+                  for element in mesh.vertices[middle].groups]
+
+        def plate_x(y, z):
+            """The upper plate's own plane at this point."""
+            return 3.773 - (0.0166 * y + 2.339 * (z - 54.618)) / 5.4956
+
+        tee_top_z = 54.40
+        tee_proud = 0.05
+        top_left = (rim_x(-SHIELD_TOP_HALF, SHIELD_TOP_Z) + SHIELD_TOP_PROUD,
+                    -SHIELD_TOP_HALF, SHIELD_TOP_Z)
+        top_right = (rim_x(SHIELD_TOP_HALF, SHIELD_TOP_Z) + SHIELD_TOP_PROUD,
+                     SHIELD_TOP_HALF, SHIELD_TOP_Z)
+        mid_left = (plate_x(SHIELD_TOP_HALF, tee_top_z) + tee_proud,
+                    -SHIELD_TOP_HALF, tee_top_z)
+        mid_right = (plate_x(SHIELD_TOP_HALF, tee_top_z) + tee_proud,
+                     SHIELD_TOP_HALF, tee_top_z)
+        tip = (apex.x + 0.02, 0.0, apex.z - 0.006)
+        builder = bmesh.new()
+        builder.from_mesh(mesh)
+        uv_layer = builder.loops.layers.uv.active
+        deform = builder.verts.layers.deform.active
+        made = []
+        for co in (top_left, top_right, mid_right, mid_left, tip):
+            vertex = builder.verts.new(co)
+            for group, weight in groups:
+                vertex[deform][group] = weight
+            made.append(vertex)
+        olive_low_left = (792.0 / 1024.0, 1.0 - 496.0 / 1024.0)
+        olive_low_right = (816.0 / 1024.0, 1.0 - 496.0 / 1024.0)
+        olive_high_right = (816.0 / 1024.0, 1.0 - 462.0 / 1024.0)
+        olive_high_left = (792.0 / 1024.0, 1.0 - 462.0 / 1024.0)
+        olive_tip = (804.0 / 1024.0, 1.0 - 454.0 / 1024.0)
+        top_left_v, top_right_v, mid_right_v, mid_left_v, tip_v = made
+        for corners, uvs in (
+                ((top_left_v, top_right_v, mid_right_v),
+                 (olive_low_left, olive_low_right, olive_high_right)),
+                ((top_left_v, mid_right_v, mid_left_v),
+                 (olive_low_left, olive_high_right, olive_high_left)),
+                ((mid_left_v, mid_right_v, tip_v),
+                 (olive_high_left, olive_high_right, olive_tip))):
+            face = builder.faces.new(corners)
+            face.material_index = 0
+            face.smooth = True
+            for loop, uv in zip(face.loops, uvs):
+                loop[uv_layer].uv = uv
+        builder.to_mesh(mesh)
+        builder.free()
+        mesh.update()
+
+    # The lower plate under the shield's bottom edge (the fan from the rim's
+    # centre point down to the lower plate's bottom corners) read the lower
+    # island's grey patch (x 994..1007, rows 879..894) at its top centre
+    # corner (1007, 882), which drew a pale grey strip under the shield's
+    # bottom edge. That one corner is moved onto the island's olive at (1004,
+    # 873): the two bottom rivets, which the same rect draws from (990, 866),
+    # stay where they were, and the grey patch is no longer sampled.
+    fans = 0
+    for polygon in mesh.polygons:
+        if polygon.material_index != 0:
+            continue
+        points = [mesh.vertices[index].co for index in polygon.vertices]
+        if not all(5.15 < point.x < 5.45 and -1.05 < point.y < 1.05
+                   and 49.65 < point.z < 50.55 for point in points):
+            continue
+        moved_loops = []
+        for loop_index in polygon.loop_indices:
+            u, v = layer.data[loop_index].uv
+            if abs(u - 0.9841) < 0.0006 and abs(v - 0.1381) < 0.0006:
+                moved_loops.append(loop_index)
+        for loop_index in moved_loops:
+            layer.data[loop_index].uv = (1004.0 / 1024.0, 1.0 - 873.0 / 1024.0)
+        if moved_loops:
+            fans += 1
+    mesh.update()
+
+    log("%s: the chest panel reads as the reference - %d corner(s) moved from "
+        "the islands beside it to the atlas's plain grey (u %.4f..%.4f, v "
+        "%.4f..%.4f); its silhouette rebuilt as the reference's flat-topped "
+        "shield, %.2f wide at the top and %.2f at the bottom, z %.2f..%.2f, "
+        "standing %.2f in front of the chest's surface; the V above it is a "
+        "clean-olive tee covering the plates' inner corners above the shield's "
+        "top edge; %d lower-plate fan face(s) moved off the lower island's "
+        "grey patch onto its olive, keeping the two bottom rivets"
+        % (object_data.name, len(corners), pad_u_axis, pad_u_edge,
+           pad_v_bottom, pad_v_top, 2.0 * SHIELD_TOP_HALF,
+           2.0 * SHIELD_BOTTOM_HALF, SHIELD_BOTTOM_Z, SHIELD_TOP_Z,
+           SHIELD_PROUD, fans))
+    return len(corners)
+
+
+
 def export_jms(object_data, armature, path, arms=False, two_weights=True):
     """Halo CE's text model format, laid out the way tool.exe reads it.
 
@@ -13290,6 +13661,7 @@ def main():
                     "the release gate runs" % (merged.name, carried, grown))
             join_the_right_thigh_seam(merged)
             drop_loose_points(merged, "before the export")
+            the_chest_panel_reads_as_the_reference(merged)
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe
                 # compiles: that is the tag. A copy parked in source\ as well

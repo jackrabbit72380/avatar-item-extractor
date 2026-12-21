@@ -1978,101 +1978,6 @@ def item_colour(tables, fallback=None):
     return CLAY
 
 
-def repair_sternum_plate(batches, texture, uv_set):
-    """Paint the chest's sternum plate as the one panel its geometry draws.
-
-    Measured on this armour: the export's atlas leaves the plate on the flat
-    grey it pads with, crossed by the steel and olive edges of the islands
-    beside it. Sampled there, the plate reads as a lopsided grey insert torn
-    across the chest, although its own geometry is a clean shield. The plate
-    is a closed island in that layout - every triangle whose three coordinates
-    sit inside u 0.749..0.773, v 0.545..0.620 belongs to it, and nothing else
-    samples that box. Fill the island with the grey its own texels already
-    carry, and bleed it three texels, so the plate reads as the panel it is
-    drawn as. Only the island is written; every other texel stays as the
-    export drew it.
-    """
-    width = texture.get("width") or 0
-    height = texture.get("height") or 0
-    pixels = texture.get("rgba") or b""
-    if width <= 0 or height <= 0 or len(pixels) < width * height * 4:
-        return None
-    box = (0.7485, 0.7735, 0.5445, 0.6207)
-    inside = bytearray(width * height)
-
-    def barycentric(px, py, corners):
-        (ax, ay), (bx, by), (cx, cy) = corners
-        area = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
-        if abs(area) < 1e-12:
-            return None
-        one = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / area
-        two = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / area
-        return one, two, 1.0 - one - two
-
-    for batch in batches:
-        uvs = batch.get("uvs") or []
-        indices = batch.get("indices") or []
-        for step in range(0, len(indices) - 2, 3):
-            corners = indices[step:step + 3]
-            if max(corners) >= len(uvs):
-                continue
-            if any(uv_set >= len(uvs[index]) for index in corners):
-                continue
-            pairs = [uvs[index][uv_set] for index in corners]
-            if any(not (box[0] <= u <= box[1] and box[2] <= v <= box[3])
-                   for u, v in pairs):
-                continue
-            corners = [(u * (width - 1), v * (height - 1)) for u, v in pairs]
-            left = max(0, int(min(x for x, _ in corners)))
-            right = min(width - 1, int(max(x for x, _ in corners)) + 1)
-            top = max(0, int(min(y for _, y in corners)))
-            bottom = min(height - 1, int(max(y for _, y in corners)) + 1)
-            for y in range(top, bottom + 1):
-                for x in range(left, right + 1):
-                    weights = barycentric(x + 0.5, y + 0.5, corners)
-                    if weights is None or min(weights) < 0.0:
-                        continue
-                    inside[y * width + x] = 1
-    covered = sum(inside)
-    if not covered:
-        return None
-
-    channels = [[], [], []]
-    for y in range(height):
-        row = y * width * 4
-        for x in range(width):
-            at = row + x * 4
-            if inside[y * width + x]:
-                for channel in range(3):
-                    channels[channel].append(pixels[at + channel])
-    grey = tuple(sorted(channel)[len(channel) // 2] for channel in channels)
-
-    # Bleed the fill three texels into the padding, so a bilinear sample at
-    # the island's edge reads paint instead of the grey beside it.
-    for _ in range(3):
-        grow = set()
-        for y in range(height):
-            row = y * width
-            for x in range(width):
-                if not inside[row + x]:
-                    continue
-                for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                    if 0 <= nx < width and 0 <= ny < height:
-                        if not inside[ny * width + nx]:
-                            grow.add(ny * width + nx)
-        for at in grow:
-            inside[at] = 1
-
-    written = bytearray(pixels)
-    for y in range(height):
-        for x in range(width):
-            if inside[y * width + x]:
-                at = (y * width + x) * 4
-                written[at:at + 4] = bytes(grey) + b"\xff"
-    texture["rgba"] = bytes(written)
-    return {"texels": sum(inside), "grey": grey}
-
-
 def export_paint(batches, texture, path):
     r"""Take the avatar export's own coordinates and sheet for the item it holds.
 
@@ -2154,12 +2059,11 @@ def export_paint(batches, texture, path):
     texture["width"] = wide
     texture["height"] = tall
     texture["format_label"] = "RGBA repacked by the avatar export"
-    plate = repair_sternum_plate(batches, texture, uv_set)
     us = [pair[0] for pair in found["uvs"]]
     vs = [pair[1] for pair in found["uvs"]]
     return {"file": os.path.basename(path), "points": total, "uv_set": uv_set,
             "source": (width, height), "atlas": (wide, tall),
-            "range": (min(us), max(us), min(vs), max(vs)), "plate": plate}
+            "range": (min(us), max(us), min(vs), max(vs))}
 
 
 def write_report(path, stem, source, size, facts, batches, texture, tables):
@@ -2235,11 +2139,6 @@ def write_report(path, stem, source, size, facts, batches, texture, tables):
                          " v %.4f..%.4f - the sheet and the coordinates are one"
                          " picture, not the container's"
                          % ((painted["points"], painted["file"]) + painted["range"]))
-            if painted.get("plate"):
-                lines.append("plate:     the sternum inset filled with its own grey"
-                             " %d,%d,%d over %d texel(s)"
-                             % (painted["plate"]["grey"]
-                                + (painted["plate"]["texels"],)))
     else:
         lines.append("base map:  none - the item carries no texture")
         lines.append("           its colour is written as %s colour.png/.tga/.tif"

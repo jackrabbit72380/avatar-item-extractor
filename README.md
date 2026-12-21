@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v344.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v354.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1074,6 +1074,280 @@ item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
 
+### v354: the neck and the collar are back as they were
+
+The v352 funnel and the v353 sleeve were both wrong, and both are removed. The
+neck and the collar never needed a fix: the port's own neck patch and the
+item's own collar were right as they came, before v352.
+
+* `the_neck_stands_in_the_collar` (the sleeve, its shelf and the tuck) is
+  gone. The ported neck patch sits where the export put it again, its front
+  points at x 1.14..2.12, no point drawn back behind anything.
+* The funnel v352 added is gone with it.
+* The shoulder-pad search's head-riding skip in `hang_the_pads_in_jms` and
+  `tools/test_halo_skin.py` is removed, since it existed only because the
+  sleeve rode `bip01 head`.
+
+Kept from v352: the chest panel's V tee and the lower fan's UV fix. Kept from
+v351: the symmetric plate around the shield and its four rivets. Nothing else
+changes from v351.
+
+Measured on the v354 build: 12,918 triangles, 38,754 corners, 3 materials,
+node checksum 1828349080; `src/jms_check.py` passes and
+`tools/release-check.py /tmp/v354` reports "all release checks pass" (the
+mirror check's worst vertex is the head's 68.60 mm, inside the 75 mm bar). The
+collision model is byte for byte v350's again, and the fixture is pinned back
+to `UNSC Marine Armor collision v350.jms`: 15 boxes, 0.9% of the model outside
+every box.
+
+Renders: `docs/shots/v354-front.png`, `docs/shots/v354-quarter.png` and
+`docs/shots/v354-chest.png`.
+
+### v353: the neck stands in the collar, not fills it
+
+*Withdrawn in v354: the sleeve was wrong, and the `UNSC Marine Armor collision v353.jms` fixture is removed with it. See v354.*
+
+The v352 throat closed the hole between the chin and the collar, but it did it
+with a funnel 6.7 wide - the whole collar opening - that leaned from the rim
+(x 1.70, z 55.80) out to the chin lip (x 4.25, z 58.75). It hid the collar's
+front rim and read as a skin bib; from the side it ran from the chin straight
+down over the collar onto the chest.
+
+The reference export (`MyAvatar.glb`: the armour on the avatar's own neck)
+does not fill the collar. Its neck is a column 6.6 wide that stands behind the
+collar's front rim and passes down into the collar's hole, and the rim, the
+side walls and the collar's dark inside show all round it. On this build the
+collar's front rim tops out at (x 1.84, z 56.17) with its side walls at |y|
+3.0..3.4, the chin lip sits at z 57.82..57.95, x 4.1..5.1, and the head's
+underside runs back from the lip to (2.24, 0, 58.21), (2.38, +-2.32, 58.49)
+and (1.36, +-3.08, 58.90).
+
+The throat is now a sleeve 6.0 wide (y +-3.0) of the body's flat skin:
+
+* its front face stands at x 1.08..0.80, 0.8 behind the collar's front rim, so
+  the rim, the side walls and the dark inside of the collar stay visible
+  around the neck;
+* it rises from z 55.35 (hidden behind the collar's front wall, which stands
+  at x 2.7..3.0 there) to z 57.68, then a shelf runs up and back to (2.14,
+  58.31) and (1.33, 58.96), buried inside the head's underside behind the
+  chin lip;
+* it rides `bip01 head` at full weight like the rest of the neck, and reads
+  the body sheet's flat skin.
+
+The ported neck patch stood in front of that sleeve: its five front points
+(the bottom ring and the row above, x 1.14..2.12) are drawn back to x
+0.74..0.82, behind the sleeve's face, so nothing of the old neck pokes through
+it. The rest of the patch (the back of the neck and the ring welded to the
+head's opening) is untouched.
+
+The chest panel's V tee, the lower fan's UV fix, the shield and its four
+rivets, the atlas and the shoulder-pad head-node guard are unchanged from
+v352.
+
+Measured on the v353 build: 13,158 triangles, 39,474 corners, 3 materials, node
+checksum 1828349080; `src/jms_check.py` passes and
+`tools/release-check.py /tmp/v353` reports "all release checks pass" (the
+mirror check's worst vertex is the head's 68.60 mm, inside the 75 mm bar).
+The box cut between the head's collision box and the spine's moves by 0.004
+units (the head box's top face, because the neck points no longer reach it),
+so the collision model is re-pinned as
+`UNSC Marine Armor collision v353.jms`: 15 boxes, 0.9% of the model outside
+every box.
+
+Renders: `docs/shots/v353-front.png`, `docs/shots/v353-quarter.png`,
+`docs/shots/v353-neck.png`, `docs/shots/v353-neck-quarter.png`,
+`docs/shots/v353-side.png` and `docs/shots/v353-chest.png`.
+
+### v352: the throat is closed into the collar, and the panel's V and fan are clean
+
+*The throat funnel was withdrawn in v354 (see v354); the panel's V and fan fixes were kept.*
+
+The neck and the collar around it did not meet. The head's neck ended in a
+flat lip at z 57.8..57.95, x 4.13..5.1, while the suit's own neck sat 3 units
+behind it (x -3.7..2.1, z 55.1..59.1). So the hole between the chin and the
+collar's front rim (z 56.0..56.2) showed the deep, unlit neck as a brown band
+from the front, and from the side the throat stopped in mid-air above the rim.
+
+A funnel of the body's own flat skin now runs from behind the rim (z 55.80, x
+1.70) up and forward to inside the head behind the chin lip (z 58.75, x 4.25):
+13 points across (y -3.35..3.35) by 6 rows, 60 quads, filling the collar's
+opening and standing in front of neither the rim nor the chin. It rides
+`bip01 head` at full weight like the rest of the neck, and the body neck's own
+front point is drawn back to (1.60, 0, 56.40) behind it. The shoulder-pad
+search in both the rig and `tools/test_halo_skin.py` now skips a piece that
+already rides the head, because the funnel stands 8.49 units from the shoulder
+joint by position alone; no pad ever carries the head node, so a pad that
+loses its arm bone still fails.
+
+Two UV faults around the shield are fixed with UVs only - no texel is painted:
+
+* Above the shield, the upper plates' inner corners read the atlas's dark strip
+  (x 708..722, rows 698..710), which drew a dark band over the panel's flat
+  top. The V is now a clean-olive tee: from the shield's top edge (y +-1.16, z
+  53.88) up to z 54.40 and on to the apex, 0.05 in front of the plates,
+  sampling the atlas's olive at x 792..816, rows 454..496. Both top rivets stay
+  where they stand.
+* Below the shield, the lower plate's top centre corner read the lower island's
+  grey patch (x 994..1007, rows 879..894) and drew a pale grey strip. That one
+  corner moves to the island's olive at (1004, 873); the two bottom rivets stay
+  on the plate.
+
+Measured on the v352 build: 13,158 triangles, 39,474 corners, 3 materials, node
+checksum 1828349080; `src/jms_check.py` passes and
+`tools/release-check.py /tmp/v352` reports "all release checks pass" (the
+mirror check's worst vertex is the head's 68.60 mm, inside the 75 mm bar). The
+collision model is byte for byte v350's (`UNSC Marine Armor collision v350.jms`
+still matches: 15 boxes, 0.9% of the model outside every box).
+
+Renders: `docs/shots/v352-front.png`, `docs/shots/v352-quarter.png`,
+`docs/shots/v352-neck.png` and `docs/shots/v352-chest.png`.
+
+### v351: the chest plate around the shield is symmetric
+
+The shield panel read right, but the chest plate around it did not mirror
+itself. Three points were still where the pose port left them.
+
+The upper plates shared an apex at y **-0.773** instead of the centre line, so
+the left plate was narrower than the right and the atlas rivet - which sits at
+the plate's inner edge - fell half hidden on the left plate and in the open on
+the right. The apex is put back at y **0**, and with it the V fill above the
+shield's top; the rivet now reads at **+-1.57**, z **54.21** on both sides.
+
+The left side plates hung on the panel's own top-left corner and left side
+point while the right plates hung on the rim's right side point and the
+panel's bottom-right corner, so the left plates lay across the upper plate as a
+crease. The four left plates are re-hung on the rim's left side point
+(4.86, -1.16, 52.056) and the panel's bottom-left corner (5.41, -0.67, 50.45),
+the mirror of the right side's own.
+
+The lower plate's centre point stood at y **-0.903**, off the centre line, so
+its two bottom rivets fell one on the left of the atlas island and one on the
+right. It is back on the centre line at (5.216, 0, 49.746), and the lower
+plate's top centre is brought forward to x 5.36 so the plate stands in front of
+the rim's flat back face instead of behind it.
+
+The V above the shield's flat top is rebuilt symmetric, coplanar with the two
+upper plates and sampling the plate's own olive.
+
+Measured on the v351 build: 12,914 triangles, 38,742 corners, 3 materials, node
+checksum 1828349080; `src/jms_check.py` passes and
+`tools/release-check.py /tmp/v351` reports "all release checks pass" (the
+mirror check's worst vertex is the head's 68.60 mm, inside the 75 mm bar). The
+collision model is unchanged from v350 (`UNSC Marine Armor collision v350.jms`
+still matches).
+
+Renders: `docs/shots/v351-front.png` and `docs/shots/v351-chest.png`.
+
+### v350: the chest panel is the reference's flat-topped shield
+
+The reference draws the sternum panel as a flat-topped shield, not the export's
+kite. Measured against the four rivets the chest plate carries, the shield is
+**2.32** units wide at the top (z **53.88**), its sides run straight down to z
+**51.59**, then taper to a flat bottom **1.34** wide at z **50.45**; the top edge
+sits 0.26 below the top rivets.
+
+The panel's seven points are stood on that outline - the top point becomes the
+top right corner, the left point the top left, the two side points the shield's
+sides, the two lower corners its bottom corners and the bottom point the bottom
+left - and its face follows the chest's own measured curve 0.10 in front of it.
+The UVW stays on the atlas's plain grey strip from v349 (u 0.9766..0.9971, v
+0.5586..0.6348, 22 by 78 texels at x 1000..1021, rows 374..452), so the grey
+stays flat and no texel is painted.
+
+The chest plate's opening stood wider than the shield: its side points at
++-1.904 and its lower corners at +-1.333 left a gap of bare inside face beside
+the panel. The rim is narrowed onto the shield itself - side points to +-1.16
+and lower corners to +-0.67 at z 50.45, set back behind the panel's face, and
+the lower plate's centre point down onto that rim - and the V above the flat top
+is filled with one triangle of the chest plate's own material, so the olive
+surface meets the panel's edge all round.
+
+Measured on the v350 build: 12,914 triangles (the V fill triangle added), 38,742
+corners, 3 materials, node checksum 1828349080; `src/jms_check.py` passes and
+`tools/release-check.py /tmp/v350` reports "all release checks pass". The
+collision model is re-pinned as `UNSC Marine Armor collision v350.jms` after the
+content checks passed: the chest box's front face moves 0.0027 units forward
+(5.457497 to 5.460170) because the rebuilt panel now stands in front of the
+old surface, and nothing else in the file changed.
+
+Renders: `docs/shots/v350-front.png` and `docs/shots/v350-chest.png`.
+
+### v349: the chest panel reads as the reference
+
+Sampled on the export's own atlas, the sternum panel's 25 by 77 texel box is
+only **58.7% plain grey**: **13.4%** of it is olive and **27.9%** is dark, from
+the islands packed beside it. Those texels are the olive streak across the
+panel's top left and the black wedges under it, so the grey could not read as
+one panel whatever the geometry did.
+
+The atlas has one clean plain-grey strip big enough for the panel: 22 by 78
+texels at x **1000..1021**, rows **374..452**, every texel 128 grey. The panel's
+UVW moves onto it in one affine step that keeps the island's layout, its mirror
+about the centre line and its scale to within 12% (u **0.9766..0.9971**, v
+**0.5586..0.6348**). No texel is painted.
+
+The panel's top point stood at z **54.62**, x 3.77, where the chest plate's
+front surface above it stands at x 4.09 by z **53.90**, so that point poked out
+above the rim as a spike. It now sits at z 53.90 and the rim hides it. Its two
+centre points stay on the body's centre line from v348.
+
+Measured on the v349 build: 12,912 triangles, 38,736 corners, 3 materials, node
+checksum 1828349080; `src/jms_check.py` passes and
+`tools/release-check.py /tmp/v349` reports "all release checks pass".
+
+Renders: `docs/shots/v349-front.png` and `docs/shots/v349-chest.png`.
+
+### v348: the chest panel stands straight
+
+The panel's UVW was the export's own all along: u 0.749004 / 0.772972, v
+0.379816..0.455044, the same pairs the export's seven plate points carry. The
+crooked look was geometry. The pose port left the panel's two centre points at
+y -0.77 and -0.84 while the chest plate around them sits on y 0, so the panel
+leaned across the chest. Those two points now stand on the body's centre line.
+No UV moved, no texel was painted and no other point changed.
+
+Renders: `docs/shots/v348-front.png` and `docs/shots/v348-chest.png`.
+
+### v346: the chest keeps the export's own grey panel
+
+v345 painted the sternum plate with the olive measured around it, because the
+plate's six triangles were read as landing on the atlas's plain padding. They
+do not. Sampled with the export's own coordinates, the plate reads the panel
+itself: its grey, its metal frame and its four rivets. Painting over it removed
+the panel the reference shows, and that is what made the chest read wrong.
+
+Extraction now leaves the atlas exactly as the export wrote it. No texel is
+painted, no UVW is moved and no point is touched: the panel is the item's own
+art, on the item's own coordinates. The report says the sheet and the
+coordinates are the export's own, and nothing on the chest is invented.
+
+Measured on the v346 build: 12,912 triangles, 38,736 corners, 3 materials, node
+checksum 1828349080. Renders: `docs/shots/v346-front.png` and
+`docs/shots/v346-chest.png`.
+
+### v345: the chest's sternum plate is painted the chest's own olive
+
+Measured on the export's own copy: the sternum plate's six triangles are drawn
+**behind** the chest plate and are never seen. Sampled with the export's
+coordinates, they land in the neutral grey (**113,113,113**) the repacked atlas
+pads with, cut by the painted edges of the islands beside them. On this build
+the plate stands a hair proud of the chest, so that padding showed as a grey
+shield torn across the middle of it.
+
+The island is the same closed set as before - every triangle whose three
+coordinates sit in u **0.749..0.773**, v **0.545..0.620** - and nothing else
+samples that box. Extraction now measures the paint around it: the darker half
+of the painted texels within nine texels, skipping the padding and the shadowed
+edges, reads **77,73,53** - the chest's own olive. The island is filled with
+that colour and bled three texels into padding only, never over painted art.
+**1,245** texels are written, the UVW map and the geometry are unchanged, and
+the plate now reads as the same olive chest the export draws.
+
+Measured on the v345 build: 12,912 triangles, 38,736 corners, 3 materials, node
+checksum 1828349080. `src/jms_check.py` passes, `tools/release-check.py` passes
+every step, and `tools/test_all.py` reports 17 of 36 passed and 19 skipped.
+Renders: `docs/shots/v345-front.png` and `docs/shots/v345-chest.png`.
+
 ### v344: the chest's sternum inset is filled as one clean panel
 
 Measured on the export's atlas: the sternum inset's coordinates - u
@@ -1679,7 +1953,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v344.bat` and
+`Extract UNSC Marine Armor Avatar-v354.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -1820,7 +2094,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v344.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v354.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -1870,9 +2144,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v344.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v354.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v344.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v354.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
