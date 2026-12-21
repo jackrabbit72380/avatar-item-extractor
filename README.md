@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v364.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v365.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -987,6 +987,15 @@ about any surface instead of a different one was measured on v358 and withheld
 176 caps, which opened the helmet's own shell and drew it as a dark box. On
 v326, 152 caps close and 148 rims are left alone.
 
+v365 adds a second test before a cap is made: the opening's own paint. An open
+rim whose interior rays hit other geometry (0.80 or more of them within 0.06 m
+on one side, and not the rim's own faces) is already painted by the plates
+behind it and is left without a cap; a rim whose own faces lie in the cap's
+plane takes each corner's texture coordinate from those faces. Measured on the
+v365 build: 93 rings are already painted, 54 caps read their rim's faces, 35
+keep the plain cap and 22 rims already carry a face. See "v365: no cap over a
+painted opening" below.
+
 ### The face stands where the export holds it
 
 Historical: this section describes the export-build head fit. v339 reads the
@@ -1073,6 +1082,65 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v365: no cap over a painted opening
+
+The v364 shaded previews still showed flat patches over both shoulder pads and
+a pale grey sliver under the chest shield. v362..v364 had moved the texture
+coordinates of those faces three times and the patches stayed, because the
+faces were not the export's plates: they were the n-gon caps that
+`close_borders()` lays across every open rim - 156 faces on the v364 build -
+laid out from a neighbour face by `fill_flat_uvs()` and standing in front of
+the painted plates the export already carries.
+
+Every border ring that comes back to its start is now measured before a cap is
+made across it. Interior rays are shot both ways along the ring's normal,
+starting 0.04 mm off its plane: from the centre, from points 0.45 and 0.75 of
+the way from the centre to every edge's middle, and from points 0.5 and 0.8 of
+the way to every corner. On the v365 build 182 rings reach this test:
+
+* 93 rings lid a painted opening: on one side 0.80 or more of the rays hit
+  other geometry within 0.06 m (3.1 units), and the faces they find are not
+  the rim's own sheet. Both shoulder pads' front, leaf, bolt, slot, side and
+  wall caps are among them. No cap is made across these rings.
+* 54 rings lie on their own rim's sheet: the rim's own faces lie within
+  0.70 mm of the cap and cover 0.30 or more of its rays (0.80 or more where
+  other paint covers the opening too). The cap stays and takes each corner's
+  texture coordinate from the rim's faces, so the back of the chest's fan
+  draws the fan's own leaves and the cap across the lower belly plate's open
+  edge (8 points, area 2.3, at (5.17, -0.11, 49.14)) reads the belly's own
+  paint (x 429..459, rows 137..241) instead of the grey divider at rows
+  114..129. A corner that would leave a fan triangle flat on the sheet steps
+  one texel (1/1024) toward the rim's own coordinates; the pinned fan corner
+  (1004, 873) stays on 10 faces.
+* 35 rings over open tubes and other rims keep the plain cap they had.
+* 22 rims already carry a triangle face; nothing is added across them.
+
+`close_borders()` returns `(closed, added, left, painted)`: on the v365 build
+67 caps are added (54 own-sheet, 13 plain), 140 borders do not close and 93
+rims are left without a cap. 13 faces are pinned to uv (0,0) and laid out from
+a neighbour by `fill_flat_uvs()` (v364: 32). v362..v364's cap repaints
+(`the_shoulder_pads_read_their_plates()`, `the_chest_centre_keeps_off_the_cutouts()`)
+are removed with them; `the_chest_panel_reads_as_the_reference()` (the grey
+shield, the olive tee and the fan corner) and `the_back_waist_reads_as_the_suit()`
+stay. No texel is painted.
+
+Measured on the v365 build: 58,826 polygons in the `.blend` (5,755 triangles,
+71 n-gons), 11,776 faces, 35,328 corners, 3 materials, 19 nodes in
+`UNSC Marine Armor superhigh.jms` (md5 074b62848f23216e0f21899c00de38a8);
+`tools/test_uvw.py` passes on it (every corner w = 0 and finite; 0 of 35,328
+corners outside 0..1; 0 faces on the atlas corner; zero-area UV triangles:
+base map 0, face 506, body 0; the chest pins stay 12 grey / 6 olive / 10 fan).
+The first-person arms' `.jms` (md5 d57cf3ece598ddc4f61f969325df5429): 3,386
+faces, 10,158 corners, zero-area UV 0, and `tools/test_uvw.py` passes on it.
+`tools/release-check.py /tmp/v365` reports "all release checks pass on this
+build": shoulder gap 4,310 clear pixels (bar 15,065), both legs closed at every
+height (72 and 72), shoulder clearance 0.09 at rest and 0.20 at 80/60, mirror
+worst vertex 68.60 mm against the 75 mm bar.
+
+Renders: `docs/shots/v365-front.png`, `docs/shots/v365-quarter.png`,
+`docs/shots/v365-pad-045.png`, `docs/shots/v365-pad-315.png` and
+`docs/shots/v365-chest.png`.
 
 ### v364: the shoulder pads read clean ribs on every plate
 
@@ -2414,7 +2482,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v364.bat` and
+`Extract UNSC Marine Armor Avatar-v365.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -2560,7 +2628,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v364.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v365.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -2610,9 +2678,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v364.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v365.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v364.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v365.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

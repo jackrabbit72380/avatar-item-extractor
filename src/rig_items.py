@@ -33,6 +33,7 @@ import sys
 import bmesh
 import bpy
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 # Blender does not put the script's folder on the path, and the pose maths lives
 # next to this file because the carrier ships src/ and nothing else.
@@ -98,8 +99,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "364"
-BUILD = "the shoulder pads read clean ribs on every plate. On the v363 previews the pads still drew two large pink blobs each: v363 had fitted the under plates into the cells' rivet band (rows 560..604), so the rivet ovals of rows 558..582 were magnified over the plates. Measured on the v363 build, the pad plates that still read painted detail were the under plates (rivet ovals, grey trapezoid cutouts, 7 faces per side), the bolt plates (pink-centred rivet ovals at rows 943..970 and, on the right back, x 965..995), the leaf plates (a dark line at x 617..618 and a dark block at x 687..699 over rows 352..450), the inner plate (a dark slot block over rows 218..243), the side plates (a pale blob and band over rows 898..922) and the left pad's inner wall (the atlas corner strip x 0..10, rows 990..1024). v364 moves the under, bolt and corner plates 1:1 onto the sides' clean strip ribs (rows 2..89), fits the leaf plates into rows 244..348, the inner plate into rows 244..348 and the side plates into rows 819..895, and keeps the clean strip, leaf, inner, slot and latch art where it was. No texel is painted; the chest centre fix of v363 and everything the export already draws cleanly are unchanged."
+VERSION = "365"
+BUILD = "no cap over a painted opening: the shoulder pads and the chest centre read their own plates. The v364 previews still showed flat patches over both shoulder pads and a pale grey sliver under the shield, and v362..v364 could not fix them, because those \"plates\" were not the export's: they were the n-gon caps that close_borders() lays across every open rim, laid out from a neighbour by fill_flat_uvs() and standing in front of the painted plates the export already carries. Measured on the v365 build, 182 border rings come back to their start: 93 of them lid a painted opening (0.80 or more of their interior rays hit other geometry within 0.06 m on one side, and the faces they find are not the rim's own sheet) - both shoulder pads' fronts among them - and those caps are no longer made. 54 rings lie on their own rim's sheet (the rim's own faces lie within 0.70 mm of the cap and cover 0.30 or more of its rays, or 0.80 where other paint covers the opening too): their caps stay and take each corner's texture coordinate from the rim's faces, so the fan's back and the belly plate's back draw their own paint and the pinned fan corner stays on 10 faces. 35 rims over open tubes keep the plain cap they had; 22 rims that already carry a face are left as they are. 67 caps are added and 13 faces are laid out from a neighbour (was 32). v362..v364's cap repaints (the_shoulder_pads_read_their_plates, the_chest_centre_keeps_off_the_cutouts) are removed with them. No texel is painted; the grey shield, the olive tee and every pin of tools/test_uvw.py are unchanged."
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -2336,8 +2337,121 @@ def inside_outline(a, b, outline):
     return inside
 
 
+# v365: how far behind an open rim the item's own paint can lie for the opening
+# to count as already closed. A built unit is 0.0192 m, so CAP_REACH is 3.1
+# units (5.8 cm) and CAP_LAY_ON is 0.70 mm (0.036 units). Measured on the v364
+# build, the caps that lid a painted recess hit the paint behind them at 1.0
+# to 12.5 mm, and the caps that lie on their own rim's sheet (the flat back of
+# a plate) at 0.10 to 0.60 mm: the two bands do not overlap.
+CAP_COVER = 0.80
+CAP_OWN = 0.30
+CAP_REACH = 0.06
+CAP_LAY_ON = 0.0007
+
+
+def outline_normal(points):
+    """The unit normal of a flat outline, by Newell's method."""
+    normal = Vector((0.0, 0.0, 0.0))
+    for index, one in enumerate(points):
+        two = points[(index + 1) % len(points)]
+        normal.x += (one.y - two.y) * (one.z + two.z)
+        normal.y += (one.z - two.z) * (one.x + two.x)
+        normal.z += (one.x - two.x) * (one.y + two.y)
+    if normal.length > 1e-18:
+        normal.normalize()
+    return normal
+
+
+def behind_the_opening(points, normal, tree, reach, rim):
+    """How much of an open rim has other geometry behind it, on either side.
+
+    Samples the flat outline the rim describes - the centre, and points part
+    way from the centre to every edge's middle and every corner - and shoots a
+    ray from each, either way along the outline's normal, starting 0.04 mm off
+    the rim's own plane so the rim's faces are not counted as lying behind it.
+    Returns, for +normal and for -normal, (share, own share, own median): share
+    is the fraction of samples that hit any face within ``reach``, own share
+    the fraction that hit a face of ``rim`` itself, and own median the median
+    distance of those hits (-1 where there are none).
+    """
+    middle = Vector((0.0, 0.0, 0.0))
+    for point in points:
+        middle += point
+    middle /= len(points)
+    samples = [middle]
+    for index, one in enumerate(points):
+        two = points[(index + 1) % len(points)]
+        edge_middle = (one + two) * 0.5
+        for part in (0.45, 0.75):
+            samples.append(middle + (edge_middle - middle) * part)
+        for part in (0.5, 0.8):
+            samples.append(middle + (one - middle) * part)
+    rim_faces = {face.index for face in rim}
+    sides = []
+    for side in (normal, -normal):
+        hits = 0
+        own = []
+        for sample in samples:
+            where, _axis, index, distance = tree.ray_cast(
+                sample + side * 0.00004, side, reach)
+            if where is not None:
+                hits += 1
+                if index in rim_faces:
+                    own.append(distance + 0.00004)
+        own.sort()
+        own_median = own[len(own) // 2] if own else -1.0
+        sides.append((hits / float(len(samples)),
+                      len(own) / float(len(samples)), own_median))
+    return sides
+
+
+def uncollapse_cap_uvs(face, layer, middle):
+    """Keep every triangle of a cap's own fan off a single line of the sheet.
+
+    A plate's back takes its corners' coordinates from the plate it backs, and
+    where that plate's own mapping folds - the chest fan maps its two halves
+    onto one cell - two corners of the cap stand on one coordinate. The .jms
+    splits a face into a fan from its first corner, and a fan triangle whose
+    corners lie on one line of the sheet draws one stretched row of paint.
+    Such a corner steps one texel (1/1024) off the line, to the side of the
+    rim's own coordinates, exactly as open_collapsed_uvs steps a collapsed
+    triangle; returns the number of corners moved.
+    """
+    loops = list(face.loops)
+    if len(loops) < 4:
+        return 0
+    step = 1.0 / 1024.0
+    moved = 0
+    for _pass in range(2):
+        for k in range(1, len(loops) - 1):
+            one, two, three = (loops[0][layer].uv.copy(), loops[k][layer].uv.copy(),
+                               loops[k + 1][layer].uv.copy())
+            if abs((two.x - one.x) * (three.y - one.y)
+                   - (two.y - one.y) * (three.x - one.x)) > 1e-9:
+                continue
+            if (two - one).length > (three - one).length:
+                corner, other = loops[k + 1], two
+            else:
+                corner, other = loops[k], three
+            here = corner[layer].uv.copy()
+            along = other - one
+            if along.length <= 1e-12:
+                # Both corners stand on the first corner: step up the sheet.
+                across = Vector((0.0, 1.0))
+            else:
+                across = Vector((-along.y, along.x)).normalized()
+            side = (middle - here).dot(across)
+            if side < 0.0:
+                across = -across
+            spot = here + across * step
+            corner[layer].uv = (round(min(max(spot.x, 0.0), 1.0), 6),
+                                round(min(max(spot.y, 0.0), 1.0), 6))
+            moved += 1
+    return moved
+
+
 def close_borders(object_data):
-    """Put a face across every open border, so no edge of the model is open.
+    """Put a face across every open border the item's own paint does not cover.
 
     The item is a costume of thin shells: sleeves and trouser legs are open
     tubes, and every armour plate is a wafer whose rim has no face on it. Halo
@@ -2347,33 +2461,63 @@ def close_borders(object_data):
     .jms answers the single-sided triangles, but it cannot answer a hole: there
     is nothing there to draw.
 
-    So each border loop is closed with one face of its own. Nothing moves and
-    nothing is added outside the outline the model already has - the cap lies
-    across the opening the rim already describes. Returns (loops closed, faces
-    added, borders left open).
+    So a border loop is closed with one face of its own - unless the opening is
+    already painted (v365). The export is a set of plates laid over each other:
+    an opening in one plate usually has the plates behind it, mapped to their
+    own paint. A flat cap across such an opening has no UVs of its own, so it
+    was laid out from its nearest neighbour and drew a stretched patch over
+    the paint the item already carries. Measured on the v365 build, 182 border
+    rings come back to their start and 93 of them lid a painted opening (both
+    shoulder pads' fronts among them): the share of interior rays that find
+    other geometry within CAP_REACH on one side is CAP_COVER (0.80) or more,
+    and the faces they find are not the rim's own sheet. Those caps are not
+    made.
+
+    A rim whose own sheet lies in the cap's own plane - the flat back of a
+    plate, or the open edge of a recess whose own faces are mapped to its
+    paint - is kept: the faces of its own rim lie within CAP_LAY_ON (0.70 mm)
+    of the cap and cover at least CAP_OWN (0.30) of its outline's rays, or
+    CAP_COVER of them where other paint covers the opening too. The cap then
+    takes each corner's texture coordinate from those faces, so it draws the
+    sheet's own paint. Measured on the v365 build, 54 rings pass this test
+    (the back of the chest's fan and of its belly plate among them). Nothing
+    moves and no cap is added outside the outline the model already has.
+    Returns (loops closed, faces added, borders left open, rims left without
+    a cap because the item already paints them).
     """
     mesh = object_data.data
     working = bmesh.new()
     working.from_mesh(mesh)
     working.verts.ensure_lookup_table()
+    working.faces.ensure_lookup_table()
     border = [edge for edge in working.edges if len(edge.link_faces) == 1]
     if not border:
         working.free()
-        return 0, 0, 0
+        return 0, 0, 0, 0
     around = {}
+    face_at = {}
     for edge in border:
         one, two = edge.verts
         around.setdefault(one, []).append(two)
         around.setdefault(two, []).append(one)
+        face_at[(one, two)] = edge.link_faces[0]
+        face_at[(two, one)] = edge.link_faces[0]
+    under = list(working.faces)
+    for index, face in enumerate(under):
+        face.index = index
+    tree = BVHTree.FromBMesh(working)
+    uv_layers = list(working.loops.layers.uv.values())
     walked = set()
     closed = 0
     added = 0
     left = 0
+    painted = 0
     for edge in border:
         one, two = edge.verts
         if (one, two) in walked or (two, one) in walked:
             continue
         ring = [one, two]
+        rim = [face_at[(one, two)]]
         walked.add((one, two))
         walked.add((two, one))
         while True:
@@ -2389,6 +2533,7 @@ def close_borders(object_data):
             walked.add((last, step))
             walked.add((step, last))
             ring.append(step)
+            rim.append(face_at[(last, step)])
             if step is ring[0]:
                 break
         if len(ring) < 4 or ring[-1] is not ring[0]:
@@ -2403,18 +2548,57 @@ def close_borders(object_data):
         if rings_the_face(corners, working):
             left += 1
             continue
+        points = [vertex.co.copy() for vertex in corners]
+        normal = outline_normal(points)
+        its_own_back = False
+        if normal.length > 0.0:
+            sides = behind_the_opening(points, normal, tree, CAP_REACH, rim)
+            _share, own_share, own_median = max(
+                sides, key=lambda side: (side[1], side[0]))
+            covered = max(side[0] for side in sides) >= CAP_COVER
+            on_own_sheet = 0.0 <= own_median <= CAP_LAY_ON
+            if on_own_sheet and (own_share >= CAP_COVER
+                                 or (own_share >= CAP_OWN and not covered)):
+                its_own_back = True
+            elif covered:
+                painted += 1
+                continue
         try:
-            working.faces.new(corners)
+            face = working.faces.new(corners)
         except ValueError:
             left += 1
             continue
+        if its_own_back:
+            # The plate's own back: every corner reads the coordinate its
+            # rim's faces give that point, so the cap draws the plate's paint.
+            for layer in uv_layers:
+                for loop in face.loops:
+                    seen = []
+                    for other in rim:
+                        for rim_loop in other.loops:
+                            if rim_loop.vert.index == loop.vert.index:
+                                seen.append(rim_loop[layer].uv.copy())
+                    if seen:
+                        u = sum(uv.x for uv in seen) / len(seen)
+                        v = sum(uv.y for uv in seen) / len(seen)
+                        loop[layer].uv = (round(u, 6), round(v, 6))
+            for layer in uv_layers:
+                middle = Vector((0.0, 0.0))
+                count = 0
+                for other in rim:
+                    for rim_loop in other.loops:
+                        middle += rim_loop[layer].uv
+                        count += 1
+                if count:
+                    middle /= count
+                    uncollapse_cap_uvs(face, layer, middle)
         closed += 1
         added += 1
     if added:
         working.to_mesh(mesh)
         mesh.update()
     working.free()
-    return closed, added, left
+    return closed, added, left, painted
 
 
 def body_fit(armature, authored=AUTHORED_BODY_HEIGHT):
@@ -11667,376 +11851,6 @@ def the_back_waist_reads_as_the_suit(object_data):
     return hips + band + slope + inside
 
 
-
-# The atlas's ribbed olive strip for the shoulder pads' outer plates: clean
-# ribs run over rows 0..101 in panels x 811..840, 846..874, 880..909 and
-# 915..943, divided by paler vertical rib seams (x 807..809, 842..845,
-# 877..878, 911..913, 946..947). Rows 102..113 are the hem: pale tabs and dark
-# wedges that drew dark blotches at the plates' bottoms on v362. Rows 114..129
-# are the atlas's flat grey divider (187,187,187) and rows 130..230 hold the
-# next texture sheet.
-PAD_STRIP_BOTTOM = 98.0
-# Each strip panel: old box (x0, x1) a plate was laid over, then the clean
-# panel (x0, x1) it is fitted into.
-PAD_STRIP_PANELS = ((808.0, 839.5, 811.0, 840.0),
-                    (843.0, 874.0, 846.0, 874.0),
-                    (877.5, 909.0, 880.0, 909.0),
-                    (912.0, 943.5, 915.0, 943.0))
-# v364: the remaining pad plates read cells whose painted details magnify
-# into blobs on the plates. Their clean ribs are the strip's rows 2..98
-# (right pad x 811..874, left pad x 879..943), the leaf cells' rows 244..348
-# (right x 597..629, left x 665..695; rows 352..450 hold a dark line at
-# x 617..618 and a dark block at x 687..699), the inner cell's rows 244..348
-# (x 694..733; rows 214..243 hold a dark slot block at x 705..723) and the
-# side cells' rows 819..895 (x 408..430 right, x 442..465 left; rows 898..922
-# hold a pale blob at x 437..475 and a pale band at x 410..414).
-# Plates moved onto the strip ribs: (old x0, old x1, old row0, old row1, dx, dr).
-PAD_RIBS_MOVES = (
-    # under-plate cells (right x 299..374, left x 371..440, rows 558..658):
-    # pink-centred rivet ovals rows 558..582, grey trapezoid cutouts 602..647.
-    (295.0, 380.0, 545.0, 670.0, 511.0, -558.0),    # right -> x 811..885
-    (368.0, 444.0, 545.0, 670.0, 487.0, -558.0),    # left  -> x 858..927
-    # bolt plates: pink-centred rivet ovals right x 784..815, left x 819..849,
-    # rows 943..970, and the right back cell x 965..995, rows 943..964.
-    (780.0, 818.0, 939.0, 973.0, 27.0, -883.0),     # right front -> x 811..842
-    (818.0, 852.0, 939.0, 973.0, 60.0, -883.0),     # left front  -> x 879..909
-    (960.0, 998.0, 939.0, 968.0, -119.0, -883.0),   # right back  -> x 846..876
-    # atlas corner strip (x 0..14, rows 985..1024: grid lines and dark block).
-    (0.0, 14.0, 985.0, 1024.0, 879.0, -935.0),      # left wall -> x 879..889
-)
-PAD_LEAF_CLEAN_TOP, PAD_LEAF_CLEAN_BOTTOM = 244.0, 348.0
-PAD_INNER_CLEAN_TOP, PAD_INNER_CLEAN_BOTTOM = 244.0, 348.0
-PAD_SIDE_CLEAN_TOP, PAD_SIDE_CLEAN_BOTTOM = 819.0, 895.0
-
-# The chest's lower island (x 930..1023, rows 838..901): around the pinned
-# fan corner (1004, 873) clean olive runs over x 982..1010, rows 850..879;
-# dark bars stand at x 954..958, 960..971, 976..980 and 1013..1017, a pale
-# blob at x 995..1009, rows 880..895, and grey cutouts end at row 847.
-# The fan's back face corners (old x, old row, new x, new row).
-CHEST_FAN_BACK = ((1024.0, 892.93, 1010.0, 878.0),
-                  (1024.0, 856.67, 1010.0, 858.0),
-                  (1007.75, 856.70, 1004.0, 858.0),
-                  (983.20, 856.70, 988.0, 858.0),
-                  (973.31, 892.36, 984.0, 878.0))
-# The lower belly plate's cell (x 429..459): rows 100..113 hem, 114..129 grey
-# divider, 131..255 ribbed olive, 262..275 a dark block.
-CHEST_BELLY_OLD_TOP, CHEST_BELLY_OLD_BOTTOM = 114.0, 262.0
-CHEST_BELLY_NEW_TOP, CHEST_BELLY_NEW_BOTTOM = 131.0, 255.0
-
-
-def the_shoulder_pads_read_their_plates(object_data):
-    """Keep the shoulder pads' plates on their own clean texture.
-
-    Measured on the v361 build, three of the pad's outer plates cross the
-    atlas's flat grey divider (rows 113..129) and one inner plate reads a
-    ten-texel strip:
-
-    * the left pad's outer plate (a 9-point face, area 7.6) reads x 869..924,
-      rows 0..197: its top corner reaches row 197 while its side corners sit
-      at rows 2..106, so the top of the plate stretches across the grey
-      divider (rows 113..129) and draws pale grey wedges;
-    * the right pad's two outer plates (7-point faces, areas 6.3 and 5.7)
-      read x 809..839 and x 843..874, rows 0..154, and stretch the same way
-      across the divider;
-    * the right pad's inner plate (an 8-point face, area 15.4) reads a
-      ten-texel column, x 752..762, rows 967..1009 - a khaki edge, a grey
-      band, a near-black block and grey - so it draws a grey trapezoid and a
-      black strip; its left mirror (area 18.3) reads a clean 39 by 138 block
-      of ribs at x 694..733, rows 218..356.
-
-    The v362 build laid the outer plates over rows 0..112, and its shaded
-    previews showed three faults left: rows 102..113 (the strip's hem, pale
-    tabs and dark wedges) drew dark blotches; the left pad's outer plate
-    spanned two strip panels; and the under-plate cells (rows 552..658: black
-    arcs, rivet band, grey trapezoid cutouts, dark blocks) drew pale grey
-    streaks. v363 fitted the outer strip plates into rows 0..98 of one panel
-    each, the under plates into the olive rivet band (rows 560..604) and the
-    right inner plate onto the left one's clean ribs.
-
-    The v363 previews showed the under plates still wrong: fitted into rows
-    560..604, they read the rivet ovals of rows 558..582 magnified into large
-    pink blobs on the front of each pad. Measured on the v363 build, every
-    other pad plate not yet on clean ribs shares the fault - its cell holds
-    painted detail that a plate magnifies:
-
-    * bolt cells (right x 784..815, left x 819..849, rows 943..970; right
-      back x 965..995, rows 943..964): pink-centred rivet ovals, 3 plates per
-      side;
-    * under-plate cells (right x 299..374, left x 371..440, rows 558..658):
-      the rivet ovals (rows 558..582), grey trapezoid cutouts (602..647),
-      7 faces per side;
-    * leaf plates (6-point faces, area 7.9, x 598..627 right, 665..694 left,
-      rows 246..450): rows 352..450 hold a dark line at x 617..618 and a
-      dark block at x 687..699;
-    * inner plate (10-point face, area 18.3, x 694..733, rows 218..356): rows
-      218..243 hold a dark slot block at x 705..723, rows 350..356 dark;
-    * side plates (x 408..430 right, x 442..465 left, rows 819..918): rows
-      898..922 hold a pale blob at x 437..475 and a pale band at x 410..414;
-    * the left pad's inner wall (16-point face, area 3.3, reading the atlas
-      corner strip x 0..10, rows 990..1024: grid lines and a dark block)
-      and three small triangles beside it (x 2..10, rows 1007..1021).
-
-    No texel is painted; the pads' clean art stays where it is (outer strip
-    plates rows 0..98, leaf plates, inner plate, the three slot plates per
-    side at x 517..548 / 552..582, rows 738..787, and the latch faces):
-
-    * every plate on the under cells, the bolt cells and the corner strip
-      moves, columns and rows 1:1, onto the clean strip ribs of its own
-      side (right x 811..885, left x 858..927, rows 2..46 / 2..87 / 55..89);
-    * the leaf plates are fitted, rows 246..450, into the cells' clean rows
-      244..348;
-    * the inner plate is fitted, rows 218..356, into rows 244..348;
-    * the side plates are fitted, rows 819..918, into the cells' clean rows
-      819..895;
-    * the left pad's lower-plate latch faces move 34 texels left onto the
-      first latch mark, the right pad's own;
-    * the right inner plate takes its left mirror's mapping (each corner
-      reads the UV of the mirror's nearest corner, distance-weighted over
-      the three nearest).
-
-    Faces that already read clean parts of the pad's own cells are not
-    touched.
-    """
-    mesh = object_data.data
-    layer = mesh.uv_layers.active or (mesh.uv_layers[0] if mesh.uv_layers else None)
-    if layer is None:
-        return 0
-    names = [(m.name or "").lower() if m else "" for m in mesh.materials]
-    wide = 1024.0
-
-    def place(loop_index, uv):
-        layer.data[loop_index].uv = (round(uv[0], 6), round(uv[1], 6))
-
-    plates = 0
-    inner = []
-    mirror = None
-    for polygon in mesh.polygons:
-        index = polygon.material_index
-        if index < 0 or index >= len(names) or not names[index].endswith("base map"):
-            continue
-        centre = polygon.center
-        uvs = [layer.data[loop].uv for loop in polygon.loop_indices]
-        x0 = min(uv.x for uv in uvs) * wide
-        x1 = max(uv.x for uv in uvs) * wide
-        r0 = (1.0 - max(uv.y for uv in uvs)) * wide
-        r1 = (1.0 - min(uv.y for uv in uvs)) * wide
-        if (800.0 <= x0 and x1 <= 945.0 and r0 <= 14.0 and r1 <= 200.0
-                and centre.z >= 48.0 and abs(centre.y) > 4.0):
-            # The pad's outer plates (rows 0..154 and 0..197 in the export),
-            # their back faces and bevel strips: rows 0..r1 -> rows 0..98 of
-            # one clean strip panel.
-            panel = None
-            for ox0, ox1, nx0, nx1 in PAD_STRIP_PANELS:
-                if x0 >= ox0 and x1 <= ox1:
-                    panel = (ox0, ox1, nx0, nx1)
-                    break
-            if x0 < 877.5 and x1 > 909.0:
-                # The left pad's outer plate spans P2..P3: it reads P3.
-                panel = (868.98, 924.21, 880.0, 909.0)
-            for loop, uv in zip(polygon.loop_indices, uvs):
-                x = uv.x * wide
-                r = (1.0 - uv.y) * wide
-                if r1 > PAD_STRIP_BOTTOM:
-                    r = r * PAD_STRIP_BOTTOM / r1
-                if panel is not None:
-                    ox0, ox1, nx0, nx1 = panel
-                    x = nx0 + (x - ox0) * (nx1 - nx0) / (ox1 - ox0)
-                place(loop, (x / wide, 1.0 - r / wide))
-            plates += 1
-            continue
-        if abs(centre.y) >= 8.0 and 48.5 <= centre.z <= 56.0:
-            moved = None
-            for ox0, ox1, or0, or1, dx, dr in PAD_RIBS_MOVES:
-                if (ox0 <= x0 and x1 <= ox1 and or0 <= r0 and r1 <= or1
-                        and r1 - r0 >= 5.0):
-                    moved = (dx, dr)
-                    break
-            if moved is not None:
-                # v364: plates on the under cells, the bolt cells and the
-                # corner strip move onto the side's clean strip ribs, 1:1.
-                for loop, uv in zip(polygon.loop_indices, uvs):
-                    x = uv.x * wide + moved[0]
-                    r = (1.0 - uv.y) * wide + moved[1]
-                    place(loop, (x / wide, 1.0 - r / wide))
-                plates += 1
-                continue
-        if (592.0 <= x0 and x1 <= 697.0 and 245.0 <= r0 <= 247.0
-                and 449.0 <= r1 <= 451.0
-                and abs(centre.y) >= 8.5 and centre.z >= 52.0):
-            # v364: the leaf plates over rows 246..450 are fitted into the
-            # leaf cells' clean rows 244..348.
-            for loop, uv in zip(polygon.loop_indices, uvs):
-                r = (1.0 - uv.y) * wide
-                r = PAD_LEAF_CLEAN_TOP + (r - r0) * (
-                    (PAD_LEAF_CLEAN_BOTTOM - PAD_LEAF_CLEAN_TOP) / (r1 - r0))
-                place(loop, (uv.x, 1.0 - r / wide))
-            plates += 1
-            continue
-        if (405.0 <= x0 and x1 <= 468.0 and 817.0 <= r0 <= 821.0
-                and 916.0 <= r1 <= 920.0
-                and abs(centre.y) >= 8.5 and 49.0 <= centre.z <= 55.0):
-            # v364: the side plates over rows 819..918 are fitted into the
-            # side cells' clean rows 819..895.
-            for loop, uv in zip(polygon.loop_indices, uvs):
-                r = (1.0 - uv.y) * wide
-                r = PAD_SIDE_CLEAN_TOP + (r - r0) * (
-                    (PAD_SIDE_CLEAN_BOTTOM - PAD_SIDE_CLEAN_TOP) / (r1 - r0))
-                place(loop, (uv.x, 1.0 - r / wide))
-            plates += 1
-            continue
-        if (692.0 <= x0 and x1 <= 736.0 and 217.0 <= r0 <= 219.0
-                and 355.0 <= r1 <= 357.0
-                and abs(centre.y) >= 8.0 and 49.0 <= centre.z <= 56.0):
-            # v364: the inner plate over rows 218..356 is fitted into the
-            # inner cell's clean rows 244..348.
-            for loop, uv in zip(polygon.loop_indices, uvs):
-                r = (1.0 - uv.y) * wide
-                r = PAD_INNER_CLEAN_TOP + (r - r0) * (
-                    (PAD_INNER_CLEAN_BOTTOM - PAD_INNER_CLEAN_TOP) / (r1 - r0))
-                place(loop, (uv.x, 1.0 - r / wide))
-            plates += 1
-            if (10.0 <= polygon.area <= 20.0 and -6.0 <= centre.x <= 0.5
-                    and 47.0 <= centre.z <= 54.0):
-                inner.append(polygon)
-            continue
-        if (463.0 <= x0 and x1 <= 480.0 and 855.0 <= r0 and r1 <= 900.0
-                and centre.y > 4.0 and -0.2 <= centre.x <= 0.8
-                and 49.0 <= centre.z <= 51.5):
-            # The left pad's lower-plate latch faces: the cell's third latch
-            # mark sits beside the dark column at x 476..481, so they read
-            # 12% dark against the right pad's 6% on the same latch. They
-            # move 34 texels left onto the first latch mark, the right pad's
-            # own, so both pads' lower plates read alike.
-            for loop, uv in zip(polygon.loop_indices, uvs):
-                place(loop, ((uv.x * wide - 34.0) / wide, uv.y))
-            plates += 1
-            continue
-        if (10.0 <= polygon.area <= 20.0 and -6.0 <= centre.x <= 0.5
-                and 47.0 <= centre.z <= 54.0):
-            if (745.0 <= x0 and x1 <= 770.0 and 960.0 <= r0 and r1 <= 1012.0
-                    and centre.y < 0.0):
-                inner.append(polygon)
-            elif (690.0 <= x0 and x1 <= 740.0 and 215.0 <= r0 and r1 <= 360.0
-                    and centre.y > 0.0):
-                inner.append(polygon)
-    for polygon in inner:
-        corners = [mesh.vertices[mesh.loops[loop].vertex_index].co
-                   for loop in polygon.loop_indices]
-        if polygon.center.y > 0.0:
-            # The left pad's inner plate is the clean reference.
-            mirror = [(c.x, -c.y, c.z, layer.data[loop].uv.x,
-                       layer.data[loop].uv.y)
-                      for c, loop in zip(corners, polygon.loop_indices)]
-    for polygon in inner:
-        if polygon.center.y > 0.0 or mirror is None:
-            continue
-        corners = [mesh.vertices[mesh.loops[loop].vertex_index].co
-                   for loop in polygon.loop_indices]
-        for loop, corner in zip(polygon.loop_indices, corners):
-            near = sorted(((corner.x - rx) ** 2 + (corner.y - ry) ** 2
-                           + (corner.z - rz) ** 2, u, v)
-                          for rx, ry, rz, u, v in mirror)[:3]
-            total = 0.0
-            u = v = 0.0
-            for dist, cu, cv in near:
-                weight = 1.0 / max(dist, 1e-12)
-                u += weight * cu
-                v += weight * cv
-                total += weight
-            place(loop, (u / total, v / total))
-        plates += 1
-    mesh.update()
-    if plates:
-        log("%s: the shoulder pads read their plates - %d pad plate(s) kept off "
-            "the grey divider, the hem, the seams and the cutouts: strip plates "
-            "and their back faces on rows 0..98 of one clean rib panel each, "
-            "under and bolt plates and the inner wall on the sides' clean strip "
-            "ribs (rows 2..89), leaf plates on rows 244..348, the inner plate on "
-            "rows 244..348, the side plates on rows 819..895, the left latch "
-            "faces on the right pad's own latch mark, right inner plate on the "
-            "left one's clean ribs"
-            % (object_data.name, plates))
-    return plates
-
-
-def the_chest_centre_keeps_off_the_cutouts(object_data):
-    """Keep the chest's lower fan and belly plate off the atlas cutouts.
-
-    Measured on the v362 build, two faults were left in the chest's lower
-    island (x 930..1023, rows 838..901) and its belly plate's cell (x
-    429..459, rows 114..262), both visible on the front previews:
-
-    * the lower fan's back face (a 6-point face, area 1.2, centred at (5.27,
-      0, 50.10)) reads x 973..1024, rows 857..893. Its three outer corners
-      land on the island's dark bars - (1024, 892.9) and (1024, 856.7) are
-      [104,97,104], (973.3, 892.4) is [84,86,75] - while the front faces of
-      the fan read olive, so the wings under the shield drew the black
-      bow-tie. The five corners move onto the olive beside the pinned fan
-      corner (1004, 873): x 984..1010, rows 858..878, all olive [142,138,122]
-      on average (0% grey, 0% pale, 0% dark), and that corner does not move;
-    * the lower belly plate (an 8-point face, area 2.3, centred at (5.17,
-      -0.11, 49.14)) and its six triangles (x 429..459) read rows 114..262:
-      rows 114..129 are the atlas's flat grey divider, so the plate's top
-      right corner drew a pale grey sliver beside the buckle's top. Rows
-      114..262 are fitted into the cell's ribbed olive, rows 131..255.
-
-    No texel is painted; the grey shield, the olive tee and the pinned fan
-    corner are not touched.
-    """
-    mesh = object_data.data
-    layer = mesh.uv_layers.active or (mesh.uv_layers[0] if mesh.uv_layers else None)
-    if layer is None:
-        return 0
-    names = [(m.name or "").lower() if m else "" for m in mesh.materials]
-    wide = 1024.0
-
-    def place(loop_index, uv):
-        layer.data[loop_index].uv = (round(uv[0], 6), round(uv[1], 6))
-
-    fan = 0
-    belly = 0
-    belly_gain = ((CHEST_BELLY_NEW_BOTTOM - CHEST_BELLY_NEW_TOP)
-                  / (CHEST_BELLY_OLD_BOTTOM - CHEST_BELLY_OLD_TOP))
-    for polygon in mesh.polygons:
-        index = polygon.material_index
-        if index < 0 or index >= len(names) or not names[index].endswith("base map"):
-            continue
-        centre = polygon.center
-        uvs = [layer.data[loop].uv for loop in polygon.loop_indices]
-        xs = [uv.x * wide for uv in uvs]
-        rs = [(1.0 - uv.y) * wide for uv in uvs]
-        x0, x1 = min(xs), max(xs)
-        r0, r1 = min(rs), max(rs)
-        if (len(uvs) == 6 and x1 >= 1023.5 and centre.x > 5.0
-                and 49.5 <= centre.z <= 50.5
-                and any(abs(x - 1004.0) < 0.05 and abs(r - 873.0) < 0.05
-                        for x, r in zip(xs, rs))):
-            for loop, x, r in zip(polygon.loop_indices, xs, rs):
-                nx, nr = x, r
-                for ox, orr, tx, tr in CHEST_FAN_BACK:
-                    if abs(x - ox) < 0.6 and abs(r - orr) < 0.6:
-                        nx, nr = tx, tr
-                        break
-                place(loop, (nx / wide, 1.0 - nr / wide))
-            fan += 1
-            continue
-        if (425.0 <= x0 and x1 <= 465.0 and 110.0 <= r0 and r1 <= 265.0
-                and centre.x > 4.5 and 48.0 <= centre.z <= 50.5):
-            for loop, x, r in zip(polygon.loop_indices, xs, rs):
-                nr = CHEST_BELLY_NEW_TOP + (r - CHEST_BELLY_OLD_TOP) * belly_gain
-                place(loop, (x / wide, 1.0 - nr / wide))
-            belly += 1
-    mesh.update()
-    if fan or belly:
-        log("%s: the chest centre keeps off the cutouts - %d lower-fan back "
-            "face(s) moved onto the island's olive beside the fan corner "
-            "(1004, 873); %d lower-plate face(s) moved off the grey divider "
-            "onto the cell's ribs (x 429..459, rows 131..255)"
-            % (object_data.name, fan, belly))
-    return fan + belly
-
-
-
 def export_jms(object_data, armature, path, arms=False, two_weights=True):
     """Halo CE's text model format, laid out the way tool.exe reads it.
 
@@ -13643,12 +13457,14 @@ def main():
             log("%s: welded %d duplicate vertex/vertices - points the item ships "
                 "twice, which read as detached faces and could not hold a seam"
                 % (merged.name, welded))
-        closed, added, left = close_borders(merged)
-        if closed or left:
+        closed, added, left, painted = close_borders(merged)
+        if closed or left or painted:
             log("%s: closed %d open border(s) with %d face(s) so no edge of the "
-                "model is open%s"
+                "model is open%s%s"
                 % (merged.name, closed, added,
-                   " - %d border(s) did not close" % left if left else ""))
+                   " - %d border(s) did not close" % left if left else "",
+                   "; %d open rim(s) left without a cap because the item's own "
+                   "painted plates already cover them" % painted if painted else ""))
 
         # The costume's own face, painted by the avatar's sheet it was laid out
         # for. Before the copies are taken, so the .blend, the .fbx and the .jms
@@ -14418,8 +14234,6 @@ def main():
             drop_loose_points(merged, "before the export")
             the_chest_panel_reads_as_the_reference(merged)
             the_back_waist_reads_as_the_suit(merged)
-            the_shoulder_pads_read_their_plates(merged)
-            the_chest_centre_keeps_off_the_cutouts(merged)
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe
                 # compiles: that is the tag. A copy parked in source\ as well
