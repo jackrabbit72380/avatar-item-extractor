@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v355.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v356.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1074,6 +1074,41 @@ item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
 
+### v356: the item's collapsed UV faces are laid out
+
+On v355 the base map still carried 844 zero-area UV triangles - 422 of the
+item's own export, written twice with both windings - and the face sheet 506.
+The item's 422 all lie on one line of the atlas: 369 on a column, 28 on a row
+and 25 on a short slant or a single point, spread over the glove and forearm
+cuffs, the belt buckle's frame, the boot soles, the helmet's back gap and a
+shoulder strap.
+
+`open_collapsed_uvs` is new and runs in the build right after `fill_flat_uvs`:
+each collapsed base-map triangle keeps the corners on its line and moves its
+third corner sideways, at most two texels of the 1024 sheet and at the line's
+own density, toward the plate beside it (read from the nearby proper face's
+own coordinates on the sheet). Every other face keeps its own coordinates:
+856 UV corner slots changed between v355 and v356, all of them on the old
+zero-area faces, and no point of the model moved. The first-person arms share
+the item's gloves, so their own 758 collapsed triangles are laid out with
+them. The avatar's face sheet is not the item's and keeps its 506.
+
+Measured on the v356 build: 12,918 triangles, 38,754 corners, 3 materials,
+node checksum 1828349080, 0 corners off the sheet, 0 with w != 0, 0 non-finite,
+0 on the atlas corner, zero-area UV triangles base map 0, face 506, body 0;
+the first-person arms 0 of 3,540 faces. `src/jms_check.py` passes and
+`tools/release-check.py /tmp/v356` reports "all release checks pass". The
+collision model is byte for byte v350's. `tools/test_all.py` reports 17 of 37
+passed and 20 skipped (`test_uvw.py` is one of the skipped: it needs a compiled
+model to read). `tools/test_uvw.py` now bars the base map and the arms at 0.
+
+Previews: the 12 shaded renders differ from v355 by at most 537 pixels and 18
+levels in any one view, and close-ups of the glove, boot, belt and helmet gap
+show the same paint beside each line. Renders: `docs/shots/v356-front.png`,
+`docs/shots/v356-quarter.png`, `docs/shots/v356-glove.png` and
+`docs/shots/v356-boot.png` - in-game shaded renders from
+`tools/render_halo_shaded.py`.
+
 ### v355: the UVW stays on the sheet
 
 Two UVW faults measured on the v354 build are fixed. A coordinate that leaves
@@ -1996,7 +2031,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v355.bat` and
+`Extract UNSC Marine Armor Avatar-v356.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -2020,9 +2055,9 @@ collision model (every body part has a box, and the file is the one pinned in
 all on the build folder that is about to be packed, and it exits non-zero if any
 of them fails. The UVW step lives in `tools/test_uvw.py`: every corner of the
 biped and the first-person arms carries w = 0, finite u, v on the sheet (0..1),
-no face sits on the atlas corner, no more zero-area UV triangles are added than
-the export itself carries, and the chest panel, the V tee and the lower fan
-still read their measured texels.
+no face sits on the atlas corner, no zero-area UV triangles on the base map or
+the first-person arms (the avatar's face sheet keeps its 506), and the chest
+panel, the V tee and the lower fan still read their measured texels.
 
 The leg check asks the question the eye asks: is the leg closed? At every unit of
 height from the sole to the hip it casts a horizontal ray at the leg from each of
@@ -2142,7 +2177,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v355.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v356.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -2192,9 +2227,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v355.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v356.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v355.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v356.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
@@ -2276,9 +2311,10 @@ python3 tools/test_uvw.py "…/source/UNSC Marine Armor superhigh.jms" "…/sour
 ```
 
 The texture coordinates of the compiled `.jms`: every corner carries w = 0 and
-finite u, v on the sheet (0..1), no face sits on the atlas corner (0,0), no more
-zero-area UV triangles than the export itself carries, and the chest keeps the
-texels v352 measured (the grey strip, the V tee, the lower fan's olive corner).
+finite u, v on the sheet (0..1), no face sits on the atlas corner (0,0), no
+zero-area UV triangles on the base map or the arms (the avatar's face sheet
+keeps its 506), and the chest keeps the texels v352 measured (the grey strip,
+the V tee, the lower fan's olive corner).
 
 ```sh
 python3 tools/test_shoulder_gap.py "…/source/UNSC Marine Armor - halo.blend" --save gap.png

@@ -14,22 +14,26 @@ that read the wrong island, and v354 still had 28 filled border caps whose UVW
 ran off the edge of the sheet (86 corners, up to u 1.018, v 1.072) and 8
 zero-area triangles in the band that closes the right thigh's opening - not in
 a cap. v355 keeps every filled cap on the sheet and lays that band beside its
-rim's column.
+rim's column. v356 lays out the item's own 422 collapsed triangles on the base
+map (844 with both windings) as thin strips beside their own line, and the
+first-person arms share the item's gloves, so both now carry none; the
+avatar's face sheet is not the item's and keeps its 506.
 
 What is asserted on the biped model:
 
   * every corner carries w = 0 and finite u, v;
   * every corner lies on the sheet, 0..1 (to 1e-4 for six-decimal rounding);
   * no face has all three corners on the atlas corner (0, 0);
-  * zero-area UV triangles never exceed what the export itself carries - 844
-    on the base map (the item's own atlas layout, both windings), 506 on the
-    face sheet (the avatar's head, both windings) and none on the body sheet;
+  * zero-area UV triangles never exceed the bar: none on the base map or the
+    body sheet, and 506 on the face sheet (the avatar's head, both windings),
+    which is not the item's;
   * the chest keeps the texels v352 measured: the shield panel on the clean
     grey strip (12 faces), the V above it on the olive tee (6 faces) and the
     lower fan's moved corner on the island's olive (10 faces).
 
 On the first-person arms model (37 nodes, one material) the same slot rules
-hold and the zero-area count is pinned to the 758 faces its own arms carry.
+hold and the zero-area count is pinned to none - the arms share the item's
+gloves, so v356's layout reaches them too.
 
 Exit 2 means "no compiled model given": test_all.py counts that as a skip.
 """
@@ -37,11 +41,12 @@ Exit 2 means "no compiled model given": test_all.py counts that as a skip.
 import math
 import sys
 
-# Measured baselines, faces with both windings. The item's own export lays 422
-# of its triangles along one line of the atlas and the avatar's head 253; a
-# cap added by this build that reads a line is one more than the sheet had.
-ZERO_UV_BIPED = (("base map", 844), ("face", 506), ("body", 0))
-ZERO_UV_ARMS = 758
+# Measured bars, faces with both windings. The item's own 422 collapsed base-map
+# triangles (844 with both windings) are laid out since v356, and the
+# first-person arms share them, so both bars are 0; the avatar's head is the
+# only source left, 253 triangles (506 with both windings).
+ZERO_UV_BIPED = (("base map", 0), ("face", 506), ("body", 0))
+ZERO_UV_ARMS = 0
 
 # The texels the chest was measured against on v352 (atlas x, row -> u, v).
 GREY = (1000.0 / 1024.0, 1021.0 / 1024.0,
@@ -137,7 +142,7 @@ def check(path):
         allowance = ZERO_UV_ARMS
         count = sum(zero.values())
         report(count <= allowance,
-               "zero-area UV triangles stay at the arms' own count",
+               "zero-area UV triangles stay within the bar",
                "%d faces (bar %d)" % (count, allowance))
     else:
         parts, ok = [], True
@@ -146,7 +151,7 @@ def check(path):
                         if materials[shader].endswith(" " + tail))
             parts.append("%s %d (bar %d)" % (tail, count, allowance))
             ok = ok and count <= allowance
-        report(ok, "zero-area UV triangles stay at the export's own count",
+        report(ok, "zero-area UV triangles stay within the bar",
                "; ".join(parts))
 
         grey = sum(1 for _s, a, b, c in faces

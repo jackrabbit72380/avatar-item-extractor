@@ -19,5 +19,5 @@ These rules apply to every build and every change in this repository.
 ## UVW check
 
 - Every build runs `python3 tools/test_uvw.py "<item> superhigh.jms"` before it is packed, and `tools/release-check.py` runs it with the rest of the gate.
-- It must pass: every texture coordinate has w = 0 and finite u, v; every corner lies on the sheet (0..1); no face sits on the atlas corner (0,0); no more zero-area UV triangles than the export itself carries; the chest panel, the V tee and the lower fan keep their measured texels.
+- It must pass: every texture coordinate has w = 0 and finite u, v; every corner lies on the sheet (0..1); no face sits on the atlas corner (0,0); no zero-area UV triangles on the base map or the first-person arms (the avatar's face sheet keeps its 506); the chest panel, the V tee and the lower fan keep their measured texels.
 - Report the UVW numbers in the build reply.

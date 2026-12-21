@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "355"
-BUILD = "the UVW stays on the atlas: every corner of a filled border cap lies inside 0..1, and the band that closes the right thigh's opening is laid out beside its rim's column instead of on it. The model, its skin, the shield and its four rivets, the chest panel's V tee and the lower fan's UV fix are as v354."
+VERSION = "356"
+BUILD = "the item's own zero-area UV faces are laid out beside their own line on the atlas: the base map falls from 844 zero-area UV triangles (422 the export's own, both windings) to none, each face keeps its line and steps at most two texels to the side of the plate beside it, and no other face's coordinates change. The model, its skin, the shield and its four rivets, the chest panel's V tee, the lower fan's UV fix and the thigh band are as v355."
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -1616,6 +1616,139 @@ def fill_flat_uvs(mesh):
                 layer.data[index].uv = placed
         filled += 1
     return filled
+
+
+def open_collapsed_uvs(mesh):
+    """Lay the item's zero-area base-map UV triangles out beside their line.
+
+    Measured on the v355 build, the base map still carries 422 triangles of
+    the item's own export with no area in UV - 844 in the .jms once both
+    windings are written: 369 stand on a column of the atlas, 28 on a row,
+    and 25 on a short slant or a single point. A face with no area in UV
+    draws one stretched row or column of paint. Each one now keeps the
+    corners that stand on its line and steps its third corner sideways (at
+    most two texels of the 1024 sheet) to the side the plate beside it lies
+    on, at the line's own density, so it reads the paint next to its line.
+    Every other face keeps its own coordinates, so no texel that already
+    reads right is touched. The 253 collapsed triangles of the avatar's face
+    sheet are not the item's and are left alone. Returns the faces laid out.
+    """
+    layers = list(mesh.uv_layers)
+    if not layers:
+        return 0
+    data = (mesh.uv_layers.get("uv0") or layers[0]).data
+    names = [(material.name or "").lower() if material else ""
+             for material in mesh.materials]
+
+    def area_uv(points):
+        total = 0.0
+        for k in range(1, len(points) - 1):
+            ax = points[k][0] - points[0][0]
+            ay = points[k][1] - points[0][1]
+            bx = points[k + 1][0] - points[0][0]
+            by = points[k + 1][1] - points[0][1]
+            total += abs(ax * by - ay * bx) / 2.0
+        return total
+
+    def on_base_map(polygon):
+        index = polygon.material_index
+        return 0 <= index < len(names) and names[index].endswith("base map")
+
+    # The proper base-map faces, by the vertices they share: the side hint for
+    # a collapsed face comes from where the plate beside it lies on the sheet.
+    hints = {}
+    collapsed = []
+    for polygon in mesh.polygons:
+        if not on_base_map(polygon):
+            continue
+        loops = list(polygon.loop_indices)
+        if len(loops) != 3:
+            continue
+        uvs = [(round(data[index].uv.x, 6), round(data[index].uv.y, 6))
+               for index in loops]
+        if area_uv(uvs) <= 1e-12:
+            vertices = [mesh.loops[index].vertex_index for index in loops]
+            corners = [mesh.vertices[v].co.copy() for v in vertices]
+            normal = (corners[1] - corners[0]).cross(corners[2] - corners[0])
+            if normal.length_squared > 1e-20:
+                collapsed.append((loops, vertices, uvs, corners))
+        else:
+            centre = (sum(uv[0] for uv in uvs) / 3.0,
+                      sum(uv[1] for uv in uvs) / 3.0)
+            for index in loops:
+                hints.setdefault(mesh.loops[index].vertex_index,
+                                 []).append(centre)
+
+    def point_patch(corners, uvs):
+        """A small triangle about one point, at the face's own shape."""
+        edges = sorted((((corners[i] - corners[j]).length, i, j)
+                        for i, j in ((0, 1), (1, 2), (0, 2))), reverse=True)
+        length, i, j = edges[0]
+        k = 3 - i - j
+        if length <= 1e-12:
+            return None
+        along = (corners[j] - corners[i]) / length
+        normal = (corners[j] - corners[i]).cross(corners[k] - corners[i])
+        if normal.length_squared <= 1e-20:
+            return None
+        across = normal.normalized().cross(along)
+        scale = 0.0008 / length
+        out = []
+        for corner in corners:
+            offset = corner - corners[i]
+            u = uvs[i][0] + offset.dot(along) * scale
+            v = uvs[i][1] + offset.dot(across) * scale
+            out.append((round(min(max(u, 0.0), 1.0), 6),
+                        round(min(max(v, 0.0), 1.0), 6)))
+        return out
+
+    changes = []
+    for loops, vertices, uvs, corners in collapsed:
+        best = max(((math.hypot(uvs[i][0] - uvs[j][0], uvs[i][1] - uvs[j][1]),
+                     i, j) for i in range(3) for j in range(i + 1, 3)))
+        span, ia, ib = best
+        ic = 3 - ia - ib
+        placed = None
+        if span > 1e-12:
+            step = Vector((uvs[ib][0] - uvs[ia][0],
+                           uvs[ib][1] - uvs[ia][1])) / span
+            side = Vector((-step.y, step.x))
+            edge = corners[ib] - corners[ia]
+            length = edge.length
+            normal = edge.cross(corners[ic] - corners[ia])
+            if length > 1e-9 and normal.length_squared > 1e-20:
+                along = edge / length
+                offset = corners[ic] - corners[ia]
+                height = (offset - along * offset.dot(along)).length
+                width = min(height * span / length, 2.0 / 1024.0)
+                hint = 0.0
+                for vertex in vertices:
+                    for centre in hints.get(vertex, []):
+                        rx = centre[0] - uvs[ia][0]
+                        ry = centre[1] - uvs[ia][1]
+                        sideways = rx * side.x + ry * side.y
+                        if abs(sideways) < 0.15 and rx * rx + ry * ry < 0.04:
+                            hint += sideways
+                sign = 1.0 if hint >= 0.0 else -1.0
+                for turn in (sign, -sign):
+                    moved = (round(min(max(uvs[ic][0]
+                                           + side.x * width * turn, 0.0), 1.0), 6),
+                             round(min(max(uvs[ic][1]
+                                           + side.y * width * turn, 0.0), 1.0), 6))
+                    trial = list(uvs)
+                    trial[ic] = moved
+                    if area_uv(trial) > 1e-12:
+                        placed = trial
+                        break
+        if placed is None:
+            placed = point_patch(corners, uvs)
+        if placed is None or area_uv(placed) <= 1e-12:
+            continue
+        changes.append((loops, placed))
+    for loops, placed in changes:
+        for index, uv in zip(loops, placed):
+            data[index].uv = uv
+    return len(changes)
 
 
 def bind_item_map(object_data, folder):
@@ -12968,6 +13101,12 @@ def main():
                 "plane of the face beside them - the chest plate was drawing a "
                 "flat patch, and the patch now carries the same camouflage at "
                 "the same scale" % (merged.name, flattened))
+        opened = open_collapsed_uvs(merged.data)
+        if opened:
+            log("%s: %d zero-area UV face(s) on the base map were laid out "
+                "beside their own line - each keeps its line and steps at most "
+                "two texels toward the plate beside it"
+                % (merged.name, opened))
 
         if ported and ported.get("face_sheet"):
             sheet = ported["face_sheet"]
