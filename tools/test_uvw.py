@@ -17,7 +17,10 @@ a cap. v355 keeps every filled cap on the sheet and lays that band beside its
 rim's column. v356 lays out the item's own 422 collapsed triangles on the base
 map (844 with both windings) as thin strips beside their own line, and the
 first-person arms share the item's gloves, so both now carry none; the
-avatar's face sheet is not the item's and keeps its 506.
+avatar's face sheet is not the item's and keeps its 506. v357 leaves out the
+border-cap triangles that lay on a triangle the model already had (coincident
+triangles, which tool.exe refuses); the zero-area counts, the sheet bounds and
+the chest texels are unchanged from v356.
 
 What is asserted on the biped model:
 

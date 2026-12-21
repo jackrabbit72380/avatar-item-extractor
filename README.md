@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v356.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v357.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1074,6 +1074,44 @@ item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
 
+### v357: triangles that lie on each other are left out of the .jms
+
+On v356 `tool.exe model` stopped on the superhigh model with `### WARNING
+found #160 coincident triangles.` and `error geometry saved to debug.wrl`.
+The coincident triangles were real, and measured on the v356 build: the border
+caps `close_borders` lays over every open rim repeat a triangle wherever a
+rim outlines a flat plate - a lone triangle or a loose quad is its own border
+loop, and the cap across it is the plate itself a second time. 228 places
+carried a second copy of a triangle the model already had: 239 unique
+triangles, 478 of the 12,918 faces. 173 of the places repeated a triangle of
+the item's own plates (11 of them a third copy), 55 repeated a cap among the
+caps. The first-person arms carried 42 such places: 44 triangles, 88 faces.
+
+`export_jms` now leaves out any triangle whose three corners, to the six
+decimals the file writes, already stand on a triangle before it; the first one
+keeps its two windings and its coordinates. The mesh, the `.blend` and the
+`.fbx` are not touched: no point moves, no kept triangle changes, and every
+texture coordinate is v356's. Measured on the v357 build: 12,440 faces (6,220
+unique triangles, each written with both windings), 37,320 corners, 3
+materials, node checksum 1828349080; 0 triangles share their three corners
+with another (v356: 239); 0 corners off the sheet, 0 with w != 0, 0 non-finite,
+0 on the atlas corner, zero-area UV triangles base map 0, face 506, body 0.
+The first-person arms: 3,452 faces (1,726 unique triangles), 0 coincident
+triangles (v356: 44), 10,356 corners, zero-area UV 0. Every distinct triangle
+of v356 is still there, unmoved: the set of position triangles is equal
+(6,220 on the body, 1,726 on the arms). The collision model is byte for byte
+v356's. `src/jms_check.py` passes on both models and
+`tools/release-check.py /tmp/v357` reports "all release checks pass".
+`tools/test_all.py` reports 17 of 37 passed and 20 skipped (`test_uvw.py` is
+one of the skipped: it needs a compiled model to read).
+
+Renders: `docs/shots/v357-front.png`, `docs/shots/v357-quarter.png`,
+`docs/shots/v357-posed.png`, `docs/shots/v357-chest.png` and
+`docs/shots/v357-legs.png` - Blender Cycles renders of the built `.blend` with
+the item's own base maps and a key and fill light (`tools/render_figure.py`
+for the whole figure, `tools/render_pose.py` for the close-ups). The `.blend`
+is v356's, so the pictures match v356's.
+
 ### v356: the item's collapsed UV faces are laid out
 
 On v355 the base map still carried 844 zero-area UV triangles - 422 of the
@@ -2032,7 +2070,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v356.bat` and
+`Extract UNSC Marine Armor Avatar-v357.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -2178,7 +2216,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v356.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v357.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -2228,9 +2266,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v356.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v357.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v356.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v357.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

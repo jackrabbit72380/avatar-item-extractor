@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "356"
-BUILD = "the item's own zero-area UV faces are laid out beside their own line on the atlas: the base map falls from 844 zero-area UV triangles (422 the export's own, both windings) to none, each face keeps its line and steps at most two texels to the side of the plate beside it, and no other face's coordinates change. The model, its skin, the shield and its four rivets, the chest panel's V tee, the lower fan's UV fix and the thigh band are as v355."
+VERSION = "357"
+BUILD = "triangles that lie on each other are left out of the .jms: 478 of the 12,918 faces (239 triangles of the border caps, both windings) stood on the three corners of a triangle the model already had, and tool.exe refuses a model with coincident triangles and saves its error geometry to debug.wrl. The writer now leaves out any triangle whose three corners, as written, already stand on a triangle before it: 12,918 faces become 12,440 and the first-person arms' 88 such faces go the same way. No point, no kept triangle and no texture coordinate changes: the surface, the skin, the shield and its four rivets, the chest panel's V tee, the lower fan's UV fix and the thigh band are as v356."
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -11633,6 +11633,8 @@ def export_jms(object_data, armature, path, arms=False, two_weights=True):
 
     corners = []
     dropped = 0
+    repeated = 0
+    stood = set()
     for polygon in mesh_data.polygons:
         loops = list(polygon.loop_indices)
         for corner in range(1, len(loops) - 1):
@@ -11650,6 +11652,24 @@ def export_jms(object_data, armature, path, arms=False, two_weights=True):
             if (pb - pa).cross(pc - pa).length == 0.0:
                 dropped += 1
                 continue
+            # Where this triangle stands, in the words the file writes: its
+            # three corners to six decimals. A triangle on the same three
+            # corners as one already written is a second copy of that
+            # triangle - the border caps of flat plates land there - and
+            # tool.exe counts triangles that lie on each other as coincident
+            # triangles, draws them in its error geometry and stops. Measured
+            # on v356: 239 triangles of the 12,918 faces stood on three corners
+            # an earlier triangle already had (228 places); they drew the same
+            # surface twice, so the second copy is not written.
+            place = []
+            for loop in (corner_one, corner_two, corner_three):
+                point = inverse @ (world @ mesh_data.vertices[mesh_data.loops[loop].vertex_index].co)
+                place.append("%.6f %.6f %.6f" % (point.x, point.y, point.z))
+            place = tuple(sorted(place))
+            if place in stood:
+                repeated += 1
+                continue
+            stood.add(place)
             corners.append((corner_one, corner_two, corner_three,
                             renumber.get(polygon.material_index, 0)))
             # Every plate twice, wound the other way - a plate with two sides.
@@ -11719,6 +11739,11 @@ def export_jms(object_data, armature, path, arms=False, two_weights=True):
         log("%s: left out %d zero-area triangle(s) - Tool counts those as "
             "degenerate and warns, and they draw nothing"
             % (os.path.basename(path), dropped * 2))
+    if repeated:
+        log("%s: left out %d coincident triangle(s) - each stood on the three "
+            "corners of a triangle the file already had; tool.exe counts those "
+            "as coincident triangles and saves the job as an error"
+            % (os.path.basename(path), repeated * 2))
     log("wrote %s (%d verts, %d tris, %d markers)"
         % (os.path.basename(path), len(corners) * 3, len(faces), len(markers)))
     if biped:
