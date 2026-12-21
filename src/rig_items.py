@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "362"
-BUILD = "the shoulder pads' UVW is fixed. On the shaded previews the pad plates showed pale grey wedges and streaks: three outer plates (left area 7.6, right 6.3 and 5.7) stretched from the ribbed olive strip (atlas rows 0..106) across the flat grey divider (rows 113..129), and the right pad's inner plate (area 15.4) read a ten-texel strip at x 752..762, rows 967..1009 that holds a grey band and a near-black block. v362 lays each outer plate over the ribbed strip its rows start in (rows 0..112) at the same horizontal scale, and gives the right inner plate its left mirror's clean ribs (x 694..733, rows 218..356). No texel is painted; chest, trousers, knee pads and everything the export already draws cleanly are unchanged."
+VERSION = "363"
+BUILD = "the shoulder pads and the chest centre keep off the atlas cutouts. On the v362 previews four places still drew wrong: the pad plates' hem band (rows 102..113 pale tabs and dark wedges) made dark blotches at the plate bottoms and the left pad's outer plate crossed two strip panels; the pad under-plate cells (rows 558..658) hold black arcs, grey trapezoid cutouts and dark blocks, so the right pad's big under plate (area 9.2) drew pale grey streaks and its neighbours dark seams; the lower fan's back face (area 1.2) read the lower island's dark bars and drew the black bow-tie under the shield; the lower belly plate read the atlas's grey divider (rows 114..129) at its top corners and drew a pale sliver beside the buckle. v363 fits the strip plates into clean ribs (rows 0..98, one panel each), the under plates into the cells' olive rivet band (rows 560..604), moves the left pad's latch faces onto the right pad's own latch mark, the fan's back face onto clean olive beside the pinned corner (1004, 873), and the belly plate onto the cell's ribs (rows 131..255). No texel is painted; the grey shield, the olive tee, the trousers and everything the export already draws cleanly are unchanged."
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -11668,11 +11668,41 @@ def the_back_waist_reads_as_the_suit(object_data):
 
 
 
-# The atlas's ribbed olive strip for the shoulder pads' outer plates: x 809..924,
-# rows 0..112 (clean ribs, with the pale tab band at rows 100..112). Rows
-# 113..129 are the atlas's flat grey divider (187,187,187) and rows 130..230
-# hold the next texture sheet.
-PAD_STRIP_BOTTOM = 112.0
+# The atlas's ribbed olive strip for the shoulder pads' outer plates: clean
+# ribs run over rows 0..101 in panels x 811..840, 846..874, 880..909 and
+# 915..943, divided by paler vertical rib seams (x 807..809, 842..845,
+# 877..878, 911..913, 946..947). Rows 102..113 are the hem: pale tabs and dark
+# wedges that drew dark blotches at the plates' bottoms on v362. Rows 114..129
+# are the atlas's flat grey divider (187,187,187) and rows 130..230 hold the
+# next texture sheet.
+PAD_STRIP_BOTTOM = 98.0
+# Each strip panel: old box (x0, x1) a plate was laid over, then the clean
+# panel (x0, x1) it is fitted into.
+PAD_STRIP_PANELS = ((808.0, 839.5, 811.0, 840.0),
+                    (843.0, 874.0, 846.0, 874.0),
+                    (877.5, 909.0, 880.0, 909.0),
+                    (912.0, 943.5, 915.0, 943.0))
+# The pads' under-plate cells (x 299..367 right, x 371..440 left): rows
+# 552..558 are the black arcs above the cell, rows 559..604 its olive with the
+# row of eight rivet ovals, rows 605..645 four grey trapezoid cutouts and rows
+# 646..658 dark blocks. The whole cell is fitted into its clean rivet band.
+PAD_UNDER_TOP, PAD_UNDER_BOTTOM = 558.0, 658.0
+PAD_UNDER_CLEAN_TOP, PAD_UNDER_CLEAN_BOTTOM = 560.0, 604.0
+
+# The chest's lower island (x 930..1023, rows 838..901): around the pinned
+# fan corner (1004, 873) clean olive runs over x 982..1010, rows 850..879;
+# dark bars stand at x 954..958, 960..971, 976..980 and 1013..1017, a pale
+# blob at x 995..1009, rows 880..895, and grey cutouts end at row 847.
+# The fan's back face corners (old x, old row, new x, new row).
+CHEST_FAN_BACK = ((1024.0, 892.93, 1010.0, 878.0),
+                  (1024.0, 856.67, 1010.0, 858.0),
+                  (1007.75, 856.70, 1004.0, 858.0),
+                  (983.20, 856.70, 988.0, 858.0),
+                  (973.31, 892.36, 984.0, 878.0))
+# The lower belly plate's cell (x 429..459): rows 100..113 hem, 114..129 grey
+# divider, 131..255 ribbed olive, 262..275 a dark block.
+CHEST_BELLY_OLD_TOP, CHEST_BELLY_OLD_BOTTOM = 114.0, 262.0
+CHEST_BELLY_NEW_TOP, CHEST_BELLY_NEW_BOTTOM = 131.0, 255.0
 
 
 def the_shoulder_pads_read_their_plates(object_data):
@@ -11695,11 +11725,33 @@ def the_shoulder_pads_read_their_plates(object_data):
       black strip; its left mirror (area 18.3) reads a clean 39 by 138 block
       of ribs at x 694..733, rows 218..356.
 
+    The v362 build laid the outer plates over rows 0..112, and its shaded
+    previews showed three faults left:
+
+    * rows 102..113 are the strip's hem - pale tabs and dark wedges - so the
+      bottom of every outer plate and the back faces and bevel strips that
+      read the same strip (x 808..943, rows 2..106) drew dark blotches;
+    * the left pad's outer plate (area 7.6) spans x 869..924, across the P2
+      and P3 panels and their seams;
+    * the pads' under-plate cells (x 299..367 right, x 371..440 left) hold
+      black arcs (rows 552..558), the olive rivet band (rows 559..604), grey
+      trapezoid cutouts (rows 605..645) and dark blocks (rows 646..658). The
+      right pad's 11-point under plate (area 9.2, reading x 323..374, rows
+      558..658) drew pale grey streaks (11% grey, 12% pale) and the faces
+      beside it (six per pad) took the black arcs and the cutouts at their
+      top and bottom corners.
+
     No texel is painted:
 
-    * each outer plate is laid over the ribbed strip its own rows start in
-      (rows 0..112), at the same horizontal scale, so it no longer reaches
-      the divider;
+    * every face on the outer strip is fitted into the clean ribs of one
+      panel (rows 0..98 of P1 x 811..840, P2 x 846..874, P3 x 880..909 or P4
+      x 915..943; the left outer plate and its back faces read P3);
+    * every face on the under-plate cells is fitted, rows 558..658, into the
+      cell's olive rivet band (rows 560..604), columns unchanged;
+    * the left pad's lower-plate latch faces (three on the cells x 464..478,
+      rows 857..897) read the third latch mark beside the dark column at x
+      476..481 (12% dark against the right pad's 6%) and move 34 texels left
+      onto the first latch mark, the right pad's own;
     * the right inner plate takes its left mirror's mapping (each corner
       reads the UV of the mirror's nearest corner, distance-weighted over
       the three nearest).
@@ -11720,6 +11772,8 @@ def the_shoulder_pads_read_their_plates(object_data):
     plates = 0
     inner = []
     mirror = None
+    under_gain = ((PAD_UNDER_CLEAN_BOTTOM - PAD_UNDER_CLEAN_TOP)
+                  / (PAD_UNDER_BOTTOM - PAD_UNDER_TOP))
     for polygon in mesh.polygons:
         index = polygon.material_index
         if index < 0 or index >= len(names) or not names[index].endswith("base map"):
@@ -11730,13 +11784,49 @@ def the_shoulder_pads_read_their_plates(object_data):
         x1 = max(uv.x for uv in uvs) * wide
         r0 = (1.0 - max(uv.y for uv in uvs)) * wide
         r1 = (1.0 - min(uv.y for uv in uvs)) * wide
-        if (polygon.area >= 5.0 and -6.0 <= centre.x <= 2.0
-                and 8.0 <= abs(centre.y) <= 13.0 and 50.0 <= centre.z <= 56.0
-                and 800.0 <= x0 and x1 <= 930.0 and r0 <= 10.0 and r1 >= 140.0):
-            # The pad's outer plate: rows 0..r1 -> rows 0..112.
-            scale = PAD_STRIP_BOTTOM / r1
+        if (800.0 <= x0 and x1 <= 945.0 and r0 <= 14.0 and r1 <= 200.0
+                and centre.z >= 48.0 and abs(centre.y) > 4.0):
+            # The pad's outer plates (rows 0..154 and 0..197 in the export),
+            # their back faces and bevel strips: rows 0..r1 -> rows 0..98 of
+            # one clean strip panel.
+            panel = None
+            for ox0, ox1, nx0, nx1 in PAD_STRIP_PANELS:
+                if x0 >= ox0 and x1 <= ox1:
+                    panel = (ox0, ox1, nx0, nx1)
+                    break
+            if x0 < 877.5 and x1 > 909.0:
+                # The left pad's outer plate spans P2..P3: it reads P3.
+                panel = (868.98, 924.21, 880.0, 909.0)
             for loop, uv in zip(polygon.loop_indices, uvs):
-                place(loop, (uv.x, 1.0 - (1.0 - uv.y) * scale))
+                x = uv.x * wide
+                r = (1.0 - uv.y) * wide
+                if r1 > PAD_STRIP_BOTTOM:
+                    r = r * PAD_STRIP_BOTTOM / r1
+                if panel is not None:
+                    ox0, ox1, nx0, nx1 = panel
+                    x = nx0 + (x - ox0) * (nx1 - nx0) / (ox1 - ox0)
+                place(loop, (x / wide, 1.0 - r / wide))
+            plates += 1
+            continue
+        if (290.0 <= x0 and x1 <= 480.0 and r0 >= 545.0 and r1 <= 670.0
+                and centre.z >= 48.0 and abs(centre.y) > 4.0):
+            # The pad's under plates: rows 558..658 -> rows 560..604.
+            for loop, uv in zip(polygon.loop_indices, uvs):
+                r = (1.0 - uv.y) * wide
+                r = PAD_UNDER_CLEAN_TOP + (r - PAD_UNDER_TOP) * under_gain
+                place(loop, (uv.x, 1.0 - r / wide))
+            plates += 1
+            continue
+        if (463.0 <= x0 and x1 <= 480.0 and 855.0 <= r0 and r1 <= 900.0
+                and centre.y > 4.0 and -0.2 <= centre.x <= 0.8
+                and 49.0 <= centre.z <= 51.5):
+            # The left pad's lower-plate latch faces: the cell's third latch
+            # mark sits beside the dark column at x 476..481, so they read
+            # 12% dark against the right pad's 6% on the same latch. They
+            # move 34 texels left onto the first latch mark, the right pad's
+            # own, so both pads' lower plates read alike.
+            for loop, uv in zip(polygon.loop_indices, uvs):
+                place(loop, ((uv.x * wide - 34.0) / wide, uv.y))
             plates += 1
             continue
         if (10.0 <= polygon.area <= 20.0 and -6.0 <= centre.x <= 0.5
@@ -11776,11 +11866,90 @@ def the_shoulder_pads_read_their_plates(object_data):
     mesh.update()
     if plates:
         log("%s: the shoulder pads read their plates - %d pad plate(s) kept off "
-            "the grey divider and the ten-texel strip: outer plates laid over "
-            "rows 0..112 of the ribbed strip, right inner plate on the left "
-            "one's clean ribs (x 694..733, rows 218..356)"
+            "the grey divider, the hem, the seams and the cutouts: strip plates "
+            "and their back faces on rows 0..98 of one clean rib panel each, "
+            "under plates on the cells' olive rivet band (rows 560..604), the "
+            "left latch faces on the right pad's own latch mark, right inner "
+            "plate on the left one's clean ribs (x 694..733, rows 218..356)"
             % (object_data.name, plates))
     return plates
+
+
+def the_chest_centre_keeps_off_the_cutouts(object_data):
+    """Keep the chest's lower fan and belly plate off the atlas cutouts.
+
+    Measured on the v362 build, two faults were left in the chest's lower
+    island (x 930..1023, rows 838..901) and its belly plate's cell (x
+    429..459, rows 114..262), both visible on the front previews:
+
+    * the lower fan's back face (a 6-point face, area 1.2, centred at (5.27,
+      0, 50.10)) reads x 973..1024, rows 857..893. Its three outer corners
+      land on the island's dark bars - (1024, 892.9) and (1024, 856.7) are
+      [104,97,104], (973.3, 892.4) is [84,86,75] - while the front faces of
+      the fan read olive, so the wings under the shield drew the black
+      bow-tie. The five corners move onto the olive beside the pinned fan
+      corner (1004, 873): x 984..1010, rows 858..878, all olive [142,138,122]
+      on average (0% grey, 0% pale, 0% dark), and that corner does not move;
+    * the lower belly plate (an 8-point face, area 2.3, centred at (5.17,
+      -0.11, 49.14)) and its six triangles (x 429..459) read rows 114..262:
+      rows 114..129 are the atlas's flat grey divider, so the plate's top
+      right corner drew a pale grey sliver beside the buckle's top. Rows
+      114..262 are fitted into the cell's ribbed olive, rows 131..255.
+
+    No texel is painted; the grey shield, the olive tee and the pinned fan
+    corner are not touched.
+    """
+    mesh = object_data.data
+    layer = mesh.uv_layers.active or (mesh.uv_layers[0] if mesh.uv_layers else None)
+    if layer is None:
+        return 0
+    names = [(m.name or "").lower() if m else "" for m in mesh.materials]
+    wide = 1024.0
+
+    def place(loop_index, uv):
+        layer.data[loop_index].uv = (round(uv[0], 6), round(uv[1], 6))
+
+    fan = 0
+    belly = 0
+    belly_gain = ((CHEST_BELLY_NEW_BOTTOM - CHEST_BELLY_NEW_TOP)
+                  / (CHEST_BELLY_OLD_BOTTOM - CHEST_BELLY_OLD_TOP))
+    for polygon in mesh.polygons:
+        index = polygon.material_index
+        if index < 0 or index >= len(names) or not names[index].endswith("base map"):
+            continue
+        centre = polygon.center
+        uvs = [layer.data[loop].uv for loop in polygon.loop_indices]
+        xs = [uv.x * wide for uv in uvs]
+        rs = [(1.0 - uv.y) * wide for uv in uvs]
+        x0, x1 = min(xs), max(xs)
+        r0, r1 = min(rs), max(rs)
+        if (len(uvs) == 6 and x1 >= 1023.5 and centre.x > 5.0
+                and 49.5 <= centre.z <= 50.5
+                and any(abs(x - 1004.0) < 0.05 and abs(r - 873.0) < 0.05
+                        for x, r in zip(xs, rs))):
+            for loop, x, r in zip(polygon.loop_indices, xs, rs):
+                nx, nr = x, r
+                for ox, orr, tx, tr in CHEST_FAN_BACK:
+                    if abs(x - ox) < 0.6 and abs(r - orr) < 0.6:
+                        nx, nr = tx, tr
+                        break
+                place(loop, (nx / wide, 1.0 - nr / wide))
+            fan += 1
+            continue
+        if (425.0 <= x0 and x1 <= 465.0 and 110.0 <= r0 and r1 <= 265.0
+                and centre.x > 4.5 and 48.0 <= centre.z <= 50.5):
+            for loop, x, r in zip(polygon.loop_indices, xs, rs):
+                nr = CHEST_BELLY_NEW_TOP + (r - CHEST_BELLY_OLD_TOP) * belly_gain
+                place(loop, (x / wide, 1.0 - nr / wide))
+            belly += 1
+    mesh.update()
+    if fan or belly:
+        log("%s: the chest centre keeps off the cutouts - %d lower-fan back "
+            "face(s) moved onto the island's olive beside the fan corner "
+            "(1004, 873); %d lower-plate face(s) moved off the grey divider "
+            "onto the cell's ribs (x 429..459, rows 131..255)"
+            % (object_data.name, fan, belly))
+    return fan + belly
 
 
 
@@ -14166,6 +14335,7 @@ def main():
             the_chest_panel_reads_as_the_reference(merged)
             the_back_waist_reads_as_the_suit(merged)
             the_shoulder_pads_read_their_plates(merged)
+            the_chest_centre_keeps_off_the_cutouts(merged)
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe
                 # compiles: that is the tag. A copy parked in source\ as well
