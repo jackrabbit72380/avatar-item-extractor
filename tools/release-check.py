@@ -56,18 +56,21 @@ def find(build, ending, folder=None):
     """The first file under the build folder whose name ends this way.
 
     With ``folder``, a file in a directory of that name wins over one found
-    earlier: the build carries the character model under models/ and the
-    first-person arms under fp/source/, and the walk's order is not part of
-    what was built. The arms file has no body parts for the boxes to be
-    measured against, so which of the two is read is named, not left to chance.
+    earlier, unless that directory sits inside fp/: since v358 the build
+    carries the character model under <item>\\models\\ and the first-person
+    arms under <item>\\fp\\models\\, and both files end in superhigh.jms. The
+    arms file has no body parts for the boxes to be measured against, so the
+    body's own models\\ folder is named, not left to chance.
     """
     fallback = None
     for root, _dirs, files in os.walk(build):
+        inside = os.path.normpath(os.path.relpath(root, build)).split(os.sep)
         for name in files:
             if not name.endswith(ending):
                 continue
             path = os.path.join(root, name)
-            if folder and os.path.basename(root) == folder:
+            if (folder and inside[-1] == folder
+                    and "fp" not in inside[:-1]):
                 return path
             if fallback is None:
                 fallback = path
@@ -83,9 +86,10 @@ def main(argv):
         sys.stderr.write("no build folder at %r\n" % build)
         return 2
     # The character model, not whichever .jms the folder walk meets first: a
-    # build also carries the first-person arms under fp/source, and that file
+    # build also carries the first-person arms under fp/models, and that file
     # has no body parts for the boxes or the suit's weights to be measured
-    # against. Walk order is not stable, so the models folder is named.
+    # against. Walk order is not stable, so the item's own models folder is
+    # named (and fp/models is skipped by find()).
     jms = find(build, "superhigh.jms", folder="models")
     arms = find(build, "fp arms superhigh.jms")
     blend = find(build, "halo.blend")

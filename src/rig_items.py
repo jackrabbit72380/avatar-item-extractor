@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "357"
-BUILD = "triangles that lie on each other are left out of the .jms: 478 of the 12,918 faces (239 triangles of the border caps, both windings) stood on the three corners of a triangle the model already had, and tool.exe refuses a model with coincident triangles and saves its error geometry to debug.wrl. The writer now leaves out any triangle whose three corners, as written, already stand on a triangle before it: 12,918 faces become 12,440 and the first-person arms' 88 such faces go the same way. No point, no kept triangle and no texture coordinate changes: the surface, the skin, the shield and its four rivets, the chest panel's V tee, the lower fan's UV fix and the thigh band are as v356."
+VERSION = "358"
+BUILD = "the first-person arms' .jms is written into fp\\models again - the one folder the compile script hands to tool.exe. When the body's .jms moved from source\\ into models\\, the arms' .jms was left written into fp\\source, and the compile step, which builds the first-person hands only when fp\\models holds a .jms, never compiled them. The arms' .jms is the same as v357 (3,452 faces, 1,726 unique triangles, 10,356 corners, 1 material, 37 nodes); the body's .jms, the .blend, the skin, the UVW and every map are unchanged from v357."
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -13936,9 +13936,14 @@ def main():
                 arms_rig = armature_fp
             try:
                 if options["jms"] and arms_item.data.vertices:
+                    # fp\\models, not fp\\source: the compile script builds the
+                    # first-person hands only when fp\\models holds a .jms, and
+                    # tool.exe reads models\\ only. When the body's .jms moved
+                    # into models\\ (v107), the arms' .jms stayed in fp\\source
+                    # and the hands were never compiled again.
                     record["jms_arms_errors"] = export_jms(
                         arms_item, arms_rig,
-                        os.path.join(fp_source, jms_name(stem, " - fp arms")),
+                        os.path.join(fp_models, jms_name(stem, " - fp arms")),
                         arms=True)
                 record["arms_file"] = "%s - halo fp arms.blend" % stem
                 # The arms are carried onto Halo's own first-person rig, so

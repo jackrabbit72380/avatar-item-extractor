@@ -20,7 +20,8 @@ first-person arms share the item's gloves, so both now carry none; the
 avatar's face sheet is not the item's and keeps its 506. v357 leaves out the
 border-cap triangles that lay on a triangle the model already had (coincident
 triangles, which tool.exe refuses); the zero-area counts, the sheet bounds and
-the chest texels are unchanged from v356.
+the chest texels are unchanged from v356. v358 writes the first-person arms'
+.jms into fp\models again and leaves every coordinate as v357's.
 
 What is asserted on the biped model:
 

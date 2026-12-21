@@ -72,7 +72,8 @@ def find(build, endings):
     A build carries both the character's model and its first-person arms, and
     both are called *superhigh.jms. The walk's order is not stable, and the
     arms are not a body: the boxes cannot be measured against them. A file in
-    a models/ folder is the character model, so it wins.
+    the item's own models/ folder - not the arms' fp/models/ - is the character
+    model, so it wins.
     """
     fallback = None
     for root, _dirs, files in os.walk(build):
@@ -81,7 +82,8 @@ def find(build, endings):
                 if not name.endswith(ending):
                     continue
                 path = os.path.join(root, name)
-                if os.path.basename(root) == "models":
+                if (os.path.basename(root) == "models"
+                        and os.path.basename(os.path.dirname(root)) != "fp"):
                     return path
                 if fallback is None:
                     fallback = path

@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v357.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v358.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1074,6 +1074,50 @@ item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
 
+### v358: the first-person arms' .jms goes into fp\models again
+
+The compile script builds the first-person hands with `tool.exe model
+"<item>\fp"`, and runs that only when `fp\models\*.jms` exists: `tool.exe`
+reads `models\` only, so that is the one folder it can read the arms from (see
+`src/hek_scripts.py`). When the body's `.jms` moved from `source\` into
+`models\` (v107), the arms' `.jms` was left being written into `fp\source\`,
+and the `fp\source\` to `fp\models\` copy that used to put it in place was
+removed in the same change. From then on the compile step found no
+`fp\models\*.jms` and never compiled the first-person hands. The arms' `.jms`
+is now written straight into `fp\models\`; `fp\source\` holds only the `.blend`
+and `.fbx`, as `source\` does for the body.
+
+Measured on the v358 build: `pc\data\UNSC Marine Armor\fp\models\` holds
+`UNSC Marine Armor - fp arms superhigh.jms` and no `.blend` or `.fbx`;
+`fp\source\` holds `UNSC Marine Armor - halo fp arms.blend` and `.fbx` and no
+`.jms`; `xbox\` is the same. The arms' `.jms` is the same as v357 (3,452
+faces, 1,726 unique triangles, 10,356 corners, 1 material, 37 nodes), the
+body's `.jms` is v357's (12,440 faces, 6,220 unique triangles, 0 coincident
+triangles), the `.blend` mesh and both maps are unchanged from v357.
+Compiled under wine with Halo's own `tool.exe`: `tool.exe model "UNSC Marine
+Armor"` builds the 12,440-triangle superhigh model (6,395 vertices) with no
+coincident-triangle warning, and `tool.exe model "UNSC Marine Armor\fp"` on the
+v358 `fp\models\` writes `tags\unsc marine armor\fp\fp.gbxmodel` (1,675
+vertices, 3,452 triangles) with no warning. `tool.exe bitmaps` compiles every
+`.tif`, the 512 x 512 `UNSC Marine Armor face.tif` included.
+
+Two checkers used to look for the body model as "the first `.jms` in a folder
+named `models`": that rule was written while the arms sat in `fp\source\`, and
+with the arms back in `fp\models\` it picked the arms file for the body's own
+tests. `tools/release-check.py` and `tools/test_collision_model.py` now skip a
+`models` folder inside `fp\`, so the body tests read the body's `.jms`
+(12,440 faces, 3 materials, 19 nodes) and the UVW check reads the arms'
+(3,452 faces, 1 material, 37 nodes).
+`tools/release-check.py /tmp/v358` reports "all release checks pass" and
+`tools/test_all.py` reports 17 of 37 passed and 20 skipped.
+
+Renders: `docs/shots/v358-front.png`, `docs/shots/v358-quarter.png`,
+`docs/shots/v358-posed.png`, `docs/shots/v358-chest.png` and
+`docs/shots/v358-legs.png` - Blender Cycles renders of the built `.blend` with
+the item's own base maps and a key and fill light (`tools/render_figure.py`
+for the whole figure, `tools/render_pose.py` for the close-ups). The `.blend`
+mesh is v357's, so the pictures show the same model as v357's.
+
 ### v357: triangles that lie on each other are left out of the .jms
 
 On v356 `tool.exe model` stopped on the superhigh model with `### WARNING
@@ -2070,7 +2114,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v357.bat` and
+`Extract UNSC Marine Armor Avatar-v358.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -2216,7 +2260,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v357.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v358.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -2266,9 +2310,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v357.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v358.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v357.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v358.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
