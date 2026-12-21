@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v363.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v364.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1073,6 +1073,78 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v364: the shoulder pads read clean ribs on every plate
+
+The v363 shaded previews still showed the shoulder pads wrong: each pad's
+front drew two large pink blobs. v363 had fitted the under plates into the
+under cells' rivet band (rows 560..604), so the rivet ovals painted at rows
+558..582 stood magnified over the plates (the left pad's faces p451, x
+425..438, rows 560..580, and p452, x 407..438, rows 560..579).
+
+Measured on the v363 build, every pad plate that still read a cell with
+painted detail shared the fault:
+
+* the bolt cells (right x 784..815, left x 819..849, rows 943..970, and the
+  right back cell x 965..995, rows 943..964) hold pink-centred rivet ovals:
+  three plates per side (p5781, p369, p370; p5789, p437, p438; p5775, p325,
+  p326);
+* the under-plate cells (right x 299..374, left x 371..440, rows 558..658)
+  hold the rivet ovals (rows 558..582) and grey trapezoid cutouts (rows
+  602..647): seven faces per side (p5780 and its six neighbours; p5792 and
+  its six neighbours);
+* the leaf plates (6 points, area 7.9, p5784 and p5785) read rows 246..450:
+  rows 352..450 hold a dark line at x 617..618 and a dark block at x 687..699;
+* the inner plates (p5786, area 18.4; p5778, area 15.4, its mirror) read
+  rows 218..356: rows 218..243 hold a dark slot block at x 705..723 and rows
+  350..356 are dark;
+* the side plates (p5768 and p5779, area 3.9) read rows 819..918: rows
+  898..922 hold a pale blob at x 437..475 and a pale band at x 410..414 (21%
+  pale on the left plate);
+* the left pad's inner wall (p5788, 16 points, area 3.3) and three small
+  triangles (p3414, p3489, p3490) read the atlas corner strip x 0..10, rows
+  990..1024: grid lines and a dark block.
+
+v364 changes UVW only - no texel is painted - in
+`the_shoulder_pads_read_their_plates()` (59 pad plates):
+
+* the 14 under faces, 6 front bolt faces, 3 right back bolt faces and 4
+  corner faces move 1:1 onto the clean strip ribs of their own side (right
+  pad x 811..885, left pad x 858..927): under plates rows 0..100 (right) and
+  0..78 (left), bolt plates rows 60..87 (right back 60..81), the inner wall
+  x 879..889, rows 55..89;
+* the leaf plates (rows 246..450) are fitted into rows 244..348 of their
+  cells; the inner plates (rows 218..356) into rows 244..348; the side
+  plates (rows 819..918) into rows 819..895;
+* the outer strip plates (rows 0..98), the leaf and inner sub-triangles, the
+  three slot plates per side (x 517..548 / 552..582, rows 738..787, the
+  pad's own slot art) and the latch faces stay as they were in v363.
+
+Measured on the v364 build: 12,440 triangles, 37,320 corners, 3 materials,
+node checksum 1828349080; `tools/test_uvw.py` passes on
+`UNSC Marine Armor superhigh.jms` (every corner w = 0 and finite; 0 of 37,320
+corners outside 0..1; 0 faces on the atlas corner; zero-area UV triangles:
+base map 0, face 506, body 0; the chest pins stay 12 grey / 6 olive / 10 fan)
+and `tools/release-check.py /tmp/v364` reports "all release checks pass on
+this build" (mirror worst vertex 68.60 mm, inside the 75 mm bar). Body `.jms`
+md5 681ba03cddef0664a1ad152cc7a0e3f1; the first-person arms' `.jms` is
+unchanged (md5 12481b0cce08f15182cacfe64302fb84). `tools/test_all.py` reports
+17 of 37 passed and 20 skipped. Plate samples on the v364 atlas: right under
+plate p5780 (area 9.2) x 834..885, rows 0..100, rgb [152,148,127] (0% grey,
+0.4% pale, 0% dark); left under plate p5792 (area 3.8) x 894..927, rows
+0..78, rgb [154,150,129] (0% grey, 1.1% pale, 0% dark); bolt plates p5781
+x 811..842 and p5789 x 879..909, rows 60..87, rgb [151,148,126] and
+[152,148,127] (0% grey, 1% pale, 0% dark); leaf plates p5784 and p5785, rows
+244..348, rgb [154,150,130] and [152,148,127] (0% grey, 0% pale, 0% dark);
+inner plates p5786 and p5778, rows 244..348, rgb [154,151,130] and
+[150,147,127] (0% grey, 0.1..2.9% pale, 0% dark); side plates p5768 and
+p5779, rows 819..895, rgb [141,138,117] and [142,138,117] (5% dark is the
+pad's own latch mark); inner wall p5788 x 879..889, rows 55..89, rgb
+[150,146,125] (0% grey, 0% pale, 0% dark).
+
+Renders: `docs/shots/v364-front.png`, `docs/shots/v364-quarter.png`,
+`docs/shots/v364-pad-045.png`, `docs/shots/v364-pad-315.png` and
+`docs/shots/v364-chest.png`.
 
 ### v363: the pads and the chest centre keep off the atlas cutouts
 
@@ -2342,7 +2414,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v363.bat` and
+`Extract UNSC Marine Armor Avatar-v364.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -2488,7 +2560,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v363.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v364.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -2538,9 +2610,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v363.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v364.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v363.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v364.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

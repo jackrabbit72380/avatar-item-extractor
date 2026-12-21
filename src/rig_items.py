@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "363"
-BUILD = "the shoulder pads and the chest centre keep off the atlas cutouts. On the v362 previews four places still drew wrong: the pad plates' hem band (rows 102..113 pale tabs and dark wedges) made dark blotches at the plate bottoms and the left pad's outer plate crossed two strip panels; the pad under-plate cells (rows 558..658) hold black arcs, grey trapezoid cutouts and dark blocks, so the right pad's big under plate (area 9.2) drew pale grey streaks and its neighbours dark seams; the lower fan's back face (area 1.2) read the lower island's dark bars and drew the black bow-tie under the shield; the lower belly plate read the atlas's grey divider (rows 114..129) at its top corners and drew a pale sliver beside the buckle. v363 fits the strip plates into clean ribs (rows 0..98, one panel each), the under plates into the cells' olive rivet band (rows 560..604), moves the left pad's latch faces onto the right pad's own latch mark, the fan's back face onto clean olive beside the pinned corner (1004, 873), and the belly plate onto the cell's ribs (rows 131..255). No texel is painted; the grey shield, the olive tee, the trousers and everything the export already draws cleanly are unchanged."
+VERSION = "364"
+BUILD = "the shoulder pads read clean ribs on every plate. On the v363 previews the pads still drew two large pink blobs each: v363 had fitted the under plates into the cells' rivet band (rows 560..604), so the rivet ovals of rows 558..582 were magnified over the plates. Measured on the v363 build, the pad plates that still read painted detail were the under plates (rivet ovals, grey trapezoid cutouts, 7 faces per side), the bolt plates (pink-centred rivet ovals at rows 943..970 and, on the right back, x 965..995), the leaf plates (a dark line at x 617..618 and a dark block at x 687..699 over rows 352..450), the inner plate (a dark slot block over rows 218..243), the side plates (a pale blob and band over rows 898..922) and the left pad's inner wall (the atlas corner strip x 0..10, rows 990..1024). v364 moves the under, bolt and corner plates 1:1 onto the sides' clean strip ribs (rows 2..89), fits the leaf plates into rows 244..348, the inner plate into rows 244..348 and the side plates into rows 819..895, and keeps the clean strip, leaf, inner, slot and latch art where it was. No texel is painted; the chest centre fix of v363 and everything the export already draws cleanly are unchanged."
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -11682,12 +11682,31 @@ PAD_STRIP_PANELS = ((808.0, 839.5, 811.0, 840.0),
                     (843.0, 874.0, 846.0, 874.0),
                     (877.5, 909.0, 880.0, 909.0),
                     (912.0, 943.5, 915.0, 943.0))
-# The pads' under-plate cells (x 299..367 right, x 371..440 left): rows
-# 552..558 are the black arcs above the cell, rows 559..604 its olive with the
-# row of eight rivet ovals, rows 605..645 four grey trapezoid cutouts and rows
-# 646..658 dark blocks. The whole cell is fitted into its clean rivet band.
-PAD_UNDER_TOP, PAD_UNDER_BOTTOM = 558.0, 658.0
-PAD_UNDER_CLEAN_TOP, PAD_UNDER_CLEAN_BOTTOM = 560.0, 604.0
+# v364: the remaining pad plates read cells whose painted details magnify
+# into blobs on the plates. Their clean ribs are the strip's rows 2..98
+# (right pad x 811..874, left pad x 879..943), the leaf cells' rows 244..348
+# (right x 597..629, left x 665..695; rows 352..450 hold a dark line at
+# x 617..618 and a dark block at x 687..699), the inner cell's rows 244..348
+# (x 694..733; rows 214..243 hold a dark slot block at x 705..723) and the
+# side cells' rows 819..895 (x 408..430 right, x 442..465 left; rows 898..922
+# hold a pale blob at x 437..475 and a pale band at x 410..414).
+# Plates moved onto the strip ribs: (old x0, old x1, old row0, old row1, dx, dr).
+PAD_RIBS_MOVES = (
+    # under-plate cells (right x 299..374, left x 371..440, rows 558..658):
+    # pink-centred rivet ovals rows 558..582, grey trapezoid cutouts 602..647.
+    (295.0, 380.0, 545.0, 670.0, 511.0, -558.0),    # right -> x 811..885
+    (368.0, 444.0, 545.0, 670.0, 487.0, -558.0),    # left  -> x 858..927
+    # bolt plates: pink-centred rivet ovals right x 784..815, left x 819..849,
+    # rows 943..970, and the right back cell x 965..995, rows 943..964.
+    (780.0, 818.0, 939.0, 973.0, 27.0, -883.0),     # right front -> x 811..842
+    (818.0, 852.0, 939.0, 973.0, 60.0, -883.0),     # left front  -> x 879..909
+    (960.0, 998.0, 939.0, 968.0, -119.0, -883.0),   # right back  -> x 846..876
+    # atlas corner strip (x 0..14, rows 985..1024: grid lines and dark block).
+    (0.0, 14.0, 985.0, 1024.0, 879.0, -935.0),      # left wall -> x 879..889
+)
+PAD_LEAF_CLEAN_TOP, PAD_LEAF_CLEAN_BOTTOM = 244.0, 348.0
+PAD_INNER_CLEAN_TOP, PAD_INNER_CLEAN_BOTTOM = 244.0, 348.0
+PAD_SIDE_CLEAN_TOP, PAD_SIDE_CLEAN_BOTTOM = 819.0, 895.0
 
 # The chest's lower island (x 930..1023, rows 838..901): around the pinned
 # fan corner (1004, 873) clean olive runs over x 982..1010, rows 850..879;
@@ -11726,32 +11745,51 @@ def the_shoulder_pads_read_their_plates(object_data):
       of ribs at x 694..733, rows 218..356.
 
     The v362 build laid the outer plates over rows 0..112, and its shaded
-    previews showed three faults left:
+    previews showed three faults left: rows 102..113 (the strip's hem, pale
+    tabs and dark wedges) drew dark blotches; the left pad's outer plate
+    spanned two strip panels; and the under-plate cells (rows 552..658: black
+    arcs, rivet band, grey trapezoid cutouts, dark blocks) drew pale grey
+    streaks. v363 fitted the outer strip plates into rows 0..98 of one panel
+    each, the under plates into the olive rivet band (rows 560..604) and the
+    right inner plate onto the left one's clean ribs.
 
-    * rows 102..113 are the strip's hem - pale tabs and dark wedges - so the
-      bottom of every outer plate and the back faces and bevel strips that
-      read the same strip (x 808..943, rows 2..106) drew dark blotches;
-    * the left pad's outer plate (area 7.6) spans x 869..924, across the P2
-      and P3 panels and their seams;
-    * the pads' under-plate cells (x 299..367 right, x 371..440 left) hold
-      black arcs (rows 552..558), the olive rivet band (rows 559..604), grey
-      trapezoid cutouts (rows 605..645) and dark blocks (rows 646..658). The
-      right pad's 11-point under plate (area 9.2, reading x 323..374, rows
-      558..658) drew pale grey streaks (11% grey, 12% pale) and the faces
-      beside it (six per pad) took the black arcs and the cutouts at their
-      top and bottom corners.
+    The v363 previews showed the under plates still wrong: fitted into rows
+    560..604, they read the rivet ovals of rows 558..582 magnified into large
+    pink blobs on the front of each pad. Measured on the v363 build, every
+    other pad plate not yet on clean ribs shares the fault - its cell holds
+    painted detail that a plate magnifies:
 
-    No texel is painted:
+    * bolt cells (right x 784..815, left x 819..849, rows 943..970; right
+      back x 965..995, rows 943..964): pink-centred rivet ovals, 3 plates per
+      side;
+    * under-plate cells (right x 299..374, left x 371..440, rows 558..658):
+      the rivet ovals (rows 558..582), grey trapezoid cutouts (602..647),
+      7 faces per side;
+    * leaf plates (6-point faces, area 7.9, x 598..627 right, 665..694 left,
+      rows 246..450): rows 352..450 hold a dark line at x 617..618 and a
+      dark block at x 687..699;
+    * inner plate (10-point face, area 18.3, x 694..733, rows 218..356): rows
+      218..243 hold a dark slot block at x 705..723, rows 350..356 dark;
+    * side plates (x 408..430 right, x 442..465 left, rows 819..918): rows
+      898..922 hold a pale blob at x 437..475 and a pale band at x 410..414;
+    * the left pad's inner wall (16-point face, area 3.3, reading the atlas
+      corner strip x 0..10, rows 990..1024: grid lines and a dark block)
+      and three small triangles beside it (x 2..10, rows 1007..1021).
 
-    * every face on the outer strip is fitted into the clean ribs of one
-      panel (rows 0..98 of P1 x 811..840, P2 x 846..874, P3 x 880..909 or P4
-      x 915..943; the left outer plate and its back faces read P3);
-    * every face on the under-plate cells is fitted, rows 558..658, into the
-      cell's olive rivet band (rows 560..604), columns unchanged;
-    * the left pad's lower-plate latch faces (three on the cells x 464..478,
-      rows 857..897) read the third latch mark beside the dark column at x
-      476..481 (12% dark against the right pad's 6%) and move 34 texels left
-      onto the first latch mark, the right pad's own;
+    No texel is painted; the pads' clean art stays where it is (outer strip
+    plates rows 0..98, leaf plates, inner plate, the three slot plates per
+    side at x 517..548 / 552..582, rows 738..787, and the latch faces):
+
+    * every plate on the under cells, the bolt cells and the corner strip
+      moves, columns and rows 1:1, onto the clean strip ribs of its own
+      side (right x 811..885, left x 858..927, rows 2..46 / 2..87 / 55..89);
+    * the leaf plates are fitted, rows 246..450, into the cells' clean rows
+      244..348;
+    * the inner plate is fitted, rows 218..356, into rows 244..348;
+    * the side plates are fitted, rows 819..918, into the cells' clean rows
+      819..895;
+    * the left pad's lower-plate latch faces move 34 texels left onto the
+      first latch mark, the right pad's own;
     * the right inner plate takes its left mirror's mapping (each corner
       reads the UV of the mirror's nearest corner, distance-weighted over
       the three nearest).
@@ -11772,8 +11810,6 @@ def the_shoulder_pads_read_their_plates(object_data):
     plates = 0
     inner = []
     mirror = None
-    under_gain = ((PAD_UNDER_CLEAN_BOTTOM - PAD_UNDER_CLEAN_TOP)
-                  / (PAD_UNDER_BOTTOM - PAD_UNDER_TOP))
     for polygon in mesh.polygons:
         index = polygon.material_index
         if index < 0 or index >= len(names) or not names[index].endswith("base map"):
@@ -11808,14 +11844,60 @@ def the_shoulder_pads_read_their_plates(object_data):
                 place(loop, (x / wide, 1.0 - r / wide))
             plates += 1
             continue
-        if (290.0 <= x0 and x1 <= 480.0 and r0 >= 545.0 and r1 <= 670.0
-                and centre.z >= 48.0 and abs(centre.y) > 4.0):
-            # The pad's under plates: rows 558..658 -> rows 560..604.
+        if abs(centre.y) >= 8.0 and 48.5 <= centre.z <= 56.0:
+            moved = None
+            for ox0, ox1, or0, or1, dx, dr in PAD_RIBS_MOVES:
+                if (ox0 <= x0 and x1 <= ox1 and or0 <= r0 and r1 <= or1
+                        and r1 - r0 >= 5.0):
+                    moved = (dx, dr)
+                    break
+            if moved is not None:
+                # v364: plates on the under cells, the bolt cells and the
+                # corner strip move onto the side's clean strip ribs, 1:1.
+                for loop, uv in zip(polygon.loop_indices, uvs):
+                    x = uv.x * wide + moved[0]
+                    r = (1.0 - uv.y) * wide + moved[1]
+                    place(loop, (x / wide, 1.0 - r / wide))
+                plates += 1
+                continue
+        if (592.0 <= x0 and x1 <= 697.0 and 245.0 <= r0 <= 247.0
+                and 449.0 <= r1 <= 451.0
+                and abs(centre.y) >= 8.5 and centre.z >= 52.0):
+            # v364: the leaf plates over rows 246..450 are fitted into the
+            # leaf cells' clean rows 244..348.
             for loop, uv in zip(polygon.loop_indices, uvs):
                 r = (1.0 - uv.y) * wide
-                r = PAD_UNDER_CLEAN_TOP + (r - PAD_UNDER_TOP) * under_gain
+                r = PAD_LEAF_CLEAN_TOP + (r - r0) * (
+                    (PAD_LEAF_CLEAN_BOTTOM - PAD_LEAF_CLEAN_TOP) / (r1 - r0))
                 place(loop, (uv.x, 1.0 - r / wide))
             plates += 1
+            continue
+        if (405.0 <= x0 and x1 <= 468.0 and 817.0 <= r0 <= 821.0
+                and 916.0 <= r1 <= 920.0
+                and abs(centre.y) >= 8.5 and 49.0 <= centre.z <= 55.0):
+            # v364: the side plates over rows 819..918 are fitted into the
+            # side cells' clean rows 819..895.
+            for loop, uv in zip(polygon.loop_indices, uvs):
+                r = (1.0 - uv.y) * wide
+                r = PAD_SIDE_CLEAN_TOP + (r - r0) * (
+                    (PAD_SIDE_CLEAN_BOTTOM - PAD_SIDE_CLEAN_TOP) / (r1 - r0))
+                place(loop, (uv.x, 1.0 - r / wide))
+            plates += 1
+            continue
+        if (692.0 <= x0 and x1 <= 736.0 and 217.0 <= r0 <= 219.0
+                and 355.0 <= r1 <= 357.0
+                and abs(centre.y) >= 8.0 and 49.0 <= centre.z <= 56.0):
+            # v364: the inner plate over rows 218..356 is fitted into the
+            # inner cell's clean rows 244..348.
+            for loop, uv in zip(polygon.loop_indices, uvs):
+                r = (1.0 - uv.y) * wide
+                r = PAD_INNER_CLEAN_TOP + (r - r0) * (
+                    (PAD_INNER_CLEAN_BOTTOM - PAD_INNER_CLEAN_TOP) / (r1 - r0))
+                place(loop, (uv.x, 1.0 - r / wide))
+            plates += 1
+            if (10.0 <= polygon.area <= 20.0 and -6.0 <= centre.x <= 0.5
+                    and 47.0 <= centre.z <= 54.0):
+                inner.append(polygon)
             continue
         if (463.0 <= x0 and x1 <= 480.0 and 855.0 <= r0 and r1 <= 900.0
                 and centre.y > 4.0 and -0.2 <= centre.x <= 0.8
@@ -11868,9 +11950,11 @@ def the_shoulder_pads_read_their_plates(object_data):
         log("%s: the shoulder pads read their plates - %d pad plate(s) kept off "
             "the grey divider, the hem, the seams and the cutouts: strip plates "
             "and their back faces on rows 0..98 of one clean rib panel each, "
-            "under plates on the cells' olive rivet band (rows 560..604), the "
-            "left latch faces on the right pad's own latch mark, right inner "
-            "plate on the left one's clean ribs (x 694..733, rows 218..356)"
+            "under and bolt plates and the inner wall on the sides' clean strip "
+            "ribs (rows 2..89), leaf plates on rows 244..348, the inner plate on "
+            "rows 244..348, the side plates on rows 819..895, the left latch "
+            "faces on the right pad's own latch mark, right inner plate on the "
+            "left one's clean ribs"
             % (object_data.name, plates))
     return plates
 
