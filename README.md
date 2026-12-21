@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v360.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v361.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1074,7 +1074,31 @@ item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
 
-### v360: the trousers and the left knee pad read their cloth and plate
+### v361: the v360 remap of the trousers is rolled back - v359's model is back
+
+The v360 shaded previews showed the change was wrong. The dark brown flap under
+the belt, its ribbed seam and the dark seams between the legs were the suit's
+own leather and webbing, and the export mapped them as such; the v360 audit had
+read them as atlas errors. Drawing the khaki cloth over those 70 faces left
+flat rectangular patches with straight seams on the front, and the cloth on the
+back seat read as a paler panel. The left knee pad it changed is hidden behind
+the pad's front plate.
+
+v361 removes `the_trousers_and_knee_pads_read_the_cloth()` and restores
+v359's UVW: the same maps, faces and coordinates on every face the export draws
+(body `.jms` md5 7f4e7fb3639986da9533ced4d176f27d; against v359's
+c9aef3c3878b990138562d419690f89a the only difference is which of two coincident
+duplicate quads on the right thigh is written, 48 corner lines). The
+first-person arms' `.jms` is v359's (md5 12481b0cce08f15182cacfe64302fb84), the
+faces are identical (12,440 faces, 37,320 corners, 3 materials, 19 nodes) and
+no texel is painted. `tools/release-check.py /tmp/v361` reports "all release
+checks pass" (UVW: base map 0 zero-area, face 506, body 0; the chest pins stay
+12 / 6 / 10; 0 of 37,320 corners outside 0..1; 0 faces on the atlas corner) and
+`tools/test_all.py` reports 17 of 37 passed and 20 skipped.
+
+Renders: `docs/shots/v361-front.png` and `docs/shots/v361-quarter.png`.
+
+### v360 (rolled back by v361): the trousers and the left knee pad read their cloth and plate
 
 A whole-body audit of the v359 build measured every base-map face's UV box
 against the atlas and compared each face with its left/right mirror (the same
@@ -2222,7 +2246,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v360.bat` and
+`Extract UNSC Marine Armor Avatar-v361.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -2368,7 +2392,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v360.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v361.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -2418,9 +2442,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v360.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v361.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v360.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v361.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

@@ -98,8 +98,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "360"
-BUILD = "the trousers and the left knee pad read their own cloth and plate, not atlas slivers. A whole-body audit found 71 more base-map faces mapped like the back waist was: the front fly on a 27-texel column (x 337..368, rows 354..528, 15 faces), the front crotch seams on a ribbed 8-texel strip (x 988..996, rows 558..632, 13 faces) and a 30-texel mixed strip (x 528..556, rows 554..642, 13 faces), the back crotch seam and back inner thighs on ribbed 5- to 12-texel strips (x 267..275, x 882..887, x 978..983, rows 558..640) with the back-left hip on the fly's column (26 faces), and the left knee pad (1 face) across a 73-texel island boundary that reads a pale smear. The 70 trouser faces are laid out by two straight projections onto the atlas's own khaki cloth block (x 16..104, rows 2..46); the left knee pad takes the right pad's own mapping (x 1..41, rows 242..348) mirrored in y. No texel is painted; the geometry, the .jms layout and every map are unchanged from v359."
+VERSION = "361"
+BUILD = "the v360 remap of the trousers and the left knee pad is rolled back. On the shaded previews the dark brown flap under the belt, its ribbed seam and the dark seams between the legs read as the suit's own leather and webbing, and drawing the atlas's khaki cloth over them left flat rectangular patches with straight seams. v361 restores v359's UVW: the same maps, faces and coordinates on every face the export draws (body .jms md5 7f4e7fb3639986da9533ced4d176f27d, first-person arms 12481b0cce08f15182cacfe64302fb84; against v359 the body .jms differs only in which of two coincident duplicate quads at the right thigh is written, 48 corner lines). No texel is painted; everything else is v359 unchanged."
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -11668,183 +11668,6 @@ def the_back_waist_reads_as_the_suit(object_data):
 
 
 
-# The atlas's clean block of khaki trouser cloth: x 16..104, rows 2..46
-# (u 0.0156..0.1016, v 0.9551..0.9980), 88 by 44 texels of khaki folds with
-# nothing else in them. The left thigh already reads this block beside it
-# (x 43..62, rows 2..46).
-LEG_CLOTH_LEFT, LEG_CLOTH_RIGHT = 16.0, 104.0
-LEG_CLOTH_TOP, LEG_CLOTH_BOTTOM = 2.0, 46.0
-LEG_FRONT_Y = 3.9
-LEG_FRONT_Z0, LEG_FRONT_Z1 = 31.5, 39.2
-LEG_BACK_Y = 3.3
-LEG_BACK_Z0, LEG_BACK_Z1 = 31.2, 41.2
-# Atlas boxes the export maps the trouser faces onto, in texels
-# (left, right, top, bottom).
-LEG_FRONT_RECTS = ((328.0, 374.0, 343.0, 562.0),
-                   (522.0, 560.0, 550.0, 647.0),
-                   (983.0, 1001.0, 552.0, 638.0))
-LEG_BACK_RECTS = ((262.0, 280.0, 552.0, 647.0),
-                  (874.0, 893.0, 578.0, 639.0),
-                  (970.0, 988.0, 578.0, 639.0))
-
-
-def the_trousers_and_knee_pads_read_the_cloth(object_data):
-    """Lay the remaining strip-mapped faces out on the cloth they should read.
-
-    A whole-body audit of the v359 build (every base-map face measured by its
-    UV box against the atlas, and mirrored left/right pairs compared) found
-    these faces read as errors the unlit views show:
-
-    * the front fly (15 faces, z 36.4..38.7) reads one 27-texel column of the
-      atlas (x 337..368, rows 354..528) cut by a brown block, olive, yellow
-      and grey, so the front of the trousers draws a brown rectangle with a
-      straight edge across it;
-    * the front crotch seams read an eight-texel ribbed strip (x 988..996,
-      rows 558..632, 13 faces) and a 30-texel mixed strip (x 528..556, rows
-      554..642, 13 faces); the right side of the second strip is darker than
-      its khaki left mirror (luminance 94 against 163);
-    * the back crotch seam and the back of the inner thighs read ribbed
-      five- to twelve-texel strips (x 267..275, x 882..887, x 978..983, rows
-      558..640, 23 faces), and the back-left hip (3 faces) reads the fly's
-      column;
-    * the left knee pad (area 23.4) reads across a 73-texel island boundary
-      (x 141..214, rows 673..780) that includes grey wedges, so its top draws
-      a pale smear; its right mirror (area 23.9) reads one clean olive block
-      (x 1..41, rows 242..348).
-
-    No texel is painted:
-
-    * the trouser faces are laid out by two straight projections onto the
-      atlas's khaki cloth block (x 16..104, rows 2..46): the front group over
-      y -3.9..3.9 and z 31.5..39.2, the back group over y -3.3..3.3 and z
-      31.2..41.2;
-    * the left knee pad takes the right pad's own mapping, mirrored in y: each
-      corner reads the UV of the right pad's nearest corner (all but one of
-      them coincide), and the one bevel corner without a twin reads the
-      distance-weighted mean of its three nearest.
-
-    Faces that already read their own island sit outside these boxes and are
-    not touched.
-    """
-    mesh = object_data.data
-    layer = mesh.uv_layers.active or (mesh.uv_layers[0] if mesh.uv_layers else None)
-    if layer is None:
-        return 0
-    names = [(m.name or "").lower() if m else "" for m in mesh.materials]
-    wide = 1024.0
-    cloth_u0 = LEG_CLOTH_LEFT / wide
-    cloth_u1 = LEG_CLOTH_RIGHT / wide
-    cloth_v0 = 1.0 - LEG_CLOTH_BOTTOM / wide
-    cloth_v1 = 1.0 - LEG_CLOTH_TOP / wide
-
-    def front_yz(y, z):
-        u = cloth_u0 + (y + LEG_FRONT_Y) / (2.0 * LEG_FRONT_Y) * (cloth_u1 - cloth_u0)
-        v = cloth_v1 - (LEG_FRONT_Z1 - z) / (LEG_FRONT_Z1 - LEG_FRONT_Z0) * (cloth_v1 - cloth_v0)
-        return (min(max(u, cloth_u0), cloth_u1),
-                min(max(v, cloth_v0), cloth_v1))
-
-    def back_yz(y, z):
-        u = cloth_u0 + (y + LEG_BACK_Y) / (2.0 * LEG_BACK_Y) * (cloth_u1 - cloth_u0)
-        v = cloth_v1 - (LEG_BACK_Z1 - z) / (LEG_BACK_Z1 - LEG_BACK_Z0) * (cloth_v1 - cloth_v0)
-        return (min(max(u, cloth_u0), cloth_u1),
-                min(max(v, cloth_v0), cloth_v1))
-
-    def place(loop_index, uv):
-        layer.data[loop_index].uv = (round(uv[0], 6), round(uv[1], 6))
-
-    def inside_box(box, rects):
-        x0, x1, y0, y1 = box
-        for left, right, top, bottom in rects:
-            if (x0 >= left - 1.0 and x1 <= right + 1.0
-                    and y0 >= top - 1.0 and y1 <= bottom + 1.0):
-                return True
-        return False
-
-    front = back = knee = 0
-    pads = []
-    pad_fit = None
-    for polygon in mesh.polygons:
-        index = polygon.material_index
-        if index < 0 or index >= len(names) or not names[index].endswith("base map"):
-            continue
-        centre = polygon.center
-        uvs = [layer.data[loop].uv for loop in polygon.loop_indices]
-        us = [uv.x for uv in uvs]
-        vs = [uv.y for uv in uvs]
-        box = (min(us) * wide, max(us) * wide,
-               (1.0 - max(vs)) * wide, (1.0 - min(vs)) * wide)
-        # The knee pads: the right pad is the reference, the left pad keeps
-        # its index for the second pass once the fit is known.
-        if (15.0 <= polygon.area <= 35.0 and 3.5 <= centre.x <= 5.5
-                and 19.3 <= centre.z <= 20.6):
-            if -9.5 <= centre.y <= -6.3 and inside_box(box, ((0.0, 45.0, 238.0, 352.0),)):
-                pads.append((None, polygon))
-                continue
-            if 6.3 <= centre.y <= 9.5 and inside_box(box, ((136.0, 220.0, 668.0, 786.0),)):
-                pads.append(("left", polygon))
-                continue
-        in_front_rects = inside_box(box, LEG_FRONT_RECTS)
-        in_back_rects = inside_box(box, LEG_BACK_RECTS)
-        if in_front_rects and centre.x > 1.5 \
-                and -4.2 <= centre.y <= 4.2 and 31.0 <= centre.z <= 39.5:
-            for loop in polygon.loop_indices:
-                corner = mesh.vertices[mesh.loops[loop].vertex_index].co
-                place(loop, front_yz(corner.y, corner.z))
-            front += 1
-            continue
-        if ((inside_box(box, LEG_BACK_RECTS[:1])
-             or (inside_box(box, LEG_BACK_RECTS[1:])
-                 and max(box[1] - box[0], box[3] - box[2]) <= 50.0))
-                or (in_front_rects and centre.x < -2.0
-                    and abs(centre.y) <= 4.2 and 30.5 <= centre.z <= 41.5)):
-            for loop in polygon.loop_indices:
-                corner = mesh.vertices[mesh.loops[loop].vertex_index].co
-                place(loop, back_yz(corner.y, corner.z))
-            back += 1
-            continue
-    # The left knee pad takes the right pad's mapping, mirrored in y: each of
-    # its corners reads the UV of the nearest right-pad corners (the pads are
-    # mirror images, so all but one corner coincide), and the one bevel corner
-    # that has no twin takes the distance-weighted mean of its three nearest.
-    for side, polygon in pads:
-        if side is None:
-            corners = [mesh.vertices[mesh.loops[loop].vertex_index].co
-                       for loop in polygon.loop_indices]
-            uvs = [layer.data[loop].uv for loop in polygon.loop_indices]
-            if len(corners) < 3:
-                continue
-            pad_fit = [(c.x, -c.y, c.z, uv.x, uv.y) for c, uv in zip(corners, uvs)]
-    if pad_fit is not None:
-        for side, polygon in pads:
-            if side != "left":
-                continue
-            for loop in polygon.loop_indices:
-                corner = mesh.vertices[mesh.loops[loop].vertex_index].co
-                near = sorted(((corner.x - rx) ** 2 + (corner.y - ry) ** 2
-                               + (corner.z - rz) ** 2, u, v)
-                              for rx, ry, rz, u, v in pad_fit)[:3]
-                total = 0.0
-                u = v = 0.0
-                for dist, cu, cv in near:
-                    weight = 1.0 / max(dist, 1e-12)
-                    u += weight * cu
-                    v += weight * cv
-                    total += weight
-                place(loop, (u / total, v / total))
-            knee += 1
-    mesh.update()
-    if front or back or knee:
-        log("%s: the trousers and the left knee pad read the cloth and plate "
-            "- %d front trouser face(s) moved off the fly's atlas column and "
-            "the two crotch strips onto the khaki cloth block (x 16..104, rows "
-            "2..46); %d back trouser face(s) moved off the back crotch strips "
-            "and the fly's column onto the same cloth; %d left knee pad(s) "
-            "took the right pad's own mapping (x 1..41, rows 242..348)"
-            % (object_data.name, front, back, knee))
-    return front + back + knee
-
-
-
 def export_jms(object_data, armature, path, arms=False, two_weights=True):
     """Halo CE's text model format, laid out the way tool.exe reads it.
 
@@ -14226,7 +14049,6 @@ def main():
             drop_loose_points(merged, "before the export")
             the_chest_panel_reads_as_the_reference(merged)
             the_back_waist_reads_as_the_suit(merged)
-            the_trousers_and_knee_pads_read_the_cloth(merged)
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe
                 # compiles: that is the tag. A copy parked in source\ as well
