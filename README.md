@@ -1080,7 +1080,7 @@ The compile script builds the first-person hands with `tool.exe model
 "<item>\fp"`, and runs that only when `fp\models\*.jms` exists: `tool.exe`
 reads `models\` only, so that is the one folder it can read the arms from (see
 `src/hek_scripts.py`). When the body's `.jms` moved from `source\` into
-`models\` (v107), the arms' `.jms` was left being written into `fp\source\`,
+`models\` (v231), the arms' `.jms` was left being written into `fp\source\`,
 and the `fp\source\` to `fp\models\` copy that used to put it in place was
 removed in the same change. From then on the compile step found no
 `fp\models\*.jms` and never compiled the first-person hands. The arms' `.jms`

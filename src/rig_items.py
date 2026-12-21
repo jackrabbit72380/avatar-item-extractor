@@ -13939,7 +13939,7 @@ def main():
                     # fp\\models, not fp\\source: the compile script builds the
                     # first-person hands only when fp\\models holds a .jms, and
                     # tool.exe reads models\\ only. When the body's .jms moved
-                    # into models\\ (v107), the arms' .jms stayed in fp\\source
+                    # into models\\ (v231), the arms' .jms stayed in fp\\source
                     # and the hands were never compiled again.
                     record["jms_arms_errors"] = export_jms(
                         arms_item, arms_rig,
