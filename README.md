@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v368.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v369.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1082,6 +1082,53 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v369: the first-person arms are left as they were
+
+v368 also dropped the body's two empty material slots (`unsc marine armor
+body`, `unsc marine armor face`) from the shipped fp arms `.blend` and `.fbx`.
+That was not needed and is reverted. The shipped fp arms `.jms` already named
+only `unsc marine armor base map` (md5 d57cf3ece598ddc4f61f969325df5429, the
+same file as v367's), and the body gbxmodel's face path into
+`tags\<item>\fp\shaders\` comes from an empty shader tag in that folder, not
+from the arms. The v369 fp arms `.blend` again holds three material slots
+(`unsc marine armor base map`, `unsc marine armor body`, `unsc marine armor
+face`) and its 1,673 faces all use the first; the `.fbx` lists the same three
+materials again. The files differ from v367's only in the output folder path
+they record (the blend's data block reads `/tmp/v369` where v367's reads
+`/tmp/v367`; the FBX embeds `/tmp/v369` image paths).
+
+The rest of v368 stands: the compile script refuses to compile while a needed
+shader tag sits in `tags\<item>\fp\shaders\` and names the file to delete;
+`check_shaders.py` takes the first tag alphabetically the way the HCEEK Tool
+does, flags a tag inside `fp\shaders\` or a missing tag, and reads the shader
+paths baked into every gbxmodel; `report.txt` says where to keep the tags and
+to delete any copy inside `tags\<item>\fp\shaders\`.
+
+No mesh, skin, UVW, texture or `.jms` changes from v367. Measured on the v369
+build: the first-person arms' `.jms` is the same file (md5
+d57cf3ece598ddc4f61f969325df5429): 3,386 faces, 10,158 corners, 1 material,
+zero-area UV 0, `tools/test_uvw.py` passes. `UNSC Marine Armor superhigh.jms`
+(md5 a689fdbb2d1284d6094d229e85c32d67): 11,904 faces, 35,712 corners, 3
+materials, 19 nodes, the same triangles as v368 in another order (the 8
+border-cap triangles that moved in v368 move from run to run);
+`tools/test_uvw.py` passes on it (every corner w = 0 and finite; 0 of 35,712
+corners outside 0..1; 0 faces on the atlas corner; zero-area UV triangles:
+base map 0, face 506, body 0; the chest pins stay 12 grey / 6 olive / 10 fan).
+The collision model is the pinned file (15 boxes, 540 points, 180 triangles,
+57,285 bytes; md5 120e60df4e1b4c635ad6a3eaa3b56504).
+`tools/release-check.py /tmp/v369` reports "all release checks pass on this
+build": shoulder gap 4,369 clear pixels (bar 15,065), both legs closed at
+every height (72 and 72), shoulder clearance 0.09 at rest and 0.20 at 80/60,
+mirror worst vertex 68.60 mm against the 75 mm bar.
+
+Renders: `docs/shots/v369-front.png`, `docs/shots/v369-back.png`,
+`docs/shots/v369-quarter.png`, `docs/shots/v369-pad-045.png`,
+`docs/shots/v369-pad-315.png`, `docs/shots/v369-chest.png`,
+`docs/shots/v369-neck.png`, `docs/shots/v369-neck-quarter.png`,
+`docs/shots/v369-neck-back.png`, `docs/shots/v369-figure-front.png`,
+`docs/shots/v369-figure-quarter.png`, `docs/shots/v369-posed-front.png`,
+`docs/shots/v369-posed-quarter.png` and `docs/shots/v369-posed-side.png`.
 
 ### v368: the gbxmodel points at the shader folder, not the fp folder
 
@@ -2683,7 +2730,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v368.bat` and
+`Extract UNSC Marine Armor Avatar-v369.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -2829,7 +2876,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v368.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v369.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -2879,9 +2926,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v368.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v369.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v368.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v369.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
