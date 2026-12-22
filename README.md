@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v371.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v372.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1089,6 +1089,91 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v372: the sleeve's mouth and the pad hang on Halo's own shoulder joint
+
+v371's posed 90/90 previews showed the arms standing off the chest with the
+chest's shoulder opening bare. The arms were not cut. Halo CE turns the upper
+arm about the joint at the bone's head (-0.82, +-9.02, 56.92), and the
+arms-down reference pose the suit stands in was drawn on the avatar's own
+skeleton, whose shoulder is 5.5 units lower and narrower. Measured on the v371
+mesh: the sleeve's mouth ring stood 2.2 to 2.7 units down Halo's upper-arm bone
+from the joint and the pad's middle 4.8, so at 90 degrees of shoulder the
+sleeve and the pad swung clear of the chest (pad to torso 4.86 units against
+0.58 at rest) and the plate shell's shoulder opening showed.
+
+v372 slides each arm's shoulder end up its own bone onto the joint
+(`the_arm_hangs_on_halo_joints`), after the reference pose and before the shape
+audit and the arm's own skinning:
+
+  * the sleeve's mouth ring lands on the joint and wraps the pivot at every
+    angle; the pad slides as one plate (one displacement for all of a pad's
+    points, taken at its own middle), so no plate changes shape;
+  * the slide is whole for the first 4 units down the bone and fades to
+    nothing at the elbow, so the forearm, the glove and the rest of the body
+    keep the reference's places. 358 points move (81 sleeve points and a
+    99/107-point pad per side): 2.4 units at the mouth, 2.27 left and 2.35
+    right at the pad; the sleeve edges that carry the slide stretch at most
+    x1.21;
+  * the socket fold stays: the mouth's inboard edge is still held 0.48 on the
+    chest. Measured on the built .blend, the shoulder-gap picture reads 7,958
+    clear pixels with the hold at the mouth and 8,017 with no hold at all.
+
+The collision model had to follow. The upper-arm boxes grow with the lifted
+shoulder and now stand inside the head box; the pair splitter used to walk the
+boxes in their own order (pelvis, thighs, spine, calves, spine1, feet, head,
+arms) and raised the head box's floor to 56.9, leaving 2.42% of the model
+outside every box (bar 1%). It now settles the smallest overlap first and
+reads 0.9% (16 boxes, 576 points, 192 triangles, 60,955 bytes, md5
+ec996e97d895c7afc400a1d1aaaaf07c), pinned as
+`tools/fixtures/UNSC Marine Armor collision v372.jms`.
+
+Measured on the v372 build:
+
+  * body `.jms` (md5 98bf7bb6bbfa4fe3364ecb45b817b40c): 11,770 faces, 35,310
+    vertices, 3 materials, 19 nodes, 7,992 vertices with two weights;
+  * first-person arms `.jms` (md5 ceff2470cd74607d1e4ac7a35bc84567, unchanged):
+    3,386 faces, 10,158 corners, 1 material, 37 nodes;
+  * collision model: 16 boxes, 576 points, 192 triangles, 60,955 bytes - 15 of
+    15 parts have a box, 0.9% of the points stand outside every box (bar 1.0%),
+    no two boxes touch, and the file is pinned as v372's;
+  * `tools/test_halo_skin.py`: all 13 pass. Body on arm 0, arm on body 0 (the
+    arms' own geometry is 5,316 l + 5,292 r points); each pad rides its arm
+    (0 stray points) and leaves its sleeve by 0.20 (rest 0.55); the arm's
+    vertices carry x0.83 of the arm's own travel (bar x0.50); shoulder 45/45
+    x1.67, 80/60 x2.17, 10/10 x1.12, 20/20 x1.25, 0 seams open, the joint worst
+    x2.73 at the thighs, no piece leaves the model (worst gap x0.83, bar
+    x2.00), rigid edges x1.0000029;
+  * `tools/test_uvw.py`: every corner w = 0 and finite, 0 of 35,310 outside
+    0..1, 0 faces on the atlas corner, zero-area UV base map 0, face 506,
+    body 0, chest 100 of 100 (60 plate + 40 inset); first-person arms: 0 of
+    10,158 corners outside 0..1, zero-area 0;
+  * shoulder gap 8,690 wide (bar 15,774) and 2,032 + 3,403 = 5,435 across the
+    shoulder boxes (bar 12,818) - v371 read 15,373 and 11,743; shoulder
+    clearance 0.09 at rest and 1.08 at 80/60 both sides; legs closed at 72 and
+    72 heights; mirror worst vertex 68.60 mm (bar 75);
+  * `tools/release-check.py /tmp/v372b` reports "all release checks pass on
+    this build"; `tools/test_all.py` on the packed carrier exits 0 (17 of 37
+    pass, 20 skipped for want of Blender or a compiled model, none failed).
+
+The 90/90 pose previews now show the arms closed on the chest: the sleeve's
+mouth sits on Halo's joint and the pad caps the shoulder at every angle
+checked (45/45, 80/60 and 90/90, front, quarter and side renders below).
+The rest look changed only at the shoulders: the pads now cap the shoulder
+joint instead of hanging 2.4 units down the arm (worst shape edge x1.21 on the
+sleeve, no pad edge bent).
+
+Not checked here: Halo CE does not run on this machine. The in-game look
+follows from the engine's own animation rule, the deformation tests and these
+renders.
+
+Renders: `docs/shots/v372-front.png`, `docs/shots/v372-back.png`,
+`docs/shots/v372-quarter.png`, `docs/shots/v372-pad-045.png`,
+`docs/shots/v372-pad-315.png`, `docs/shots/v372-chest.png`,
+`docs/shots/v372-figure-front.png`,
+`docs/shots/v372-figure-quarter.png`, `docs/shots/v372-posed-front.png`,
+`docs/shots/v372-posed-quarter.png`, `docs/shots/v372-posed-side.png`,
+`docs/shots/v372-fp-arms.png` and `docs/shots/v372-fp-arms-fist.png`.
 
 ### v371: the container's own sheets in their own UV sets, and the cloth and socket folds fixed
 
@@ -2948,7 +3033,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v371.bat` and
+`Extract UNSC Marine Armor Avatar-v372.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -3094,7 +3179,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v371.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v372.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -3144,9 +3229,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v371.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v372.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v371.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v372.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

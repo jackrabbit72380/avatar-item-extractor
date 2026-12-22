@@ -22,9 +22,13 @@ What is asserted, and only the last one depends on a stored file:
   * the boxes hold the body: at most 1% of the model's points stand outside
     every box. That is the check a pelvis-shaped hole has to pass. v350..v369
     had no pelvis box - the belt rode the spine, and the hips were inside the
-    spine's box; v370 puts the cloth back on Halo's own joints, the belt rides
-    the pelvis again, and the model has a pelvis box again (16 boxes, 0.7% of
-    the points outside every box).
+    spine's box;     v370 puts the cloth back on Halo's own joints, the belt rides the
+    pelvis again, and the model has a pelvis box again (16 boxes, 0.7% of
+    the points outside every box). v372 hangs the sleeves and the pads on
+    Halo's own shoulder joint, so the upper-arm boxes grow with them: the
+    overlap splitter settles the smallest overlaps first (the old box order
+    raised the head box's floor to 56.9 and left 2.42% of the model outside
+    every box) and the build reads 0.9% outside every box.
   * the named parts of a body that must be solid each have their own box, read
     from the file's own node block.
   * the file is byte for byte the one pinned in tools/fixtures. A difference is
@@ -35,7 +39,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v370.jms")
+FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v372.jms")
 
 # The parts of a body a shot has to stop at, by the node that carries them. The
 # collar bones are not here: the armour has no plate of its own there, and a box

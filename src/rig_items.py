@@ -99,18 +99,15 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "371"
-BUILD = ("read the container's own sheets in the UV sets their own records name: "
-         "the base map is sampled in set 0 (wrapped onto the sheet, where its "
-         "islands sit) instead of the front projection that v341 took for an "
-         "atlas set, the decal is read in set 2 and carried across the geometry "
-         "onto set 0 before it is blended; the cloth fold replaces the weights "
-         "it overwrites instead of adding to them (1,234 cloth points summed to "
-         "2.0 and 21 kept a chest bone on top of a collar and an upper arm - the "
-         "flat fins off the shoulders) and leaves the arm pieces alone, the "
-         "socket fold is the sleeve's top ring only (the 16-unit fold drew the "
-         "sleeve as a twisted ribbon at 80 degrees of shoulder), and the pads "
-         "ride the upper arm whole")
+VERSION = "372"
+BUILD = ("hang each arm's shoulder end on Halo's own shoulder joint: the arms-down "
+         "reference put the sleeve's mouth ring 2.4 units down Halo's upper-arm "
+         "bone from the joint the game turns the arm about, so at 90 degrees of "
+         "shoulder the sleeve and the pad swung clear of the chest and left the "
+         "shoulder opening bare. The sleeve's mouth and its pad now slide up the "
+         "bone onto the joint (the pad whole, as one plate), the mouth wraps the "
+         "pivot at every angle, and the forearm, glove and body stay where the "
+         "reference draws them")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -3781,6 +3778,121 @@ def the_seam_folds_at_the_shoulder(object_data, points, spans, when):
     return folded
 
 
+# How far the arm's shoulder end slides up Halo's upper-arm bone onto the joint
+# the game turns the arm about. Measured on the built mesh in the arms-down
+# reference pose: the sleeve's mouth ring lies 2.2 to 2.7 units down the bone
+# from the joint at the bone's head (-0.82, +-9.02, 56.92) and the pad's middle
+# 4.8, because the reference's skeleton has its own shoulder 5.5 units lower
+# and narrower than Halo's. The lift is whole for the first ARM_HANG_FULL units
+# down the bone (the sleeve's mouth and the pad) and fades to nothing at the
+# elbow, so the forearm, the glove and the body keep the reference's places.
+ARM_HANG_LIFT = 2.4
+ARM_HANG_FULL = 4.0
+
+
+def the_arm_hangs_on_halo_joints(object_data, armature, authored=None):
+    """Hang each arm's shoulder end on Halo's own shoulder joint.
+
+    Halo CE takes every node's rotation and translation from the animation that
+    plays (its stock 19-node skeleton) and turns the upper arm about the joint
+    at the bone's head. The arms-down reference pose this model stands in was
+    drawn on the avatar's own skeleton, whose shoulder is lower and narrower,
+    so the sleeve's mouth ring stands 2.4 units down the bone from Halo's joint
+    and the pad's middle 4.8. A ring 2.4 units below the pivot swings clear of
+    the chest when the arm lifts: at 90 degrees of shoulder the pad stood 4.9
+    units from the torso and the plate shell's shoulder opening showed as a
+    dark hole in the front view.
+
+    So the shoulder end of each arm slides up its own bone onto the joint: the
+    sleeve's mouth ring lands on the joint and wraps it at every angle, and
+    the pad rides the bone whole - one displacement for all of a pad's points,
+    taken at its own middle, so no plate changes shape. The slide is whole for
+    the first ARM_HANG_FULL units down the bone and fades to nothing at the
+    elbow. Measured on the built mesh: 81 sleeve points and one pad (99/107
+    points) per side move; the mouth ring goes 2.4 units up to the joint, the
+    pad 2.27 left and 2.35 right; the sleeve edges that carry the slide stretch
+    at most x1.21.
+
+    ``authored`` is the shape audit's list of where each point is meant to
+    stand; the moved points are written there too, so the audit measures the
+    shape that ships.
+
+    Returns the number of points moved.
+    """
+    mesh = getattr(object_data, "data", None)
+    if mesh is None or not mesh.vertices or armature is None:
+        return 0
+    bones = armature.data.bones
+    world = object_data.matrix_world
+    back = world.inverted().to_3x3()
+    names = {group.index: group.name for group in object_data.vertex_groups}
+    pads = set(int(index) for index in (object_data.get("pad_points") or ())
+               if 0 <= int(index) < len(mesh.vertices))
+
+    def smooth(where, low, high):
+        if high - low < 1e-9:
+            return 1.0 if where >= high else 0.0
+        share = max(0.0, min(1.0, (where - low) / (high - low)))
+        return share * share * (3.0 - 2.0 * share)
+
+    moved = 0
+    for side, sign in (("l", 1.0), ("r", -1.0)):
+        upper = bones.get("bip01 %s upperarm" % side)
+        fore = bones.get("bip01 %s forearm" % side)
+        if upper is None or fore is None:
+            continue
+        joint = world @ upper.head_local
+        elbow = world @ fore.head_local
+        span = elbow - joint
+        length = span.length
+        if length < 1e-6:
+            continue
+        axis = span / length          # down Halo's upper-arm bone, to the elbow
+        arm = ["bip01 %s %s" % (side, part)
+               for part in ("upperarm", "forearm", "hand")]
+        # A pad is one plate strapped over the joint: the whole pad takes one
+        # displacement, taken at its own middle, so it slides rigidly and its
+        # pieces stay where they stand on each other.
+        side_pads = [index for index in sorted(pads)
+                     if (world @ mesh.vertices[index].co).y * sign > 0.0]
+        if side_pads:
+            middle = sum((world @ mesh.vertices[index].co
+                          for index in side_pads), Vector()) / len(side_pads)
+            along = (middle - joint).dot(axis)
+            local = back @ (-axis * (ARM_HANG_LIFT *
+                                      (1.0 - smooth(along, ARM_HANG_FULL, length))))
+            for index in side_pads:
+                mesh.vertices[index].co = mesh.vertices[index].co + local
+                if authored is not None and index < len(authored):
+                    authored[index] = tuple(a + b for a, b in
+                                            zip(authored[index], local))
+            moved += len(side_pads)
+        for vertex in mesh.vertices:
+            index = vertex.index
+            if index in pads or not vertex.groups:
+                continue
+            held = {names.get(entry.group, ""): entry.weight for entry in vertex.groups}
+            if not held:
+                continue
+            if max(held, key=held.get) not in arm:
+                continue
+            along = ((world @ vertex.co) - joint).dot(axis)
+            if along >= length:
+                continue
+            weight = 1.0 - smooth(along, ARM_HANG_FULL, length)
+            if weight <= 0.0:
+                continue
+            local = back @ (-axis * (ARM_HANG_LIFT * weight))
+            vertex.co = vertex.co + local
+            if authored is not None and index < len(authored):
+                authored[index] = tuple(a + b for a, b in
+                                        zip(authored[index], local))
+            moved += 1
+    if moved:
+        mesh.update()
+    return moved
+
+
 def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
                                        blend=2.5, when=""):
     """Skin each arm's own pieces along the arm's own chain, from position.
@@ -3874,24 +3986,22 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
     taken = []
     side_of = {}
 
-    # The shoulder end of the sleeve, and the pad strapped over it, fold on the
-    # chest: a share of the point stays where it stands while the rest of it
-    # turns about Halo's shoulder joint. The joint is where the animation puts
-    # it - in the air beside the neck, 2.4 units above the sleeve's top - so a
-    # sleeve that turned whole about it swung out of the chest and left a gap
-    # the width of the arm at 80 of shoulder (measured in the shoulder-gap
-    # picture: 15,774 clear pixels against the bar 15,065).
+    # The shoulder end of the sleeve folds softly on the chest: a share of the
+    # point stays where it stands while the rest of it turns about Halo's
+    # shoulder joint. Since v372 the arm is hung on that joint (the sleeve's
+    # mouth ring is slid up the bone onto it, the_arm_hangs_on_halo_joints), so
+    # the ring already wraps the pivot and this hold only softens the mouth's
+    # inboard edge: measured on v372, the shoulder-gap picture reads 7,958 clear
+    # pixels with the hold at the mouth and 8,017 with no hold at all.
     #
     # The hold belongs to the sleeve's top rings only. It is near its cap at
     # SOCKET_START and fades to nothing by SOCKET_SPAN, one ring below. Measured
-    # on v371: a hold that faded over 16 units - the whole upper arm - drew the
-    # sleeve as a twisted ribbon at 80 degrees of shoulder, and the same fold
-    # over 9 units still did; a hold that ends at the second ring leaves the
-    # rest of the upper arm rigid and the sleeve folds at the shoulder like
-    # cloth instead. The cap stays under one half so the sleeve's top ring,
-    # 2.3 units down the chain, always keeps the arm bone as its larger share
-    # (tools/test_halo_skin.py reads 0 arm points on the body with it: at 0.60
-    # the ring read spine1 0.58 and the gate counted 44).
+    # on v371, before the arm was hung on the joint: a hold that faded over 16
+    # units - the whole upper arm - drew the sleeve as a twisted ribbon at 80
+    # degrees of shoulder, and the same fold over 9 units still did. The cap
+    # stays under one half so the sleeve's top ring always keeps the arm bone as
+    # its larger share (tools/test_halo_skin.py reads 0 arm points on the body
+    # with it: at 0.60 the ring read spine1 0.58 and the gate counted 44).
     #
     # The pauldron is not folded and not blended: it is one closed plate
     # strapped over the joint, and pads_ride_the_arm has given it the upper arm
@@ -13000,57 +13110,78 @@ def collision_boxes(object_data, armature, index_of):
     #
     # Which box gives way: the one with fewer of its own points in the overlap,
     # so the part that is dense there keeps its full extent.
+    #
+    # Pairs are settled smallest overlap first (v372). The loop used to walk the
+    # boxes in their own order - pelvis, thighs, spine, calves, spine1, feet,
+    # head, arms - and v372 measured where that order leads once the lifted
+    # shoulder stood inside the head box: the right arm box was cut against the
+    # spine first, the head box was then cut against that arm box, and the head
+    # box's floor rose to 56.9, baring the chest's shoulders: 2.42% of the model
+    # stood outside every box against the 1% bar. Smallest overlap first reads
+    # 0.93% on the same geometry, and no two boxes touch.
     for _ in range(6):
         apart = True
+        pairs = []
         for first in range(len(boxes)):
             for second in range(first + 1, len(boxes)):
                 one, two = boxes[first], boxes[second]
-                overlap = [min(one[2][axis], two[2][axis])
-                           - max(one[1][axis], two[1][axis])
-                           for axis in range(3)]
-                if min(overlap) <= 0.0:
+                spans = [min(one[2][axis], two[2][axis])
+                         - max(one[1][axis], two[1][axis]) for axis in range(3)]
+                if min(spans) <= 0.0:
                     continue
-                apart = False
+                volume = 1.0
+                for span in spans:
+                    volume *= span
+                pairs.append((volume, first, second))
+        pairs.sort()
+        for _volume, first, second in pairs:
+            one, two = boxes[first], boxes[second]
+            overlap = [min(one[2][axis], two[2][axis])
+                       - max(one[1][axis], two[1][axis])
+                       for axis in range(3)]
+            if min(overlap) <= 0.0:
+                continue
+            apart = False
 
-                # Choose the axis AND the place that leave the fewest points
-                # of either body outside both boxes. This is the gate's own
-                # quantity - "points outside every box" - so the split is made
-                # to minimise it directly. An axis picked for the shallowest
-                # overlap, or for the fewest points in the slab, still put 1.4%
-                # outside (bar 1%): the cost of a cut is what it leaves beyond
-                # it that the other box does not cover, and that is what this
-                # counts.
-                def covered(box, point):
-                    return all(box[1][a] <= point[a] <= box[2][a] for a in range(3))
+            # Choose the axis AND the place that leave the fewest points
+            # of either body outside both boxes. This is the gate's own
+            # quantity - "points outside every box" - so the split is made
+            # to minimise it directly. An axis picked for the shallowest
+            # overlap, or for the fewest points in the slab, still put 1.4%
+            # outside (bar 1%): the cost of a cut is what it leaves beyond
+            # it that the other box does not cover, and that is what this
+            # counts.
+            def covered(box, point):
+                return all(box[1][a] <= point[a] <= box[2][a] for a in range(3))
 
-                best = None
-                for axis in range(3):
-                    if overlap[axis] <= 0.0:
-                        continue
-                    low = max(one[1][axis], two[1][axis])
-                    high = min(one[2][axis], two[2][axis])
-                    below, above = ((one, two) if one[1][axis] <= two[1][axis]
-                                    else (two, one))
-                    values = sorted(
-                        {point[axis] for point in members.get(below[0], ())
-                         if low <= point[axis] <= high}
-                        | {point[axis] for point in members.get(above[0], ())
-                           if low <= point[axis] <= high})
-                    for cut in [low] + values + [high]:
-                        lost = 0
-                        for point in members.get(below[0], ()):
-                            if point[axis] > cut and not covered(above, point):
-                                lost += 1
-                        for point in members.get(above[0], ()):
-                            if point[axis] < cut and not covered(below, point):
-                                lost += 1
-                        if best is None or lost < best[0]:
-                            best = (lost, axis, cut, below, above)
-                if best is None:
+            best = None
+            for axis in range(3):
+                if overlap[axis] <= 0.0:
                     continue
-                _lost, axis, cut, below, above = best
-                below[2][axis] = cut - COLLISION_SKIN / 2.0
-                above[1][axis] = cut + COLLISION_SKIN / 2.0
+                low = max(one[1][axis], two[1][axis])
+                high = min(one[2][axis], two[2][axis])
+                below, above = ((one, two) if one[1][axis] <= two[1][axis]
+                                else (two, one))
+                values = sorted(
+                    {point[axis] for point in members.get(below[0], ())
+                     if low <= point[axis] <= high}
+                    | {point[axis] for point in members.get(above[0], ())
+                       if low <= point[axis] <= high})
+                for cut in [low] + values + [high]:
+                    lost = 0
+                    for point in members.get(below[0], ()):
+                        if point[axis] > cut and not covered(above, point):
+                            lost += 1
+                    for point in members.get(above[0], ()):
+                        if point[axis] < cut and not covered(below, point):
+                            lost += 1
+                    if best is None or lost < best[0]:
+                        best = (lost, axis, cut, below, above)
+            if best is None:
+                continue
+            _lost, axis, cut, below, above = best
+            below[2][axis] = cut - COLLISION_SKIN / 2.0
+            above[1][axis] = cut + COLLISION_SKIN / 2.0
         if apart:
             break
     # Put back what the cuts took, without touching a neighbour. A face may
@@ -14792,6 +14923,20 @@ def main():
                             "pose, scaled x%.3f, soles on the floor"
                             % (merged.name, placed,
                                scale / HALO_UNITS_PER_METRE))
+            # The game turns each arm about Halo's stock shoulder joint, which
+            # stands above and outboard of the shoulder the arms-down reference
+            # was drawn on: the sleeve's mouth ring and the pad are slid up the
+            # bone onto the joint here, before the shape audit and the arm's
+            # own skinning are measured on the pose that ships.
+            hung = the_arm_hangs_on_halo_joints(
+                merged, armature,
+                authored=authored if len(authored) == len(merged.data.vertices) else None)
+            if hung:
+                record["hang"] = ("%d shoulder point(s) hung on Halo's own "
+                                  "shoulder joint" % hung)
+                log("%s: %d point(s) of the sleeve's mouth and its pad hang on "
+                    "Halo's shoulder joint - the ring wraps the pivot the game "
+                    "turns the arm about" % (merged.name, hung))
             if body:
                 folded = the_suit_folds_at_halo_joints(merged, armature)
                 if folded:
