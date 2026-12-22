@@ -1,0 +1,112 @@
+{
+  "about": [
+    "Facts that were true on the build that fixed each fault, with the build that fixed it.",
+    "tools/test_locked.py measures every fact here again on each build, and tools/release-check.py runs it with tools/test_arm_seam.py (which reads the arm-seam bar below), so a build that moves a fixed fault fails the gate and is not packed.",
+    "Never edit a value by hand, lower a bar or re-lock to make a build pass. When a fix deliberately changes the model, re-lock with: python3 tools/test_locked.py \"<build folder>\" --write - read what it reports moved, then say in the README what changed and why."
+  ],
+  "locks": [
+    {
+      "name": "the first-person arms stay as v369 left them",
+      "since": "v369",
+      "kind": "file-md5",
+      "suffix": "fp arms superhigh.jms",
+      "value": "ceff2470cd74607d1e4ac7a35bc84567"
+    },
+    {
+      "name": "the item's own base map is the container's paint, unrepainted",
+      "since": "v371",
+      "kind": "file-md5",
+      "suffix": "base map.png",
+      "value": "abdfe35bd0d0421937044404f27ebc0f"
+    },
+    {
+      "name": "the base map with the item's decal is the container's paint, unrepainted",
+      "since": "v371",
+      "kind": "file-md5",
+      "suffix": "base map + decal.png",
+      "value": "7bb4480ff8621d3b874b4149885d2267"
+    },
+    {
+      "name": "the collision model is the pinned v374 file",
+      "since": "v374",
+      "kind": "file-md5",
+      "suffix": "collision.jms",
+      "value": "cdef132cea6aea36458bb255c353330f"
+    },
+    {
+      "name": "the chest front keeps the container's own plate and inset paint and the plain grey shield",
+      "since": "v373",
+      "kind": "jms-chest",
+      "value": {
+        "faces": 100,
+        "plate": 60,
+        "inset": 40,
+        "shield": 16,
+        "shield_uv": [
+          0.90625,
+          0.957031,
+          0.3125,
+          0.484375
+        ],
+        "atlas_faces": 0
+      }
+    },
+    {
+      "name": "the body keeps its counts, its materials and its zero-area UVW bars",
+      "since": "v371",
+      "kind": "jms-counts",
+      "value": {
+        "faces": 11770,
+        "corners": 35310,
+        "materials": [
+          "unsc marine armor base map",
+          "unsc marine armor body",
+          "unsc marine armor face"
+        ],
+        "faces_by_material": {
+          "base map": 10018,
+          "body": 60,
+          "face": 1692
+        },
+        "zero_area_uv": {
+          "base map": 0,
+          "body": 0,
+          "face": 506
+        }
+      }
+    },
+    {
+      "name": "the body mesh is frozen: nothing moves, re-weights or re-maps unless it is re-locked",
+      "since": "v374",
+      "kind": "jms-digest",
+      "skip": [
+        3.0,
+        6.5,
+        -9.0,
+        -2.5,
+        25.0,
+        31.0
+      ],
+      "value": {
+        "chest": "8851b9f0c754/1734",
+        "faces": "55abc6c1b707/11771",
+        "head": "3c34eff18860/8496",
+        "left arm": "aaaf5e3567d4/5316",
+        "left leg": "4e0e9164e045/5348",
+        "nodes": "3df7e4e8a855/20",
+        "pelvis": "500fe52c6497/1378",
+        "right arm": "6778d02f6425/5292",
+        "right leg": "3b72bf4533e3/5682",
+        "skipped": 248,
+        "tables": "f306e38211cc/4",
+        "waist": "998817383d52/1816"
+      }
+    },
+    {
+      "name": "the sleeve closes on the chest at 90/90: its inboard rim stands inside the chest's shoulder edge",
+      "since": "v374",
+      "kind": "arm-seam",
+      "bar": -0.2
+    }
+  ]
+}

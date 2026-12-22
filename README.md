@@ -3352,6 +3352,72 @@ blender -b --factory-startup --python src/rig_items.py -- \
 That is the two halves the `.bat` runs in one double-click, and `out/report.txt`
 records every number either half measured.
 
+## Locked fixes
+
+A fault that was fixed stays fixed. `tools/locked-facts.json` lists the facts
+that were true on the build that fixed each fault, with the version that fixed
+it, and every build measures them again:
+
+```sh
+python3 tools/test_locked.py "/tmp/v374"                 # the facts, from the build folder
+python3 tools/test_arm_seam.py "…/UNSC Marine Armor - halo.blend"   # the seam, in Blender
+```
+
+`tools/release-check.py` runs both, and a build that moves any locked fact
+fails the gate. This exists because faults had been fixed and then broken again
+by a later change aimed somewhere else - v371 put the biped on the container's
+sheet and broke the sternum shield that v373 had to fix again, and v372's arm
+lift left the sleeve's mouth open at 90 degrees until v374 closed it - and every
+one of those builds passed the checks it had, because no check remembered what
+a fixed fault looked like.
+
+What is locked:
+
+  * **the first-person arms** stay as v369 left them: every copy of `… fp arms
+    superhigh.jms` under the build has md5 ceff2470cd74607d1e4ac7a35bc84567;
+  * **the item's paint** is the container's, unrepainted: `base map.png` md5
+    abdfe35bd0d0421937044404f27ebc0f and `base map + decal.png` md5
+    7bb4480ff8621d3b874b4149885d2267;
+  * **the collision model** is the pinned v374 file (md5
+    cdef132cea6aea36458bb255c353330f);
+  * **the chest front** keeps the container's own plate and inset paint and the
+    plain grey shield (v373): 100 faces, 60 plate, 40 inset, the 16 shield
+    triangles inside exactly u 0.90625..0.957031, v 0.3125..0.484375 (px
+    232..245, rows 66..88), and 0 faces on the old atlas boxes;
+  * **the body's counts** (v371): 11,770 faces, 35,310 corners, 3 materials
+    (10,018 base map, 60 body, 1,692 face), zero-area UV triangles 0 / 506 / 0 -
+    no custom geometry can appear without failing this;
+  * **the body mesh is frozen** (v374): a short digest of the `.jms` - the node
+    block, the tables, the face block and the vertex lines of each region
+    (head, chest, waist, pelvis, left and right arm, left and right leg) - must
+    match line for line. Nothing moves, re-weights or re-maps unless it is
+    re-locked. The digest blanks the vertex lines that stand in one box (x
+    3...6.5, y -9...-2.5, z 25...31) and nothing else: the right-thigh plug pass
+    does not repeat point for point between runs (v372 and v372b, two builds of
+    the same code, differ in 48 vertex lines there and are identical everywhere
+    else), and the 248 skipped lines are counted in the digest;
+  * **the sleeve seam at 90 degrees of shoulder** (v374): `tools/test_arm_seam.py`
+    opens the built `.blend`, puts it in the pose the posed previews use (each
+    upper arm 90 degrees about the model's forward axis, each forearm 90 about
+    the lateral axis) and measures the sleeve's inboard rim against the chest's
+    shoulder edge, both carried by their own bones. A positive gap is background
+    between sleeve and chest; the lock refuses anything above -0.20 units. v373
+    reads +0.666 on each side (sleeve rim y 8.777, chest edge y 8.111) and
+    fails; v374 reads -0.298 on each side and passes.
+
+A lock is never edited to make a build pass. When a fix deliberately changes
+the model, re-make the lock with `--write`, read the diff it prints (it names
+the region and fact that moved), and say in that build's README section what
+changed and why:
+
+```sh
+python3 tools/test_locked.py "/tmp/vNNN" --write
+```
+
+The body digest is a sha256 over the `.jms` lines, cut to 12 hex digits and the
+line count of each part; `--write` moves the entry's `since` to the build it
+was measured on. A new fault fixed adds its own fact here in the same build.
+
 ## Working on the extractor itself
 
 Neither script is needed to run the tool.

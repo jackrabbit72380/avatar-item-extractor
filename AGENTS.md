@@ -24,3 +24,12 @@ These rules apply to every build and every change in this repository.
 - Every build runs `python3 tools/test_uvw.py "<item> superhigh.jms"` before it is packed, and `tools/release-check.py` runs it with the rest of the gate.
 - It must pass: every texture coordinate has w = 0 and finite u, v; every corner lies on the sheet (0..1); no face sits on the atlas corner (0,0); no zero-area UV triangles on the base map or the first-person arms (the avatar's face sheet keeps its 506); the chest panel, the V tee and the lower fan keep their measured texels.
 - Report the UVW numbers in the build reply.
+
+## Locked fixes
+
+- `tools/locked-facts.json` holds the facts that were true on the build that fixed each fault, with the version that fixed it: the first-person arms as v369 left them, the base maps (v371), the chest front on the container's own plate and inset paint with the 16 shield triangles on the plain grey block (v373), the body's counts and zero-area UVW bars (v371), the frozen body mesh (v374), the pinned collision model (v374), and the sleeve seam at 90/90 (v374).
+- Every build runs `python3 tools/test_locked.py "<build folder>"` and `python3 tools/test_arm_seam.py "<blend>"`; `tools/release-check.py` runs both. A build that moves a locked fact fails the gate and is not packed.
+- Never edit a value in `tools/locked-facts.json` by hand, lower a bar, or re-lock to make a build pass. When a fix deliberately changes the model, re-lock with `python3 tools/test_locked.py "<build folder>" --write`, read the change it reports, and say in the README section for that build what moved and why.
+- A new fix adds its fact to the lock in the same build: measure it on the passing build, name the version that fixed it, and add a check that fails on the build before the fix (for the seam, v373 reads +0.666 and v374 reads -0.298).
+- The body digest skips one box (x 3..6.5, y -9..-2.5, z 25..31) and nothing else: the right-thigh plug pass does not repeat point for point between runs (v372 and v372b differ in 48 vertex lines there only), and the count of skipped lines is locked too.
+- Do not weaken `tools/test_locked.py` or `tools/test_arm_seam.py`: they are the lock.

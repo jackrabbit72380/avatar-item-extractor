@@ -23,8 +23,14 @@ and exits non-zero if any fails:
                                    the one pinned in tools/fixtures
     tools/test_shoulder_gap.py     background seen through the shoulder, by pixel
     tools/test_shoulder_clearance.py  the arm-to-chest distance, by units
+    tools/test_arm_seam.py         the sleeve's inboard rim against the chest's
+                                   shoulder edge at 90 degrees of shoulder, by
+                                   units (v374 lock: at least 0.20 inside it)
     tools/test_legs.py --fine     the legs are closed at every half unit, and
                                   their shape is pinned
+    tools/test_locked.py           the facts in tools/locked-facts.json that were
+                                  true on the build that fixed each fault, set
+                                  against this build - one moved fact blocks it
     tools/test_export_identity.py every point stands where the avatar's own
                                   arms-down export draws it
 
@@ -111,6 +117,13 @@ def main(argv):
     steps.append(("the shoulder by pixel", [sys.executable,
                                             os.path.join(HERE, "test_shoulder_gap.py"),
                                             blend]))
+    # The pose the fault was seen in: the arm straight out (90 of shoulder, 90
+    # of elbow), where the sleeve's mouth must stand inside the chest's
+    # shoulder edge. v373 read +0.666 units of open gap on each side and every
+    # other check passed; v374 reads -0.298. The bar is in tools/locked-facts.json.
+    steps.append(("the arm seam at 90 degrees",
+                  [sys.executable, os.path.join(HERE, "test_arm_seam.py"),
+                   blend]))
     # --fine, not the pinned one-unit grid: the defect v288 had to fix was a
     # window the unit grid stepped over, so the gate that decides whether a
     # build ships has to run the sweep that can see it.
@@ -125,6 +138,11 @@ def main(argv):
     # the model this build ships, so it is the mirror that judges it again.
     steps.append(("the mirror", [sys.executable,
                                  os.path.join(HERE, "test_mirror.py"), blend]))
+    # Last, because it is the one that remembers: every fact that was true on
+    # the build that fixed a fault is measured again here, and a build that
+    # moves one does not ship.
+    steps.append(("the locked facts",
+                  [sys.executable, os.path.join(HERE, "test_locked.py"), build]))
     failed = 0
     for label, command in steps:
         print("\n== %s" % label)
