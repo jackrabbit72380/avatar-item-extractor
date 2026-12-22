@@ -77,6 +77,16 @@ rem  name the .jms spells. The names in "shaders to make.txt" are exactly what
 rem  the model asks for, so build the tags under the spellings printed there and
 rem  no other.
 rem
+rem  Where the tags sit matters too. tool.exe scans the folders under tags\ in
+rem  alphabetical order and takes the first tag with the name, and H1A Tool
+rem  writes a missing shader tag inside a shaders\ folder next to the model tag
+rem  it is compiling. For the fp arms that is tags\<item>\fp\shaders\ - a folder
+rem  this build does not ship, and one that sorts before tags\<item>\shaders\,
+rem  so a copy there wins over the real tag and its path is baked into the
+rem  .gbxmodel. The script therefore refuses to compile while a needed tag sits
+rem  in tags\<item>\fp\shaders\ and names the file: delete it (or move the real
+rem  tag out of the fp folder), then run the script again.
+rem
 rem  Usage: "Compile <item> Avatar.bat" [pc|xbox]     (pc when nothing is given)
 rem ===========================================================================
 
@@ -185,6 +195,8 @@ if not defined TEMP set "TEMP=%OUT%"
 set "TAGINDEX=%TEMP%\avatar shader tags %RANDOM%.txt"
 if exist "%HEK%\tags" dir /b /s "%HEK%\tags\*.shader_model" > "%TAGINDEX%" 2>nul
 set "NEEDSHADER="
+set "FPNEED="
+set "FPLIST="
 if exist "%OUT%shaders to make.txt" for /f "usebackq tokens=1,2,3 delims=|" %%A in ("%OUT%shaders to make.txt") do if /i "%%A"=="%BUILD%" call :needs "%%B" "%%C"
 if exist "%TAGINDEX%" del /Q "%TAGINDEX%" >nul 2>&1
 if defined NEEDSHADER (
@@ -200,6 +212,21 @@ if defined NEEDSHADER (
   echo not compiled - the shader tags above are missing >>"%LOG%"
   exit /b 0
 )
+if not defined FPNEED goto no_fp_shader
+echo.
+echo   Nothing was compiled for %BUILD%, on purpose. A shader tag this model
+echo   needs sits in the fp folder:
+echo     %HEK%\tags\%BUILD%\fp\shaders\%FPLIST%
+echo   tool.exe scans the folders under tags\ in alphabetical order and bakes
+echo   the first tag with the name into the .gbxmodel. tags\%BUILD%\fp\shaders\
+echo   sorts before tags\%BUILD%\shaders\, so the model would point at the fp
+echo   copy - and the fp folder has no shader folder in this build. H1A Tool
+echo   writes an empty tag there when a name is missing. Delete the copy under
+echo   tags\%BUILD%\fp\shaders\ (or move the real tag to tags\%BUILD%\shaders\),
+echo   then run this file again.
+echo not compiled - a shader tag sits in the fp folder >>"%LOG%"
+exit /b 0
+:no_fp_shader
 echo -- model "%BUILD%" >>"%LOG%"
 tool.exe model "%BUILD%" >>"%LOG%" 2>&1
 rem  tool.exe writes the shader tags it had to ask about before it gives up, so
@@ -277,6 +304,10 @@ rem  %~1 is a shader tag name from "shaders to make.txt", %~2 the bitmap behind
 rem  it. A name in the index is a tag tool.exe will find, wherever it sits.
 set "FOUND="
 for /f "usebackq delims=" %%F in ("%TAGINDEX%") do if /i "%%~nxF"=="%~1.shader_model" set "FOUND=1"
+if exist "%HEK%\tags\%BUILD%\fp\shaders\%~1.shader_model" (
+  set "FPNEED=1"
+  set "FPLIST=%FPLIST%%~1.shader_model "
+)
 if defined FOUND exit /b 0
 echo   needs a shader tag: %~1    base map: %~2
 echo shader missing: %~1    base map: %~2 >>"%LOG%"

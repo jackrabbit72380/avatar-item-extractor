@@ -77,6 +77,11 @@ def shader_tags(tags):
             stem, _, kind = name.rpartition(".")
             found.setdefault(stem.lower(), []).append(
                 (kind.lower(), os.path.join(root, name)))
+    for entries in found.values():
+        # The order tool.exe finds them in: the folders under tags\ in
+        # alphabetical order, and the first tag with the name is the one it
+        # bakes into the model.
+        entries.sort(key=lambda entry: entry[1].lower())
     return found
 
 
@@ -198,15 +203,25 @@ def main():
 
     worst = 0
     used = {}
+    chosen = {}
     items = sorted({row[0] for row in rows})
     for item, name, bitmap in rows:
         print()
         print("material \"%s\"" % name)
         entries = found.get(name.lower()) or []
-        model = None
-        for kind, path in entries:
-            if kind == SHADER_MODEL:
-                model = path
+        models_here = [path for kind, path in entries if kind == SHADER_MODEL]
+        model = models_here[0] if models_here else None
+        if len(models_here) > 1:
+            print("  %d shader_model tags carry this name; tool.exe takes the first"
+                  " folder in alphabetical order:" % len(models_here))
+            for path in models_here:
+                print("    %s%s" % (path, "  <- used" if path == model else "  (ignored)"))
+        if entries and model is not None and entries[0][1] != model:
+            worst = max(worst, 2)
+            print("  tool.exe takes the first tag of this name in alphabetical folder")
+            print("  order, and that is %s (%s) - not a shader_model."
+                  % (entries[0][1], entries[0][0]))
+            print("  Delete or rename that tag so the shader_model is the one found.")
         if model is None:
             worst = max(worst, 2)
             if entries:
@@ -228,6 +243,18 @@ def main():
                             print("    %s  (%s)" % (path, kind))
             continue
         print("  tag: %s" % model)
+        rel_model = os.path.relpath(model, tags)
+        rel_win = rel_model.replace(os.sep, "\\").lower()
+        if "\\fp\\shaders\\" in ("\\" + rel_win):
+            worst = max(worst, 2)
+            print("  ... and it sits in the fp folder's shader folder. The fp folder has")
+            print("  no shader folder in this build: H1A Tool writes an empty tag there")
+            print("  when a name is missing, and fp sorts before shaders, so tool.exe")
+            print("  bakes this path into the gbxmodel instead of the real tag. Delete")
+            print("  that copy, keep the real tag outside fp\\, and compile the models")
+            print("  again.")
+        rel_stem = os.path.splitext(rel_model)[0] if os.path.splitext(rel_model)[1] else rel_model
+        chosen[name.lower()] = rel_stem.replace(os.sep, "\\").lower()
         # The name inside the tag file and the spelling of its file both answer
         # to the material - but tool.exe looks the shader up by the material
         # name as the .jms spells it, so a tag saved in capitals is a tag of a
@@ -277,6 +304,68 @@ def main():
                     print("  base map: %s  (MISSING - no %s.bitmap anywhere under"
                           " tags\\)" % (path, path.rsplit("\\", 1)[-1]))
                     print("  a base map that is not there draws white, so this is it.")
+
+    # What the compiled model tags actually point at. A gbxmodel carries the
+    # shader path tool.exe baked when it compiled the model, and the game reads
+    # that path - not the tag the material answers to today. H1A Tool creates a
+    # missing shader inside a shaders\ folder next to the model tag it is
+    # compiling, so the first-person arms (tags\<item>\fp\) can leave a
+    # reference inside tags\<item>\fp\shaders\: a folder this build does not
+    # ship, and one that outranks tags\<item>\shaders\ alphabetically too.
+    shader_keys = {}
+    for entries in found.values():
+        for kind, path in entries:
+            rel = os.path.relpath(path, tags)
+            stem_rel = os.path.splitext(rel)[0] if os.path.splitext(rel)[1] else rel
+            shader_keys[stem_rel.replace(os.sep, "\\").lower()] = path
+    names_lower = sorted({row[1].lower() for row in rows})
+    model_refs = []
+    for root, folders, files in os.walk(tags):
+        folders[:] = [name for name in folders if not name.startswith(".")]
+        for name in files:
+            if not name.lower().endswith(".gbxmodel"):
+                continue
+            path = os.path.join(root, name)
+            refs = []
+            for text in paths_in(path):
+                low = text.lower()
+                if "\\" not in text and "/" not in text:
+                    continue
+                if not any(material in low for material in names_lower):
+                    continue
+                if text not in refs:
+                    refs.append(text)
+            if refs:
+                model_refs.append((path, refs))
+    if model_refs:
+        print()
+        print("gbxmodel shader references:")
+    for path, refs in model_refs:
+        print("  %s" % path)
+        for ref in refs:
+            key = ref.replace("/", "\\").lower()
+            target = shader_keys.get(key)
+            print("    -> %s" % ref)
+            material = next((m for m in names_lower if m in key), None)
+            expected = chosen.get(material) if material else None
+            if target is None:
+                worst = max(worst, 2)
+                print("       MISSING: tags\\%s.shader_model does not exist, so that" % ref)
+                print("       surface draws white. Put the shader tag there (or compile")
+                print("       the models again so they bake the tag that is there).")
+            if "\\fp\\shaders\\" in ("\\" + key):
+                worst = max(worst, 2)
+                print("       IN THE FP FOLDER: tags\\%s sits inside" % ref)
+                print("       the fp folder's shader folder, and the fp folder has no shader")
+                print("       folder in this build. H1A Tool writes an empty tag there when a")
+                print("       name is missing, and fp sorts before shaders, so tool.exe")
+                print("       bakes it into the model instead of the real tag. Delete that")
+                print("       copy, compile the models again, then rebuild the map.")
+            elif target is not None and expected and key != expected:
+                worst = max(worst, 1)
+                print("       a different copy than the one tool.exe finds now")
+                print("       (tags\\%s.shader_model)." % expected)
+                print("       Compile the models again so they bake the current tag.")
 
     # The two things that are right but out of date, which no amount of making
     # tags fixes: a model tag compiled before the shaders existed still carries

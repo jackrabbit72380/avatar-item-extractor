@@ -99,8 +99,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "367"
-BUILD = "the neck reads as the reference: the ported neck patch (the avatar's body band between the jaw and the collar) is put back on the export's own points through the head's own fit to that export (52.0345 units per metre, worst residual 0.000 units over the 420 head points), where on v366 its bottom ring stood 1.6 units forward and its top edge 1.1 units low - a leaning bright bib whose wings stood in front of the jaw's dark underside and let the underside show as a faceted funnel. Measured relative to the head the export draws a vertical wall at x 0.38 filling the collar's opening from z 55.5 to 58.5, its top edge behind the jaw and the collar's front lip in front of it; the patch's 25 points now stand there (8 of them shared with the head's underside land on the export's own shared points), skin, weights (bip01 head 1.0) and UVs are untouched, and the patch's lowest point holds its old height (55.0837, the head collision box's floor) 0.7 mm above the export's own point, so the pinned collision file stays byte for byte the same. v366's buttons, the chest panel and the 12/6/10 pins of tools/test_uvw.py are unchanged."
+VERSION = "368"
+BUILD = "the gbxmodel points at the shader folder, not the fp folder: the shipped first-person arms .blend and .fbx carried the body's empty face and neck material slots, so a JMS exported from them asked for 'unsc marine armor face', a shader the arms never draw; the arms object now keeps only 'unsc marine armor base map', the one material its 3,386 faces use. H1A Tool writes a missing shader tag into a shaders folder next to the model tag it compiles, so the fp arms could leave one at tags\\<item>\\fp\\shaders\\ and bake that path into the gbxmodel - and since Tool scans tag folders alphabetically, that copy also wins over tags\\<item>\\shaders\\. The compile script now stops while any needed shader tag sits in tags\\<item>\\fp\\shaders\\ and names the file to delete; check_shaders.py now takes the first tag alphabetically the way Tool does and reads the shader paths baked into each gbxmodel, flagging fp\\shaders and missing tags. No point, face, UV or texture changes: v367's 11,904 faces, 35,712 corners, 12/6/10 UVW pins and pinned collision file stand."
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -1400,6 +1400,37 @@ def name_materials_after_their_maps(object_data, stem=None):
             "tool.exe draws whichever shader answers to the name in the .jms"
             % (object_data.name, ", ".join(renamed)))
     return len(renamed)
+
+
+def drop_unused_material_slots(object_data):
+    """Remove the material slots no face of the mesh uses; return their names.
+
+    The first-person arms are cut off the body mesh, so the arms object keeps
+    every material slot the body has - the face and the neck patch included -
+    with no face on them. The .jms writer already names only the materials that
+    carry faces, but the shipped arms .blend and .fbx kept the empty slots, so a
+    JMS exported from them named a face shader the arms never draw and H1A Tool
+    wrote an empty one into tags\\<item>\\fp\\shaders\\. Dropping the unused
+    slots makes the arms files name what the model names: one material.
+    """
+    mesh = object_data.data
+    count = len(mesh.materials)
+    used = sorted({polygon.material_index for polygon in mesh.polygons
+                   if polygon.material_index < count})
+    spare = [index for index in range(count) if index not in used]
+    if not spare:
+        return []
+    dropped = []
+    for index in spare:
+        material = mesh.materials[index]
+        dropped.append(material.name if material is not None else "(none)")
+    remap = {old: new for new, old in enumerate(used)}
+    for polygon in mesh.polygons:
+        if polygon.material_index in remap:
+            polygon.material_index = remap[polygon.material_index]
+    for index in reversed(spare):
+        mesh.materials.pop(index=index)
+    return dropped
 
 
 def name_remaining_materials(object_data, bitmap, stem):
@@ -13259,6 +13290,12 @@ def report_text(options, records, stems, armature, nxe=None):
                          " called %s"
                          % (material, material,
                             os.path.splitext(os.path.basename(sheet))[0]))
+        lines.append("              If two tags share a name, tool.exe takes the"
+                     " first folder in alphabetical order: keep the real tag"
+                     " outside the fp folder (e.g. tags\\%s\\shaders\\) and"
+                     " delete any empty copy inside tags\\%s\\fp\\shaders\\ -"
+                     " H1A Tool writes one there when a shader tag is missing."
+                     % (stem, stem))
         if os.path.exists(os.path.join(options["out"], "%s face.png" % stem)):
             lines.append("  face      : the head is material \"%s\", bound to "
                          "%s face.tif" % (tag_name(stem, "face"), stem))
@@ -14639,6 +14676,20 @@ def main():
             if arms_rig is None:
                 arms_rig = armature_fp
             try:
+                # The cut comes off the body mesh, so the arms object used to
+                # carry the body's face and neck material slots with no face on
+                # them. The .jms already names only the material the arms draw;
+                # the .blend and .fbx now match it, so a JMS exported from them
+                # asks for no face shader the arms never use (H1A Tool would
+                # write that missing tag into tags\\<item>\\fp\\shaders\\ and
+                # bake it into the gbxmodel).
+                if arms_item.data.polygons:
+                    dropped = drop_unused_material_slots(arms_item)
+                    if dropped:
+                        log("%s: dropped %d unused material slot(s) (%s) - the "
+                            "arms name only the material they draw with"
+                            % (arms_item.name, len(dropped),
+                               ", ".join(dropped)))
                 if options["jms"] and arms_item.data.vertices:
                     # fp\\models, not fp\\source: the compile script builds the
                     # first-person hands only when fp\\models holds a .jms, and

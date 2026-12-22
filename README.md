@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v367.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v368.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1082,6 +1082,72 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v368: the gbxmodel points at the shader folder, not the fp folder
+
+The body gbxmodel's face entry pointed at
+`unsc marine armor\fp\shaders\unsc marine armor face`, not at the real tag in
+`unsc marine armor\shaders\`. The cause is H1A Tool's own shader folder, not the
+`.jms`: a gbxmodel bakes the shader tag path Tool found when it compiled the
+model, and Tool scans the folders under `tags\` in alphabetical order and takes
+the first tag with the matching name. When no tag answers a material, H1A Tool
+writes an empty one inside a `shaders\` folder next to the model tag it is
+compiling - for the first-person arms that is `tags\<item>\fp\shaders\`. That
+folder sorts before `tags\<item>\shaders\`, so the fp copy wins over the real
+tag.
+
+Measured with H1A Tool on the v368 build files in a clean kit whose three shader
+tags sit in `tags\UNSC Marine Armor\shaders\`: `tool.exe model "UNSC Marine
+Armor"` bakes `unsc marine armor\shaders\unsc marine armor base map`, `...body`
+and `...face` into the body model, and `tool.exe model "UNSC Marine Armor\fp"`
+bakes `unsc marine armor\shaders\unsc marine armor base map` into the fp model.
+Adding one `unsc marine armor face.shader_model` in `tags\UNSC Marine
+Armor\fp\shaders\` makes the body model bake
+`unsc marine armor\fp\shaders\unsc marine armor face` for its face material,
+which is the path that was seen.
+
+The shipped fp arms `.blend` and `.fbx` also carried the body's two empty
+material slots (`unsc marine armor body`, `unsc marine armor face`) beside
+`unsc marine armor base map`, while the arms' 3,386 faces use only the base
+map. A `.jms` exported from them named the face material, so Tool looked for a
+face shader the arms never draw. `drop_unused_material_slots()` now removes the
+two empty slots from the arms object before its `.jms`, `.blend` and `.fbx` are
+written: the fp arms carry one material, the same one their `.jms` names.
+
+The compile script now refuses to compile while any needed shader tag sits in
+`tags\<item>\fp\shaders\` and prints the file to delete or move, and says why
+`fp` sorts before `shaders`. `check_shaders.py` now picks the shader tag Tool
+picks (the first folder in alphabetical order, not the last one found), reports
+duplicate tags and a tag inside `fp\shaders\`, and reads the shader paths baked
+into every gbxmodel tag: a reference into `fp\shaders\` or to a tag that is not
+there is named with what to do. `report.txt` says where to keep the tags and to
+delete any copy inside `tags\<item>\fp\shaders\`.
+
+Nothing in the mesh, the skin, the UVW or the textures changed. Measured on the
+v368 build: 5,890 polygons in the `.blend` (5,819 triangles, 71 n-gons) and
+5,180 vertices; 11,904 faces, 35,712 corners, 3 materials, 19 nodes in
+`UNSC Marine Armor superhigh.jms` (md5 8a1bcfbbab290151f3a1463e1c6d0659 - the
+same faces and corners as v367; 8 border-cap triangles came out in another
+order on this run). `tools/test_uvw.py` passes on it (every corner w = 0 and
+finite; 0 of 35,712 corners outside 0..1; 0 faces on the atlas corner;
+zero-area UV triangles: base map 0, face 506, body 0; the chest pins stay 12
+grey / 6 olive / 10 fan). The first-person arms' `.jms` (md5
+d57cf3ece598ddc4f61f969325df5429): 3,386 faces, 10,158 corners, 1 material,
+zero-area UV 0, `tools/test_uvw.py` passes; its `.blend` now lists one
+material. The collision model is the pinned file (15 boxes, 540 points, 180
+triangles, 57,285 bytes; md5 120e60df4e1b4c635ad6a3eaa3b56504).
+`tools/release-check.py /tmp/v368` reports "all release checks pass on this
+build": shoulder gap 4,369 clear pixels (bar 15,065), both legs closed at
+every height (72 and 72), shoulder clearance 0.09 at rest and 0.20 at 80/60,
+mirror worst vertex 68.60 mm against the 75 mm bar.
+
+Renders: `docs/shots/v368-front.png`, `docs/shots/v368-back.png`,
+`docs/shots/v368-quarter.png`, `docs/shots/v368-pad-045.png`,
+`docs/shots/v368-pad-315.png`, `docs/shots/v368-chest.png`,
+`docs/shots/v368-neck.png`, `docs/shots/v368-neck-quarter.png`,
+`docs/shots/v368-neck-back.png`, `docs/shots/v368-figure-front.png`,
+`docs/shots/v368-figure-quarter.png`, `docs/shots/v368-posed-front.png`,
+`docs/shots/v368-posed-quarter.png` and `docs/shots/v368-posed-side.png`.
 
 ### v367: the neck reads as the reference
 
@@ -2474,6 +2540,17 @@ models, and logs everything to a `.log` of the same name beside it. Passing
    the root of `tags\` for HEK Tool, in a `shaders\` folder next to the model
    tag for H1A Tool. Make the real shader first and compile the model again; an
    empty one has no base map, so the surface draws white.
+
+   That `shaders\` folder is where the fp trap comes from. For the fp arms the
+   model tag is `tags\<item>\fp\fp.gbxmodel`, so H1A Tool writes a missing
+   shader into `tags\<item>\fp\shaders\` and bakes that path into the model.
+   Tool scans the folders under `tags\` in alphabetical order and takes the
+   first tag with the matching name, so `fp\shaders\` also wins over
+   `tags\<item>\shaders\` for the body model. The fp folder has no `shaders\`
+   folder in this build: the arms name only `unsc marine armor base map`, the
+   same material as the body. Delete any tag under `tags\<item>\fp\shaders\`,
+   keep the real shaders in `tags\<item>\shaders\` (or another folder outside
+   `fp\`), and compile both models again.
 5. **Map.** `tool build-cache-file "<scenario>" classic`, which packs the tags
    and the bitmap pixels into the map file.
 
@@ -2528,6 +2605,12 @@ Marine Armor\unsc marine armor face.shader_model`, a copy under your own
 prefix - `tags\<your folder>\characters\UNSC Marine Armor\...` - and one loose
 in `tags\` all answer the same material, because tags mirror the data's layout
 and the folder is the user's to choose; the name is not.
+
+When more than one tag has that name, `tool.exe` takes the first folder in
+alphabetical order. The compile script refuses to compile while a needed tag
+sits in `tags\<item>\fp\shaders\` and names it; `Check the shaders.bat` names
+both copies, the one Tool uses, and any shader path baked into a `.gbxmodel`
+that points into `fp\shaders\` or at a tag that is not there.
 
 It used to look in `tags\` and `tags\<item>\` only, which read a good tag in
 Halo's own layout as missing, stopped the compile, and left the game drawing
@@ -2600,7 +2683,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v367.bat` and
+`Extract UNSC Marine Armor Avatar-v368.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -2746,7 +2829,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v367.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v368.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -2796,9 +2879,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v367.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v368.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v367.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v368.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
