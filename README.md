@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v372.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v373.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1089,6 +1089,66 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v373: the sternum shield reads the container sheet's plain grey again
+
+v371 moved the biped onto the container's own 256x128 sheet. The sternum
+shield's 8 faces kept the container's own UVW and landed on the sheet's grey
+window, px 220..244, rows 65..99. That window is not a plain panel: its left
+part (px 220..231) is the dark frame of the panel it belongs to, its top and
+bottom rows are shaded and speckled, and a diagonal crease crosses it with a
+bite out of the right side. Rendered, the shield read as a torn, creased grey
+patch again - the fault v344..v350, v363 and v365..v366 had spent two days
+removing on the export atlas - and v371's chest check only asked that the
+chest faces land on the container's sheet, so it passed it. v372 did not touch
+the chest; its render carried the fault on.
+
+The window's only plain grey is the block px 232..246, rows 64..88 (every
+texel 0.44..0.48, channel spread 0.03 or less). The shield's faces are now
+laid on the clean part, px 232..245, rows 66..88, in one affine step
+(`the_shield_keeps_off_the_creased_window`): the island's own layout and
+mirror are kept, its UV area only shrinks (smallest triangle 3.9e-4 uv), no
+texel is painted and no other face moves. The chest plate, the four round
+buttons, the V tee and the lower fan are unchanged.
+
+`tools/test_uvw.py` now pins the shield's read: the 16 chest-front triangles
+with both windings (8 faces) must have every corner inside px 232..245, rows
+66..88. On the v372 build that check reads 0 of 16 and fails, so this
+regression cannot pass silently again.
+
+Measured on the v373 build:
+
+  * body `.jms` (md5 0034ee6e448a9f3908ffdfc417a34dad): 11,770 faces, 35,310
+    corners, 3 materials, node checksum 1828349080. Against v372 48 corner
+    lines carry the shield's new UVs (columns 9 and 10 only); a further 48-line
+    block behind the right thigh differs from v372b as v372 differed from
+    v372b (a plug pass that does not repeat point for point between runs) -
+    the leg, mirror and collision gates read the same;
+  * first-person arms `.jms` (md5 ceff2470cd74607d1e4ac7a35bc84567, unchanged);
+  * collision model md5 ec996e97d895c7afc400a1d1aaaaf07c (unchanged, the
+    pinned v372 file; 16 boxes, 0.9% outside every box);
+  * `tools/test_uvw.py`: every corner w = 0, finite, on 0..1 (0 of 35,310
+    outside), 0 faces on the atlas corner, zero-area 0 / 506 / 0; chest 100 of
+    100 (60 plate + 40 inset); the shield 16 of 16 triangles inside px
+    232..245, rows 66..88; first-person arms 0 of 10,158 outside, zero-area 0;
+  * `tools/test_halo_skin.py`: all 13 pass - body on arm 0 / 0, pads 0 stray,
+    45/45 x1.67, 80/60 x2.17, rigid x1.0000029, joint worst x2.73, arm travel
+    x0.83, worst gap x0.83;
+  * shoulder gap 8,690 wide (bar 15,774), 2,032 + 3,403 = 5,435 in the boxes
+    (bar 12,818); clearance 0.09 rest / 1.08 at 80/60; legs 72 and 72 closed;
+    mirror 68.60 mm (bar 75);
+  * `tools/release-check.py /tmp/v373`: all release checks pass on this build;
+    `tools/test_all.py` on the packed carrier exits 0.
+
+Not checked here: Halo CE does not run on this machine.
+
+Renders: `docs/shots/v373-front.png`, `docs/shots/v373-back.png`,
+`docs/shots/v373-quarter.png`, `docs/shots/v373-chest.png`,
+`docs/shots/v373-pad-045.png`, `docs/shots/v373-pad-315.png`,
+`docs/shots/v373-figure-front.png`, `docs/shots/v373-figure-quarter.png`,
+`docs/shots/v373-posed-front.png`, `docs/shots/v373-posed-quarter.png`,
+`docs/shots/v373-posed-side.png`, `docs/shots/v373-fp-arms.png` and
+`docs/shots/v373-fp-arms-fist.png`.
 
 ### v372: the sleeve's mouth and the pad hang on Halo's own shoulder joint
 
@@ -3033,7 +3093,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v372.bat` and
+`Extract UNSC Marine Armor Avatar-v373.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -3179,7 +3239,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v372.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v373.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -3229,9 +3289,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v372.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v373.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v372.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v373.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

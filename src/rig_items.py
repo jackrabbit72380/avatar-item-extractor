@@ -99,15 +99,14 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "372"
-BUILD = ("hang each arm's shoulder end on Halo's own shoulder joint: the arms-down "
-         "reference put the sleeve's mouth ring 2.4 units down Halo's upper-arm "
-         "bone from the joint the game turns the arm about, so at 90 degrees of "
-         "shoulder the sleeve and the pad swung clear of the chest and left the "
-         "shoulder opening bare. The sleeve's mouth and its pad now slide up the "
-         "bone onto the joint (the pad whole, as one plate), the mouth wraps the "
-         "pivot at every angle, and the forearm, glove and body stay where the "
-         "reference draws them")
+VERSION = "373"
+BUILD = ("keep the sternum shield on the plain grey inside the container sheet's grey "
+         "window: since the UVs moved to the container sheet the shield read the "
+         "window's dark frame, shaded rows and diagonal crease and drew as a torn, "
+         "creased grey patch. The shield's faces are laid on the window's clean "
+         "grey block (px 232..245, rows 66..88) by one affine step that keeps "
+         "their layout, the read the export atlas gave the shield; the arms stay "
+         "on Halo's shoulder joint")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -12205,6 +12204,74 @@ def the_chest_panel_reads_as_the_reference(object_data):
     return len(corners)
 
 
+# The sternum shield on the container's own sheet (256x128; the biped reads that
+# sheet since v371). The shield's faces keep the container's own UVW and sit on
+# the sheet's grey window, px 220..244, rows 65..99. That window is not a plain
+# panel: its left part is the dark frame of the panel it belongs to, its top and
+# bottom rows are shaded and speckled, and a diagonal crease crosses it, so the
+# grey shield read as a torn, creased patch with a bite out of its right side.
+# The window's only plain grey is the block px 232..246, rows 64..88 (every
+# texel 0.44..0.48, channel spread 0.03 or less). The shield's UVW is moved into
+# the clean part (px 232..245, rows 66..88) by one affine step that keeps the
+# island's own layout and mirror, so the shield reads as one flat grey panel -
+# the read v349/v350 gave it on the export atlas. No texel is painted and no
+# other face moves.
+SHIELD_WINDOW = (220.0 / 256.0, 244.0 / 256.0,
+                 1.0 - 99.0 / 128.0, 1.0 - 65.0 / 128.0)
+SHIELD_CLEAN = (232.0 / 256.0, 245.0 / 256.0,
+                1.0 - 88.0 / 128.0, 1.0 - 66.0 / 128.0)
+
+
+def the_shield_keeps_off_the_creased_window(object_data):
+    """Lay the sternum shield on the plain grey inside the container's window.
+
+    The faces whose every corner sits in the sheet's grey window are the
+    shield. Their UVW box is mapped in one affine step onto the window's clean
+    grey block, keeping the island's layout and mirror. Returns the number of
+    faces moved (0 when no face sits on the window).
+    """
+    mesh = object_data.data
+    layer = mesh.uv_layers.active or (mesh.uv_layers[0] if mesh.uv_layers else None)
+    if layer is None:
+        return 0
+
+    def on_window(uv):
+        return (SHIELD_WINDOW[0] - 1e-6 <= uv[0] <= SHIELD_WINDOW[1] + 1e-6
+                and SHIELD_WINDOW[2] - 1e-6 <= uv[1] <= SHIELD_WINDOW[3] + 1e-6)
+
+    shield = []
+    for polygon in mesh.polygons:
+        if polygon.material_index != 0:
+            continue
+        centre = polygon.center
+        if not (centre.x > 3.2 and abs(centre.y) < 3.2
+                and 48.0 < centre.z < 54.5):
+            continue
+        if all(on_window(layer.data[li].uv) for li in polygon.loop_indices):
+            shield.append(polygon)
+    if not shield:
+        return 0
+    loops = [li for polygon in shield for li in polygon.loop_indices]
+    us = [layer.data[li].uv[0] for li in loops]
+    vs = [layer.data[li].uv[1] for li in loops]
+    u0, u1, v0, v1 = min(us), max(us), min(vs), max(vs)
+    if u1 - u0 < 1e-6 or v1 - v0 < 1e-6:
+        return 0
+    cu0, cu1, cv0, cv1 = SHIELD_CLEAN
+    for li in loops:
+        u, v = layer.data[li].uv
+        layer.data[li].uv = (cu0 + (u - u0) * (cu1 - cu0) / (u1 - u0),
+                             cv0 + (v - v0) * (cv1 - cv0) / (v1 - v0))
+    mesh.update()
+    log("%s: the sternum shield keeps off the grey window's frame and crease - "
+        "%d face(s), %d corner(s) laid on the window's plain grey (u %.4f..%.4f, "
+        "v %.4f..%.4f = px 232..245, rows 66..88, every texel 0.44..0.48 grey); "
+        "one affine step, the island's own layout and mirror kept, no texel "
+        "painted" % (object_data.name, len(shield), len(loops),
+                     cu0, cu1, cv0, cv1))
+    return len(shield)
+
+
 # The four little round buttons the reference draws round the grey shield: two
 # above its top corners on the upper chest plates, two just under its bottom
 # corners on the lower plate. The export lays each whole plate on one small
@@ -15162,6 +15229,7 @@ def main():
                 log("%s: chest panel, buttons and back waist keep the container's "
                     "own UVs - those passes are for the export atlas, and this "
                     "item ships the container sheet" % merged.name)
+                the_shield_keeps_off_the_creased_window(merged)
             the_neck_reads_as_the_reference(merged, reference_pose)
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe
