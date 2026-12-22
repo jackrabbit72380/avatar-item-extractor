@@ -31,9 +31,12 @@ What is asserted on the biped model:
   * zero-area UV triangles never exceed the bar: none on the base map or the
     body sheet, and 506 on the face sheet (the avatar's head, both windings),
     which is not the item's;
-  * the chest keeps the texels v352 measured: the shield panel on the clean
-    grey strip (12 faces), the V above it on the olive tee (6 faces) and the
-    lower fan's moved corner on the island's olive (10 faces).
+  * the chest keeps the texels the container's own sheet gives it (v370):
+    all 100 faces of the chest front (x > 3.2, |y| < 3.2, 48 < z < 54.5)
+    have every corner inside the container's plate patch (256x128 sheet,
+    px 110..136, rows 51..66), and no face reads the v352 atlas boxes (GREY,
+    OLIVE, FAN_CORNER) any more - that atlas is the avatar's, not the item's,
+    and the biped reads the container sheet again (v352..v369: 12/6/10).
 
 On the first-person arms model (37 nodes, one material) the same slot rules
 hold and the zero-area count is pinned to none - the arms share the item's
@@ -52,13 +55,23 @@ import sys
 ZERO_UV_BIPED = (("base map", 0), ("face", 506), ("body", 0))
 ZERO_UV_ARMS = 0
 
-# The texels the chest was measured against on v352 (atlas x, row -> u, v).
+# The container's own sheet (256x128) is the biped's texture since v370; the
+# 1024 atlas v352..v369 sampled is the avatar's and is no longer written. The
+# front chest (x > 3.2, |y| < 3.2, 48 < z < 54.5) reads the container's plate
+# patch: measured, 100 faces with all three corners in px 110..136, rows
+# 51..66 (u 0.4297..0.5312, v 0.4844..0.6016). The v352 atlas boxes (atlas x,
+# row -> u, v) must now read nothing: on the container sheet they fall on
+# other panels' paint.
+CHEST_PATCH = (110.0 / 256.0, 136.0 / 256.0,
+               1.0 - 66.0 / 128.0, 1.0 - 51.0 / 128.0)
+CHEST_BOX = (3.2, 3.2, 48.0, 54.5)        # x > 3.2, |y| < 3.2, z between
+CHEST_FACES = 100
 GREY = (1000.0 / 1024.0, 1021.0 / 1024.0,
         1.0 - 452.0 / 1024.0, 1.0 - 374.0 / 1024.0)
 OLIVE = (792.0 / 1024.0, 816.0 / 1024.0,
          1.0 - 496.0 / 1024.0, 1.0 - 454.0 / 1024.0)
 FAN_CORNER = (1004.0 / 1024.0, 1.0 - 873.0 / 1024.0)
-GREY_FACES, OLIVE_FACES, FAN_FACES = 12, 6, 10
+ATLAS_FACES = 0
 
 
 def read_jms(path):
@@ -79,9 +92,10 @@ def read_jms(path):
     at += 1 + int(lines[at])                  # regions
     count = int(lines[at])
     at += 1
-    uvs, w_bad, not_finite = [], 0, 0
+    uvs, points, w_bad, not_finite = [], [], 0, 0
     for k in range(count):
         parts = lines[at + k].split("\t")
+        points.append((float(parts[1]), float(parts[2]), float(parts[3])))
         u, v, w = float(parts[9]), float(parts[10]), float(parts[11])
         if w != 0.0:
             w_bad += 1
@@ -96,7 +110,7 @@ def read_jms(path):
         parts = lines[at + k].split("\t")
         faces.append((int(parts[1]),
                       int(parts[2]), int(parts[3]), int(parts[4])))
-    return nodes, materials, uvs, w_bad, not_finite, faces
+    return nodes, materials, uvs, points, w_bad, not_finite, faces
 
 
 def uv_area(a, b, c):
@@ -109,7 +123,7 @@ def inside(point, box, slack=0.002):
 
 
 def check(path):
-    nodes, materials, uvs, w_bad, not_finite, faces = read_jms(path)
+    nodes, materials, uvs, points, w_bad, not_finite, faces = read_jms(path)
     failed = 0
 
     def report(ok, name, detail):
@@ -158,23 +172,30 @@ def check(path):
         report(ok, "zero-area UV triangles stay within the bar",
                "; ".join(parts))
 
-        grey = sum(1 for _s, a, b, c in faces
-                   if all(inside(uvs[j], GREY) for j in (a, b, c)))
-        olive = sum(1 for _s, a, b, c in faces
-                    if all(inside(uvs[j], OLIVE) for j in (a, b, c)))
-        fan = sum(1 for _s, a, b, c in faces
-                  if any(abs(uvs[j][0] - FAN_CORNER[0]) < 1e-5
-                         and abs(uvs[j][1] - FAN_CORNER[1]) < 1e-5
-                         for j in (a, b, c)))
-        report(grey == GREY_FACES,
-               "the chest panel samples the clean grey strip",
-               "%d faces (expected %d)" % (grey, GREY_FACES))
-        report(olive == OLIVE_FACES,
-               "the V above the shield samples the olive tee",
-               "%d faces (expected %d)" % (olive, OLIVE_FACES))
-        report(fan == FAN_FACES,
-               "the lower fan keeps its olive corner",
-               "%d faces (expected %d)" % (fan, FAN_FACES))
+        atlas = sum(1 for _s, a, b, c in faces
+                    if all(inside(uvs[j], GREY) for j in (a, b, c))
+                    or all(inside(uvs[j], OLIVE) for j in (a, b, c))
+                    or any(abs(uvs[j][0] - FAN_CORNER[0]) < 1e-5
+                           and abs(uvs[j][1] - FAN_CORNER[1]) < 1e-5
+                           for j in (a, b, c)))
+        report(atlas == ATLAS_FACES,
+               "the chest reads the container sheet, not the avatar's atlas",
+               "%d face(s) on the v352 atlas boxes (expected %d; 12/6/10 before "
+               "v370)" % (atlas, ATLAS_FACES))
+        front = covered = 0
+        for _s, a, b, c in faces:
+            middle = [sum(points[j][axis] for j in (a, b, c)) / 3.0
+                      for axis in range(3)]
+            if not (middle[0] > CHEST_BOX[0] and abs(middle[1]) < CHEST_BOX[1]
+                    and CHEST_BOX[2] < middle[2] < CHEST_BOX[3]):
+                continue
+            front += 1
+            if all(inside(uvs[j], CHEST_PATCH) for j in (a, b, c)):
+                covered += 1
+        report(front == CHEST_FACES and covered == CHEST_FACES,
+               "the chest front reads the container's own plate patch",
+               "%d of %d chest face(s) inside the patch (expected %d faces, all "
+               "in)" % (covered, front, CHEST_FACES))
 
     print("  corners %d, faces %d, materials %d, nodes %d"
           % (len(uvs), len(faces), len(materials), nodes))

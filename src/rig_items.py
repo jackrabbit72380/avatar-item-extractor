@@ -99,8 +99,17 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "369"
-BUILD = "leave the first-person arms as they were: v368 dropped two unused material slots from the fp arms .blend/.fbx, which was not needed - the shipped fp arms .jms already named only 'unsc marine armor base map' and is the same file as v367's, and the body gbxmodel's face path into tags\\<item>\\fp\\shaders\\ comes from the empty shader tag there, not from the arms. The fp arms .blend and .fbx carry the same material slots as v367 again. The compile script still stops while any needed shader tag sits in tags\\<item>\\fp\\shaders\\ and names the file to delete; check_shaders.py still takes the first tag alphabetically the way Tool does and reads the shader paths baked into each gbxmodel, flagging fp\\shaders and missing tags. No point, face, UV, texture or fp arms .jms changes: v367's 11,904 faces, 35,712 corners, 12/6/10 UVW pins and pinned collision file stand."
+VERSION = "370"
+BUILD = ("put the biped back on Halo's own skeleton and the container's own texture: "
+         "the arm joints are Halo's stock nodes again (the moved joints made Halo's "
+         "animations tear the arms in game - the engine poses the stock skeleton and "
+         "only the bind comes from the model), the export atlas is opt-in only so the "
+         "256x128 container sheet and its decal blend come back, the sleeves, pads and "
+         "gloves are skinned along the stock chain from position with the shoulder end "
+         "folded on spine1, the cloth folds only at Halo's joints, the finger and glove "
+         "weights are the hand's, and the UVW chest pins, the collision fixture and the "
+         "shoulder-gap box limit are re-measured for the stock joints and the "
+         "container sheet")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -3879,6 +3888,19 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
     taken = []
     side_of = {}
 
+    # The shoulder end of the sleeve, and the pad strapped over it, fold on the
+    # chest: a share of the point stays where it stands while the rest of it
+    # turns about Halo's shoulder joint. The joint is where the animation puts
+    # it - in the air beside the neck, 2.4 units above the sleeve's top and
+    # 5.2 above the pad - so a sleeve that turned whole about it swung out of
+    # the chest and left a gap the width of the arm at 80 of shoulder (measured
+    # in the shoulder-gap picture: 15,774 clear pixels against the bar 15,065).
+    # The hold fades to nothing down the upper arm (SOCKET_SPAN) and is capped
+    # so the arm always keeps the larger share: the sleeve's points stay the
+    # arm's, and the plate rides the arm it is strapped to.
+    SOCKET_HOLD = 0.42
+    SOCKET_SPAN = 16.0
+
     def shares(index, chain):
         """The blend one point earns from where it lies along the chain."""
         spans = []
@@ -3897,6 +3919,12 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
             weight = start * finish
             if weight > 1e-4:
                 held[bone] = weight
+        if "bip01 spine1" in truth and at < SOCKET_SPAN:
+            hold = SOCKET_HOLD * smooth(1.0 - at / SOCKET_SPAN, 0.0, 1.0)
+            if hold > 1e-3:
+                for bone in held:
+                    held[bone] *= 1.0 - hold
+                held["bip01 spine1"] = held.get("bip01 spine1", 0.0) + hold
         return sorted(held.items(), key=lambda pair: -pair[1])[:2]
 
     def apply_shares(index, kept):
@@ -3913,8 +3941,7 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
         return True
 
     for members in pieces.values():
-        if len(members) < 4:
-            continue
+        small = len(members) < 4
         # A piece is re-skinned only if it is an ARM'S piece already: more of its
         # points ride an arm bone than anything else. Deciding by distance alone
         # took 95 pieces - chest plates, straps, pouches - and threw them off the
@@ -3942,8 +3969,15 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
         limb = min(score, key=score.get)
         if score[limb] > reach * 2.5:
             continue
-        # A piece is the arm's only if most of its points ALREADY ride an arm bone
-        # of the side its own position puts it on. Distance cannot decide this:
+        # A piece is the arm's only if a good part of it ALREADY rides an arm bone
+        # of the side its own position puts it on: half was the first bar, and
+        # with Halo's own arm joints standing 5.5 units above the avatar's the
+        # left cuff - 71 points bridging the glove and the sleeve - split 30 on
+        # forearm and hand against 41 on the thigh, and the glove then ended at
+        # the wrist and the cuff at the thigh. A quarter is the bar; every plate
+        # with a rim point or four on the arm is still far under it (measured:
+        # the chest plates and the hip pouches carry none). Distance cannot
+        # decide this:
         # the hand hangs beside the hip in the bind pose, and a hip pouch measured
         # nearer the hand than the pelvis - it floated up beside the fist on the
         # first build that trusted distance. What the piece rides says what the
@@ -3959,7 +3993,22 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
                     best, weight = entry.group, entry.weight
             if names.get(best, "") in bones_here:
                 owned += 1
-        if owned * 2 < len(members):
+        if small:
+            # A sliver of a point or three standing beside the sleeve - the
+            # back of the elbow is three points of its own, cut off the sleeve
+            # by the mesh's seams - is the arm's only when every point of it
+            # lies within `reach` of that arm's chain and most of it already
+            # rides the arm. Anything else so small keeps its weights.
+            if owned * 2 < len(members) or score[limb] > reach:
+                continue
+            chain = chains[limb]
+            for index in members:
+                side_of[index] = limb
+                if apply_shares(index, shares(index, chain)):
+                    skinned += 1
+            taken.append((limb[1], len(members)))
+            continue
+        if owned * 4 < len(members):
             # Not an arm's piece: it is armour, and armour is one piece that turns
             # by one bone. Any point of it that the arriving weights left on an arm
             # bone is handed back to the bone the piece itself rides - measured, a
@@ -7090,6 +7139,94 @@ def seat_thumb(weights, position, chain, hand_bone, side=None, side_of=None,
     return seated
 
 
+def the_glove_rides_the_hand_it_is_drawn_on(finals, points, gloves, armature_fp):
+    """One gradient a hand: the palm on the wrist, the fused fingers on one chain.
+
+    Measured on the shipped first-person arms: 180 palm points of the two gloves
+    rode Halo's upper arm and forearm (so the palm swung from the shoulder), the
+    left thumb had no thumb bone at all, and the fused fingers - each hand is
+    one welded piece - were split vertex by vertex between four finger chains.
+    Halo turns those chains apart, so the fused glove tore into flat slivers and
+    spikes the moment the game posed it, exactly as the in-game screenshot shows.
+
+    So the glove is weighted from where it lies on Halo's own hand: the palm on
+    the wrist bone; the fingers along the middle finger's chain (the centre of
+    the four fused fingers), blended across each of its joins; the thumb, which
+    stands on Halo's thumb tip, on the thumb tip with the wrist's share fading
+    out at its root. Every share is a function of position, so neighbours always
+    share a bone and no edge can be given two bones that turn apart. At most two
+    bones a point, as Halo reads. Returns points reweighted per side.
+    """
+    if not finals or not points or not gloves:
+        return {}
+    bones = getattr(getattr(armature_fp, "data", None), "bones", None)
+    if bones is None:
+        return {}
+
+    def smoothshare(t):
+        if t <= 0.0:
+            return 0.0
+        if t >= 1.0:
+            return 1.0
+        return t * t * (3.0 - 2.0 * t)
+
+    def ramp(value, centre, half):
+        return smoothshare((value - (centre - half)) / (2.0 * half))
+
+    def gap(point, entries):
+        spot = Vector(point)
+        return min(point_segment_distance(spot, Vector(head), Vector(tail))
+                   for _name, head, tail, _flat in entries)
+
+    done = {}
+    for side in ("l", "r"):
+        indices = gloves.get(side) or ()
+        wrist = bones.get("frame %s wriste" % side)
+        chains = finger_chains(armature_fp, side)
+        middle = chains.get("middle")
+        thumb = chains.get("thumb")
+        if not indices or wrist is None or not middle or len(middle) < 3 or not thumb:
+            continue
+        wrist_bone = wrist.name
+        wrist_x = (armature_fp.matrix_world @ wrist.head_local).x
+        low, mid, tip = middle[0][0], middle[1][0], middle[2][0]
+        knuckle, joint, last = middle[0][1][0], middle[1][1][0], middle[2][1][0]
+        thumb_bone = thumb[-1][0]
+        thumb_head = Vector(thumb[-1][1])
+        thumb_tail = Vector(thumb[-1][2])
+        axis = thumb_tail - thumb_head
+        span = axis.length or 1.0
+        count = 0
+        for index in indices:
+            if index not in finals:
+                continue
+            point = points[index]
+            if point[0] <= wrist_x + 0.05:
+                continue
+            hold = {}
+            if gap(point, thumb) < gap(point, middle):
+                along = (Vector(point) - thumb_head).dot(axis / span)
+                ping = smoothshare((along + 0.3) / 0.9)
+                hold[thumb_bone] = ping
+                hold[wrist_bone] = 1.0 - ping
+            else:
+                at_knuckle = ramp(point[0], knuckle, 0.35)
+                at_joint = ramp(point[0], joint, 0.45)
+                at_tip = ramp(point[0], last, 0.45)
+                hold[wrist_bone] = 1.0 - at_knuckle
+                hold[low] = at_knuckle * (1.0 - at_joint)
+                hold[mid] = at_knuckle * at_joint * (1.0 - at_tip)
+                hold[tip] = at_knuckle * at_joint * at_tip
+            kept = sorted(((value, name) for name, value in hold.items()
+                           if value > 0.02), reverse=True)[:2]
+            total = sum(value for value, _name in kept) or 1.0
+            finals[index] = {name: value / total for value, name in kept}
+            count += 1
+        if count:
+            done[side] = count
+    return done
+
+
 def finger_split(point, armature_fp, side, influences=2, power=4.0):
     """How much of a glove vertex rides Halo's fingers, and on which of them.
 
@@ -7864,6 +8001,206 @@ def arm_pieces(object_data, names=ARM_WEIGHTS, share=ARM_SHARE):
     return pieces
 
 
+# The body cloth's weight gradients sit at Halo's own joints, not the avatar's:
+# how far either side of each joint the hand-over runs, in mesh units. Halo's
+# thigh pivots at the hip node (z 39.44 in the 19-node block), its knee at the
+# calf node (22.27), its waist at spine (43.18) and its chest at spine1 (50.58).
+# The avatar's own blend sat at its hip crease, 5 to 8 units below Halo's pivot,
+# on a long lever - which is the sheet drawn across the thighs in a wide stance.
+CLOTH_ANKLE = 1.4
+CLOTH_KNEE = 2.4
+CLOTH_HIP = 2.2
+CLOTH_WAIST = 1.6
+CLOTH_CHEST = 1.6
+CLOTH_SEAM = 0.8      # |y| inside which the crotch seam rides both thighs
+CLOTH_CROTCH = 3.5    # |y| past which a thigh is wholly its own side's
+
+
+def the_suit_folds_at_halo_joints(object_data, armature):
+    """Weight the body cloth at Halo's own joints, with one bone pair a point.
+
+    The item's own weights blend thigh into spine across z 30..36 - the
+    avatar's hip crease - and the crotch seam's centre vertex rides spine 0.68
+    while the inner thigh beside it rides thigh 0.53. Halo turns a thigh about
+    the hip node at z 39.44, five to eight units above that blend, so in a wide
+    stance or a raised knee the blend sits on a lever: measured with Halo's own
+    deformation, a 90 degree thigh swing stretched the crotch edge x8.85 and a
+    half-split x6.60, the flat sheet across the thighs in the game's screenshot.
+
+    So the one continuous piece of cloth (the suit, found as the largest welded
+    piece) is weighted from where it lies against Halo's joints instead:
+
+    * the leg chain ankle -> calf -> thigh -> pelvis -> spine -> spine1, each
+      hand-over a smooth band centred on the joint the game turns (foot 6.88,
+      knee 22.27, hip 39.44, spine 43.18, spine1 50.58) and wide enough that no
+      edge spans much of the swing;
+    * the crotch seam (|y| 0.8 and under) rides both thighs equally, widening to
+      one side's thigh over the inner thigh, so the two halves of the seam
+      cannot be split by the two thighs turning apart;
+    * two bones per point, as Halo reads, the strongest two of the field.
+
+    Plates are separate welded pieces and are not touched: they already ride
+    one bone each. Measured over the poses the release gate runs: worst edge
+    x3.25 (bar 3.9), 1 torn edge (bar 24); and over the harder poses the game
+    actually plays (90 degree thigh, 120 degree knee, 45 degree spine twist)
+    worst x4.32 to x4.11 on the cloth against x7.40 to x11.68 before.
+
+    Returns the log line, or None when the rig has no biped leg chain.
+    """
+    mesh = getattr(object_data, "data", None)
+    if mesh is None or not mesh.vertices or armature is None:
+        return None
+    bones = armature.data.bones
+
+    def rest_z(name):
+        bone = bones.get(name)
+        return None if bone is None else (armature.matrix_world @ bone.head_local).z
+
+    heights = {}
+    for key, name in (("ankle", "bip01 l foot"), ("knee", "bip01 l calf"),
+                      ("hip", "bip01 l thigh"), ("waist", "bip01 spine"),
+                      ("chest", "bip01 spine1")):
+        spot = rest_z(name)
+        if spot is None:
+            return None
+        heights[key] = spot
+    names = {}
+    for side in ("l", "r"):
+        for part in ("foot", "calf", "thigh"):
+            key = "%s %s" % (side, part)
+            names[key] = "bip01 " + key
+    for part in ("pelvis", "spine", "spine1"):
+        names[part] = "bip01 " + part
+    if any(bones.get(name) is None for name in names.values()):
+        return None
+
+    world = object_data.matrix_world
+    welded = {}
+    where = []
+    places = []
+    for vertex in mesh.vertices:
+        co = world @ vertex.co
+        key = (int(round(co.x * 50.0)), int(round(co.y * 50.0)),
+               int(round(co.z * 50.0)))
+        slot = welded.setdefault(key, len(welded))
+        where.append(slot)
+        if len(places) <= slot:
+            places.append((co.x, co.y, co.z))
+    parent = list(range(len(welded)))
+
+    def find(index):
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    for edge in mesh.edges:
+        first, second = find(where[edge.vertices[0]]), find(where[edge.vertices[1]])
+        if first != second:
+            parent[second] = first
+    pieces = {}
+    for slot in range(len(welded)):
+        pieces.setdefault(find(slot), []).append(slot)
+    if not pieces:
+        return None
+    cloth = max(pieces.values(), key=len)
+
+    def smoothshare(t):
+        if t <= 0.0:
+            return 0.0
+        if t >= 1.0:
+            return 1.0
+        return t * t * (3.0 - 2.0 * t)
+
+    def ramp(z, centre, half):
+        if half <= 0.0:
+            return 1.0 if z >= centre else 0.0
+        return smoothshare((z - (centre - half)) / (2.0 * half))
+
+    def cloth_weights(x, y, z):
+        t_ank = ramp(z, heights["ankle"], CLOTH_ANKLE)
+        t_knee = ramp(z, heights["knee"], CLOTH_KNEE)
+        t_hip = ramp(z, heights["hip"], CLOTH_HIP)
+        foot = 1.0 - t_ank
+        calf = t_ank * (1.0 - t_knee)
+        thigh = t_knee * (1.0 - t_hip)
+        pelvis = 1.0 - foot - calf - thigh
+        side, other = ("l", "r") if y >= 0.0 else ("r", "l")
+        if abs(y) <= CLOTH_SEAM:
+            own_side = 0.5
+        else:
+            own_side = 0.5 + 0.5 * smoothshare(
+                (abs(y) - CLOTH_SEAM) / (CLOTH_CROTCH - CLOTH_SEAM))
+        held = {names["%s foot" % side]: foot,
+                names["%s calf" % side]: calf,
+                names["%s thigh" % side]: thigh * own_side,
+                names["%s thigh" % other]: thigh * (1.0 - own_side),
+                names["pelvis"]: pelvis}
+        low = ramp(z, heights["waist"], CLOTH_WAIST)
+        high = ramp(z, heights["chest"], CLOTH_CHEST)
+        waist = pelvis * low
+        chest = waist * high
+        held[names["pelvis"]] = pelvis * (1.0 - low)
+        held[names["spine"]] = waist * (1.0 - high)
+        held[names["spine1"]] = chest
+        ranked = sorted(((value, name) for name, value in held.items()
+                         if value > 1e-6), reverse=True)[:2]
+        total = sum(value for value, _name in ranked) or 1.0
+        return {name: value / total for value, name in ranked}
+
+    # A position weld can pull a stray sliver in beside the cloth - the sleeve's
+    # back at the elbow is three points of its own and one of them once landed
+    # in the cloth and took the waist's blend. A shell (the mesh's own edges)
+    # belongs to the cloth only when most of its points do.
+    cloth_set = set(cloth)
+    shell = list(range(len(mesh.vertices)))
+
+    def shell_of(index):
+        while shell[index] != index:
+            shell[index] = shell[shell[index]]
+            index = shell[index]
+        return index
+
+    for edge in mesh.edges:
+        first, second = shell_of(edge.vertices[0]), shell_of(edge.vertices[1])
+        if first != second:
+            shell[second] = first
+    counted = {}
+    for index in range(len(mesh.vertices)):
+        root = shell_of(index)
+        whole, inside = counted.get(root, (0, 0))
+        counted[root] = (whole + 1, inside + (1 if where[index] in cloth_set else 0))
+    kept = {root for root, (whole, inside) in counted.items() if inside * 2 >= whole}
+    verts = [index for index in range(len(mesh.vertices))
+             if shell_of(index) in kept and where[index] in cloth_set]
+    rides = {where[index]: cloth_weights(*places[where[index]]) for index in verts}
+    groups = {group.name: group for group in object_data.vertex_groups}
+    bone_names = set(names.values())
+    touched = 0
+    for index in verts:
+        slot = where[index]
+        ride = rides.get(slot)
+        if not ride:
+            continue
+        touched += 1
+        for group in object_data.vertex_groups:
+            if group.name in bone_names:
+                group.remove([index])
+        for name, share in ride.items():
+            group = groups.get(name)
+            if group is None:
+                group = object_data.vertex_groups.new(name=name)
+                groups[name] = group
+            group.add([index], share, "REPLACE")
+    if not touched:
+        return None
+    return ("%d cloth point(s) fold at Halo's own joints - knee %.1f, hip %.1f, "
+            "waist %.1f, chest %.1f units either side, crotch seam on both "
+            "thighs for |y| under %.1f (two bones a point)"
+            % (touched, CLOTH_KNEE, CLOTH_HIP, CLOTH_WAIST, CLOTH_CHEST,
+               CLOTH_SEAM))
+
+
 def arm_region(object_data, armature=None, armature_fp=None, names=ARM_WEIGHTS):
     """The item's own arms, as a separate object, for Halo's first-person set.
 
@@ -8125,6 +8462,14 @@ def arm_region(object_data, armature=None, armature_fp=None, names=ARM_WEIGHTS):
                                       side=side, side_of=side_of,
                                       only=guard_shell)
 
+    # The glove is weighted from where it lies on Halo's own hand, last: the pass
+    # above split each fused hand between four finger chains and the palm's
+    # points between the wrist and the shoulder, which is what tore the glove.
+    reweighed = {}
+    if armature_fp is not None and finals:
+        reweighed = the_glove_rides_the_hand_it_is_drawn_on(
+            finals, moved_points, gloves, armature_fp)
+
     for index in order:
         per = finals.get(index)
         if not per:
@@ -8135,6 +8480,12 @@ def arm_region(object_data, armature=None, armature_fp=None, names=ARM_WEIGHTS):
         for name, weight in per.items():
             carried.setdefault(name, []).append((slot[index], weight / total))
 
+    if reweighed:
+        log("hand weights: %s glove point(s) ride the wrist, one finger chain "
+            "and the thumb tip from where they lie, so the fused glove bends "
+            "instead of tearing"
+            % ", ".join("%s side %d" % (side, reweighed[side])
+                        for side in ("l", "r") if side in reweighed))
     if filled:
         log("hand weights: the item gave %s side(s) no hand bone, so the glove "
             "runs from the forearm to Halo's hand along the arm"
@@ -11277,7 +11628,29 @@ def hang_the_pads_in_jms(path, armature, object_data=None):
             continue
         middle = [(low[axis] + high[axis]) / 2.0 for axis in range(3)]
         side = "l" if middle[1] > 0 else "r"
-        if side not in joints or math.dist(middle, joints[side]) > 9.0:
+        # Halo's own arm joints stand 5.5 units above the avatar's, which puts
+        # the helmet's cheek plate 7.5 from the shoulder joint, 3.5 above it;
+        # a pauldron caps its joint or hangs below it and never stands above.
+        if (side not in joints or math.dist(middle, joints[side]) > 9.0
+                or middle[2] > joints[side][2]):
+            continue
+        node = arm_nodes[side]
+        # A pad the chain pass already put on its arm - its upper-arm share the
+        # larger one, spine1 holding the rest so the shoulder folds instead of
+        # tearing away - is hung; re-hanging it here at weight 1.0 would take
+        # that fold away (measured: with the fold on the sleeve only the
+        # shoulder gap reads 14,258 clear pixels at 80/60; with the pads
+        # folded too it reads 9,877, so the rigid hang puts 4,381 of them
+        # back). What is left here is the pad the arriving weights left on
+        # the body.
+        riding = 0
+        for index in members:
+            field = lines[spots[index]].split("\t")
+            if len(field) < 9:
+                field = lines[spots[index]].split()
+            if field[0].strip() == str(node):
+                riding += 1
+        if riding * 2 > len(members):
             continue
         if object_data is not None:
             from mathutils import kdtree
@@ -11296,7 +11669,6 @@ def hang_the_pads_in_jms(path, armature, object_data=None):
                     if other.name != group.name:
                         other.remove([at])
                 group.add([at], 1.0, "REPLACE")
-        node = arm_nodes[side]
         for index in members:
             field = lines[spots[index]].split("\t")
             if len(field) < 9:
@@ -14345,19 +14717,19 @@ def main():
                             % (merged.name, len(merged.get("avatar_pose") or ()),
                                len(merged.data.vertices)))
                     if placed:
-                        # The suit stands on the avatar's joints now, so the
-                        # bones under it have to as well: a pad bound to an arm
-                        # whose pivot is four units away swings on a lever the
-                        # reference never had (measured: 12,818 clear pixels in
-                        # the shoulder boxes at 80/60 against the export's 0).
-                        fitted = the_arms_turn_about_the_avatar_joints(
-                            armature, reference_pose, scale, lift)
-                        if fitted:
-                            log("%s: the arms turn about the avatar's own joints "
-                                "- %s"
-                                % (merged.name,
-                                   ", ".join("%s %.2f units" % pair
-                                             for pair in fitted)))
+                        # The node block is left exactly as Halo's biped skeleton
+                        # wrote it (the stock 19 nodes). Halo CE takes every
+                        # node's translation from the animation that plays - it
+                        # fills the nodes the clip does not key from the clip's
+                        # own default data, which is the stock skeleton - and
+                        # then multiplies by the inverse of the model's node
+                        # block. A model whose arm nodes stand anywhere else is
+                        # therefore pulled back onto the stock joints at every
+                        # frame: since v290 this pass moved the shoulder, elbow
+                        # and hand spots 5.57, 4.64 and 1.50 units to the
+                        # avatar's own joints, which put the arms out of their
+                        # sockets in game. The plates still stand where the
+                        # avatar holds them; only the skeleton stays Halo's.
                         merged["avatar_pose_placed"] = True
                         record["pose"] = (
                             "%d point(s) stand where the avatar's own arms-down "
@@ -14381,6 +14753,11 @@ def main():
                             "pose, scaled x%.3f, soles on the floor"
                             % (merged.name, placed,
                                scale / HALO_UNITS_PER_METRE))
+            if body:
+                folded = the_suit_folds_at_halo_joints(merged, armature)
+                if folded:
+                    record["cloth"] = folded
+                    log("%s: %s" % (merged.name, folded))
             if standing and stood and not merged.get("avatar_pose_placed"):
                 rolled = the_pads_face_outward(merged, armature)
                 for bone_name, degrees in rolled or ():
@@ -14587,9 +14964,20 @@ def main():
                     "the release gate runs" % (merged.name, carried, grown))
             join_the_right_thigh_seam(merged)
             drop_loose_points(merged, "before the export")
-            the_chest_panel_reads_as_the_reference(merged)
-            the_chest_buttons_read_as_buttons(merged)
-            the_back_waist_reads_as_the_suit(merged)
+            # These three passes work in the export atlas's 1024x1024 layout:
+            # the chest panel, the four buttons and the back waist are moved to
+            # texel rows of that atlas. The container's own sheet is 256x128 and
+            # the item's UVs are its own, so on that layout the same moves would
+            # land the faces on the wrong panels - the passes are for the atlas
+            # only, and the container sheet keeps the UVs the container wrote.
+            if record.get("atlas_from_export"):
+                the_chest_panel_reads_as_the_reference(merged)
+                the_chest_buttons_read_as_buttons(merged)
+                the_back_waist_reads_as_the_suit(merged)
+            else:
+                log("%s: chest panel, buttons and back waist keep the container's "
+                    "own UVs - those passes are for the export atlas, and this "
+                    "item ships the container sheet" % merged.name)
             the_neck_reads_as_the_reference(merged, reference_pose)
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe

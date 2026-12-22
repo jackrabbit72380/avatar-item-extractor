@@ -2452,32 +2452,11 @@ def main(argv=None):
                         help="where that detail shows: white = detail. Default is the"
                              " texels the item paints (or the detail art's own coverage)")
     parser.add_argument("--export", default=None, metavar="GLB",
-                        help="an avatar export (MyAvatar.glb): the mesh it carries"
-                             " keeps that file's own coordinates and sheet. Found"
-                             " beside the items when not given")
+                        help="an avatar export (MyAvatar.glb): take the atlas and"
+                             " UV layout that file binds INSTEAD of the container's"
+                             " own 256x128 sheet. Off unless named: a file beside the"
+                             " items is a rig reference, never the texture source")
     args = parser.parse_args(argv)
-    if args.export is None:
-        # The export is how the item looks in the avatar's own file, and a
-        # .bat run has it beside the items already (the rigging pass reads the
-        # same file for the head). Found, not assumed: a run with no export
-        # extracts exactly what the container holds, as every version before it.
-        folders = list(args.root)
-        if args.source:
-            folders.append(args.source if os.path.isdir(args.source)
-                           else os.path.dirname(os.path.abspath(args.source)))
-        for folder in folders:
-            if not folder or not os.path.isdir(folder):
-                continue
-            for name in ("MyAvatar_arms_down.glb", "MyAvatar.glb"):
-                candidate = os.path.join(folder, name)
-                if os.path.exists(candidate):
-                    args.export = candidate
-                    print("the avatar's own export is beside the items (%s), so the"
-                          " item it carries keeps that export's coordinates and"
-                          " sheet" % name)
-                    break
-            if args.export:
-                break
     global TINT_MODE, DETAIL_MODE, DETAIL_MASK, SHINE_MODE, GLOW_MASK
     if args.tint is not None:
         TINT_MODE = args.tint
@@ -2670,6 +2649,12 @@ def main(argv=None):
                 "obj": None,
                 "mtl": None,
                 "texture": None,
+                # True only when --export named a file and its atlas and UV
+                # layout replaced the container's own sheet. The rigging pass
+                # reads the container sheet with the container's UVs, or the
+                # export's atlas with the export's UVs - never one with the
+                # other, which is what v342 did and was the wrong colours.
+                "atlas_from_export": False,
             }
 
             # The icon is read before anything is written: a textureless item's
@@ -2687,6 +2672,7 @@ def main(argv=None):
                 painted = export_paint(batches, facts["texture"], args.export)
                 if painted:
                     facts["export_paint"] = painted
+                    record["atlas_from_export"] = True
                     facts["texture_source"] = (
                         "%s, the atlas the export itself binds (%dx%d),"
                         " written %dx%d"

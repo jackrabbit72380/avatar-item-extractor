@@ -475,8 +475,12 @@ def arm_geometry(names, worlds, points, pieces, weights):
     reference pose lays the pauldron over the chest's width and no piece is
     outboard of it. The joint is the separator that survives - the pads' middles
     stand 5.5 units from their upper-arm joint while the nearest piece that is
-    not a pad stands 10.4 away. Returns side -> set of point indices, or None
-    when there is no elbow to seed from.
+    not a pad stands 10.4 away. Halo's own arm joints stand higher and further
+    out than the avatar's (upper arm at (-0.82, +-9.02, 56.92)), which puts the
+    helmet's cheek plate 7.5 units from the shoulder joint, 3.5 above it; a
+    pauldron caps its joint or hangs below it, so the plate's middle must also
+    stand at or below the joint's head. Returns side -> set of point indices,
+    or None when there is no elbow to seed from.
     """
     index_of = {name: i for i, name in enumerate(names)}
 
@@ -507,7 +511,7 @@ def arm_geometry(names, worlds, points, pieces, weights):
                     for a in range(3)]
             if spot[1] * (1 if side == "l" else -1) <= 0:
                 continue
-            if math.dist(spot, joint) > PAD_REACH:
+            if math.dist(spot, joint) > PAD_REACH or spot[2] > joint[2]:
                 continue
             arm[side].update(members)
     return arm or None
@@ -557,7 +561,9 @@ def pad_split(path):
     instead of broken, and that is the fault itself - a whole left pad moved onto
     spine1 has to fail this, not vanish from it. A pad is a plate, not a limb: no
     bigger than a plate, standing wholly outboard of the chest, with its middle
-    within PAD_REACH of an upper-arm joint.
+    within PAD_REACH of an upper-arm joint and at or below the joint's head (the
+    helmet's cheek plate stands 3.5 above Halo's own shoulder joint, 7.5 from it,
+    and is no pauldron).
 
     For every pad found it reports three things:
 
@@ -610,7 +616,8 @@ def pad_split(path):
             continue
         spot = middle(members)
         side = "l" if spot[1] > 0 else "r"
-        if side not in joints or math.dist(spot, joints[side]) > PAD_REACH:
+        if (side not in joints or math.dist(spot, joints[side]) > PAD_REACH
+                or spot[2] > joints[side][2]):
             continue
         pads.append((key, members, box(members), side))
     if not pads:

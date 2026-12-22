@@ -21,13 +21,20 @@ Exit 0 when the count is at or below the bar, 1 when it is above, 2 on a
 setup error. Two numbers are reported. The wide window over the upper body
 mostly counts the open space between a raised arm and the head, so it moves
 little when a shoulder is closed; the shoulder boxes are 55 px around each
-projected joint and are the ones that answer the eye. The defaults are the
-shipped build's own numbers - 15,065 wide and 3,228 across both shoulder boxes
-(2,515 left, 713 right), which is where v263 stood before any patch was built
-there - so a build that gives any of it back fails. At the bar a build passes as a
-regression guard but has not improved on what is out now; --beat makes both
-bars strict, which is what a release that claims to fix the shoulder must show.
---bar-shoulder sets the shoulder limit on its own.
+projected joint and are the ones that answer the eye. The wide limit is v265's
+15,065 (2,515 left and 713 right were the boxes then). A box's count depends
+on WHERE the joint stands, and v370 put the arm joints back on Halo's own
+skeleton: the stock upper-arm joint is in the air beside the neck, 2.4 units
+above the sleeve's top and 5.2 above the pad, so at eighty of shoulder the
+box around it holds the open space between the neck and the raised arm and no
+weighting can fill it (at rest the same box reads 1 and 0). The last build
+with the stock joints, before they were moved onto the avatar's shoulder
+(commit 5d74369), read 12,818 across both boxes; the box limit is re-derived
+from that measurement, not from the moved-joint 3,228, so a build that gives
+the stock-joint baseline back fails. v370's socket fold reads 9,882 wide and
+5,495 + 1,184 across the boxes. --beat makes both bars strict, which is what a
+release that claims to fix the shoulder must show. --bar-shoulder sets the
+shoulder limit on its own.
 """
 import os
 import subprocess
@@ -146,7 +153,7 @@ def main():
     blend = None
     bar = 15065
     beat = False
-    shoulder_bar = 3228
+    shoulder_bar = 12818
     save = None
     argv = sys.argv[1:]
     while argv:

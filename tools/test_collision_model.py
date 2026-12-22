@@ -20,10 +20,11 @@ What is asserted, and only the last one depends on a stored file:
     model's box plus one unit. A box around the whole character fails, and so
     does a box moved 400 units away.
   * the boxes hold the body: at most 1% of the model's points stand outside
-    every box. That is the check a pelvis-shaped hole has to pass, and it is why
-    the collision model has no pelvis box - the hips are inside the spine's box,
-    and the two ways of building one measured worse (see the note in
-    src/rig_items.py).
+    every box. That is the check a pelvis-shaped hole has to pass. v350..v369
+    had no pelvis box - the belt rode the spine, and the hips were inside the
+    spine's box; v370 puts the cloth back on Halo's own joints, the belt rides
+    the pelvis again, and the model has a pelvis box again (16 boxes, 0.7% of
+    the points outside every box).
   * the named parts of a body that must be solid each have their own box, read
     from the file's own node block.
   * the file is byte for byte the one pinned in tools/fixtures. A difference is
@@ -34,13 +35,14 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v350.jms")
+FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v370.jms")
 
 # The parts of a body a shot has to stop at, by the node that carries them. The
 # collar bones are not here: the armour has no plate of its own there, and a box
 # on a bone with nothing drawn on it is a box over a hole. The neck is not here
-# either. The pelvis is not here because it carries no geometry at all: the belt
-# rides the spine, and holding its volume is the third check's job, not this one.
+# either. The pelvis is not here: the requirement list is what a shot has to
+# stop at, and the pelvis box the build makes since v370 is extra, not required
+# (the belt that rides it is checked by the boxes-hold-the-body line).
 REQUIRED = (
     ("bip01 spine", "the waist"),
     ("bip01 spine1", "the chest"),
