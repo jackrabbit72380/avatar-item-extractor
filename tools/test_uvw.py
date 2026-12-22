@@ -31,12 +31,21 @@ What is asserted on the biped model:
   * zero-area UV triangles never exceed the bar: none on the base map or the
     body sheet, and 506 on the face sheet (the avatar's head, both windings),
     which is not the item's;
-  * the chest keeps the texels the container's own sheet gives it (v370):
-    all 100 faces of the chest front (x > 3.2, |y| < 3.2, 48 < z < 54.5)
-    have every corner inside the container's plate patch (256x128 sheet,
-    px 110..136, rows 51..66), and no face reads the v352 atlas boxes (GREY,
-    OLIVE, FAN_CORNER) any more - that atlas is the avatar's, not the item's,
-    and the biped reads the container sheet again (v352..v369: 12/6/10).
+  * the chest keeps the texels the container's own sheet gives it (v371):
+    the UVs are the container's own base-map layout (UV set 0, raw range
+    u -3.63..3.96, v -3.00..4.63 on the 256x128 sheet) wrapped into 0..1 by
+    whole tiles; no triangle crosses a tile edge, so the wrap samples the same
+    texel. All 100 faces of the chest front (x > 3.2, |y| < 3.2, 48 < z <
+    54.5) have every corner inside one of the two patches they are painted on:
+    the 60 plate faces in px 93..125, rows 0..48 (measured u 0.3682..0.4824,
+    v 0.6348..0.9888; mean paint 0.32 0.30 0.22, olive) and the 40 inset and
+    vent faces in px 181..245, rows 53..101 (measured u 0.7109..0.9512, v
+    0.2222..0.5781; the 6 sternum-inset faces read px 220..244, rows 65..99,
+    mean paint 0.35 0.35 0.31, grey). No face reads the v352 atlas boxes
+    (GREY, OLIVE, FAN_CORNER) any more - that atlas is the avatar's, not the
+    item's, and the biped reads the container sheet again (v352..v369:
+    12/6/10). v370 tested UV set 1, the front projection, which is not the
+    base map's layout at all.
 
 On the first-person arms model (37 nodes, one material) the same slot rules
 hold and the zero-area count is pinned to none - the arms share the item's
@@ -55,17 +64,25 @@ import sys
 ZERO_UV_BIPED = (("base map", 0), ("face", 506), ("body", 0))
 ZERO_UV_ARMS = 0
 
-# The container's own sheet (256x128) is the biped's texture since v370; the
-# 1024 atlas v352..v369 sampled is the avatar's and is no longer written. The
-# front chest (x > 3.2, |y| < 3.2, 48 < z < 54.5) reads the container's plate
-# patch: measured, 100 faces with all three corners in px 110..136, rows
-# 51..66 (u 0.4297..0.5312, v 0.4844..0.6016). The v352 atlas boxes (atlas x,
-# row -> u, v) must now read nothing: on the container sheet they fall on
-# other panels' paint.
-CHEST_PATCH = (110.0 / 256.0, 136.0 / 256.0,
-               1.0 - 66.0 / 128.0, 1.0 - 51.0 / 128.0)
+# The container's own sheet (256x128) is the biped's texture since v370, and
+# since v371 it is read with the container's own UV layout (set 0, wrapped
+# into 0..1 by whole tiles); the 1024 atlas v352..v369 sampled is the avatar's
+# and is no longer written. The front chest (x > 3.2, |y| < 3.2, 48 < z <
+# 54.5, 100 faces) is painted on two patches of that sheet: the olive plate
+# (measured, 60 faces, every corner in px 93..125, rows 0..48) and the inset
+# and vents (measured, 40 faces, every corner in px 181..245, rows 53..101, of
+# which the 6 sternum-inset faces sit in px 220..244, rows 65..99). v370
+# pinned px 110..136, rows 51..66, which was UV set 1 - the front projection -
+# not the base map's layout. The v352 atlas boxes (atlas x, row -> u, v) must
+# read nothing: on the container sheet they fall on other panels' paint.
+CHEST_PLATE = (93.0 / 256.0, 125.0 / 256.0,
+               1.0 - 48.0 / 128.0, 1.0)
+CHEST_INSET = (181.0 / 256.0, 245.0 / 256.0,
+               1.0 - 101.0 / 128.0, 1.0 - 53.0 / 128.0)
 CHEST_BOX = (3.2, 3.2, 48.0, 54.5)        # x > 3.2, |y| < 3.2, z between
 CHEST_FACES = 100
+CHEST_PLATE_FACES = 60
+CHEST_INSET_FACES = 40
 GREY = (1000.0 / 1024.0, 1021.0 / 1024.0,
         1.0 - 452.0 / 1024.0, 1.0 - 374.0 / 1024.0)
 OLIVE = (792.0 / 1024.0, 816.0 / 1024.0,
@@ -182,7 +199,7 @@ def check(path):
                "the chest reads the container sheet, not the avatar's atlas",
                "%d face(s) on the v352 atlas boxes (expected %d; 12/6/10 before "
                "v370)" % (atlas, ATLAS_FACES))
-        front = covered = 0
+        front = in_plate = in_inset = 0
         for _s, a, b, c in faces:
             middle = [sum(points[j][axis] for j in (a, b, c)) / 3.0
                       for axis in range(3)]
@@ -190,12 +207,18 @@ def check(path):
                     and CHEST_BOX[2] < middle[2] < CHEST_BOX[3]):
                 continue
             front += 1
-            if all(inside(uvs[j], CHEST_PATCH) for j in (a, b, c)):
-                covered += 1
-        report(front == CHEST_FACES and covered == CHEST_FACES,
-               "the chest front reads the container's own plate patch",
-               "%d of %d chest face(s) inside the patch (expected %d faces, all "
-               "in)" % (covered, front, CHEST_FACES))
+            if all(inside(uvs[j], CHEST_PLATE) for j in (a, b, c)):
+                in_plate += 1
+            elif all(inside(uvs[j], CHEST_INSET) for j in (a, b, c)):
+                in_inset += 1
+        report(front == CHEST_FACES and in_plate == CHEST_PLATE_FACES
+               and in_inset == CHEST_INSET_FACES,
+               "the chest front reads the container's own plate and inset paint",
+               "%d of %d chest face(s): %d in the plate patch (expected %d), "
+               "%d in the inset patch (expected %d), %d elsewhere"
+               % (in_plate + in_inset, front, in_plate, CHEST_PLATE_FACES,
+                  in_inset, CHEST_INSET_FACES,
+                  front - in_plate - in_inset))
 
     print("  corners %d, faces %d, materials %d, nodes %d"
           % (len(uvs), len(faces), len(materials), nodes))

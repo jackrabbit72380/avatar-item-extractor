@@ -99,17 +99,18 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "370"
-BUILD = ("put the biped back on Halo's own skeleton and the container's own texture: "
-         "the arm joints are Halo's stock nodes again (the moved joints made Halo's "
-         "animations tear the arms in game - the engine poses the stock skeleton and "
-         "only the bind comes from the model), the export atlas is opt-in only so the "
-         "256x128 container sheet and its decal blend come back, the sleeves, pads and "
-         "gloves are skinned along the stock chain from position with the shoulder end "
-         "folded on spine1, the cloth folds only at Halo's joints, the finger and glove "
-         "weights are the hand's, and the UVW chest pins, the collision fixture and the "
-         "shoulder-gap box limit are re-measured for the stock joints and the "
-         "container sheet")
+VERSION = "371"
+BUILD = ("read the container's own sheets in the UV sets their own records name: "
+         "the base map is sampled in set 0 (wrapped onto the sheet, where its "
+         "islands sit) instead of the front projection that v341 took for an "
+         "atlas set, the decal is read in set 2 and carried across the geometry "
+         "onto set 0 before it is blended; the cloth fold replaces the weights "
+         "it overwrites instead of adding to them (1,234 cloth points summed to "
+         "2.0 and 21 kept a chest bone on top of a collar and an upper arm - the "
+         "flat fins off the shoulders) and leaves the arm pieces alone, the "
+         "socket fold is the sleeve's top ring only (the 16-unit fold drew the "
+         "sleeve as a twisted ribbon at 80 degrees of shoulder), and the pads "
+         "ride the upper arm whole")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -461,12 +462,6 @@ def bind_decal(object_data):
             fresher = bpy.data.images.load(candidate, check_existing=True)
             if fresher is image:
                 continue
-            painted = repainted_share(image, fresher)
-            if painted > 0.25:
-                log("decal: the second slot repaints %.0f%% of the base map, so it "
-                    "is the item's own artwork and not a decal - the item's paint "
-                    "is kept, with the blend left beside it" % (100.0 * painted))
-                continue
             node.image = fresher
             bound += 1
     if bound:
@@ -478,13 +473,12 @@ def bind_decal(object_data):
 def repainted_share(base, blended, step=3):
     """How much of a base map the decal blend repaints, as a share of its texels.
 
-    A decal is artwork on part of a garment - a logo, a patch - so it leaves
-    most of the map's own paint alone. The Marine armour's second slot is not
-    that: it is greyscale detail art painted over the whole suit, and blended
-    as a decal it repaints the chest's silver insert into one wide grey patch.
-    Measured on the armour's maps, the blend changes 52.9% of the base map's
-    texels by more than 15/255. A real decal covers a few percent, so this is
-    the test, and the number is logged either way.
+    Kept for measurement only. The blend is now the item's own paint (the
+    Marine armour's decal is its camouflage layer and its badges, read in the
+    set its record names and carried across the geometry onto the base map's
+    set), so it changes about two fifths of the sheet by more than 15/255 and
+    that is the item, not a fault. v343..v370 refused a blend over 25% because
+    the blend of that time pasted the decal's layout 1:1 onto another one.
     """
     width = int(base.size[0])
     height = int(base.size[1])
@@ -563,36 +557,28 @@ def apply_uv_sets(object_data, record):
         log("%s: %d UV set(s) added (%s)"
             % (object_data.name, added,
                ", ".join(layer.name for layer in layers)))
-    # The item can name a tiling set for its base colour while the sheet is an
-    # atlas. Measured on the Marine armour: the base colour names a set running
-    # u -3.63..3.96, and the sheet's own layout sits in another set at
-    # 0.056..0.943. The 256x128 sheet is an atlas of panels, not a tile; sampled
-    # with the tiling set it repeats seven times across the suit and draws
-    # patchwork, which is what "the UVs are wrong" looked like. The set that
-    # stays inside the sheet is the one the paint was laid out for, so it
-    # becomes uv0 - the layer the .jms writes - and the tiling set keeps its
-    # data under another name.
-    if not point_of:
-        return
-
-    def inside(layer):
-        return sum(1 for corner in range(len(point_of))
-                   if -0.01 <= layer.data[corner].uv.x <= 1.01
-                   and -0.01 <= layer.data[corner].uv.y <= 1.01) / float(len(point_of))
-
+    # uv0 is the set the base colour names, exactly as the model stores it.
+    # On the Marine armour that set repeats the 256x128 sheet at whole-tile
+    # offsets (u -3.63..3.96, v -3.00..4.63); no triangle crosses a tile edge
+    # (0 of 4,876), so wrapping a corner into 0..1 samples the same texel. The
+    # layer the .jms writes is then on the sheet in every tool that reads it,
+    # whether its sampler wraps or clamps. The set that sits wholly inside
+    # 0..1 on this item is a front projection that the figure's outline covers
+    # the sheet with; v341 promoted it as the 'in-sheet' set and the suit drew
+    # on the wrong panels from then until v370.
     base = layers.get("uv0")
-    if base is None:
+    if base is None or not point_of:
         return
-    named = inside(base)
-    best_share, best = max(((inside(layer), layer) for layer in layers
-                            if layer != base),
-                           default=(0.0, None), key=lambda pair: pair[0])
-    if named < 0.9 and best is not None and best_share > 0.99:
-        base.name = "uv0 tiling"
-        best.name = "uv0"
-        log("%s: the base map is an atlas, so uv0 is the set that stays inside "
-            "the sheet (%.0f%% of corners), not the tiling set (%.0f%%)"
-            % (object_data.name, 100.0 * best_share, 100.0 * named))
+    moved = 0
+    for corner in range(len(point_of)):
+        uv = base.data[corner].uv
+        u, v = uv.x - math.floor(uv.x), uv.y - math.floor(uv.y)
+        if abs(u - uv.x) > 1e-7 or abs(v - uv.y) > 1e-7:
+            base.data[corner].uv = (u, v)
+            moved += 1
+    if moved:
+        log("%s: uv0 wrapped onto the sheet - %d corner(s) stood tiles away "
+            "from the tile they sample" % (object_data.name, moved))
 
 
 def import_obj(path):
@@ -3891,18 +3877,35 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
     # The shoulder end of the sleeve, and the pad strapped over it, fold on the
     # chest: a share of the point stays where it stands while the rest of it
     # turns about Halo's shoulder joint. The joint is where the animation puts
-    # it - in the air beside the neck, 2.4 units above the sleeve's top and
-    # 5.2 above the pad - so a sleeve that turned whole about it swung out of
-    # the chest and left a gap the width of the arm at 80 of shoulder (measured
-    # in the shoulder-gap picture: 15,774 clear pixels against the bar 15,065).
-    # The hold fades to nothing down the upper arm (SOCKET_SPAN) and is capped
-    # so the arm always keeps the larger share: the sleeve's points stay the
-    # arm's, and the plate rides the arm it is strapped to.
-    SOCKET_HOLD = 0.42
-    SOCKET_SPAN = 16.0
+    # it - in the air beside the neck, 2.4 units above the sleeve's top - so a
+    # sleeve that turned whole about it swung out of the chest and left a gap
+    # the width of the arm at 80 of shoulder (measured in the shoulder-gap
+    # picture: 15,774 clear pixels against the bar 15,065).
+    #
+    # The hold belongs to the sleeve's top rings only. It is near its cap at
+    # SOCKET_START and fades to nothing by SOCKET_SPAN, one ring below. Measured
+    # on v371: a hold that faded over 16 units - the whole upper arm - drew the
+    # sleeve as a twisted ribbon at 80 degrees of shoulder, and the same fold
+    # over 9 units still did; a hold that ends at the second ring leaves the
+    # rest of the upper arm rigid and the sleeve folds at the shoulder like
+    # cloth instead. The cap stays under one half so the sleeve's top ring,
+    # 2.3 units down the chain, always keeps the arm bone as its larger share
+    # (tools/test_halo_skin.py reads 0 arm points on the body with it: at 0.60
+    # the ring read spine1 0.58 and the gate counted 44).
+    #
+    # The pauldron is not folded and not blended: it is one closed plate
+    # strapped over the joint, and pads_ride_the_arm has given it the upper arm
+    # whole. Sharing the fold with it bent the plate (measured on v371: the pad
+    # read as a crumpled lump at 80 degrees), so it rides the arm at full weight.
+    SOCKET_HOLD = 0.48
+    SOCKET_START = 2.0
+    SOCKET_SPAN = 5.5
+    pads = set(object_data.get("pad_points") or ())
 
     def shares(index, chain):
         """The blend one point earns from where it lies along the chain."""
+        if index in pads:
+            return [(chain[0][0], 1.0)]
         spans = []
         total = 0.0
         for name, head, tail in chain:
@@ -3920,7 +3923,8 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
             if weight > 1e-4:
                 held[bone] = weight
         if "bip01 spine1" in truth and at < SOCKET_SPAN:
-            hold = SOCKET_HOLD * smooth(1.0 - at / SOCKET_SPAN, 0.0, 1.0)
+            hold = SOCKET_HOLD * smooth(
+                (SOCKET_SPAN - at) / (SOCKET_SPAN - SOCKET_START), 0.0, 1.0)
             if hold > 1e-3:
                 for bone in held:
                     held[bone] *= 1.0 - hold
@@ -5835,6 +5839,7 @@ def retarget_body(object_data, armature, fit=1.0):
             "worst": worst, "joints": len(plan), "lines": ["biped fit : " + line]}
 
 
+
 def rig_audit(object_data, armature):
     """Check that every vertex rides a bone, and say so in the report.
 
@@ -5849,6 +5854,8 @@ def rig_audit(object_data, armature):
     total = len(object_data.data.vertices)
     loose = 0
     weakest = 1.0
+    heaviest = 0.0
+    over = 0
     on_bone = set()
     for vertex in object_data.data.vertices:
         ride = 0.0
@@ -5860,13 +5867,23 @@ def rig_audit(object_data, armature):
         if ride <= 0.0001:
             loose += 1
         weakest = min(weakest, ride)
+        heaviest = max(heaviest, ride)
+        if ride > 1.002:
+            over += 1
     line = ("%d vertices on %d bone(s), %d unweighted, lightest weight sum "
-            "%.3f" % (total, len(on_bone), loose, weakest if total else 0.0))
+            "%.3f, heaviest %.3f" % (total, len(on_bone), loose,
+                                     weakest if total else 0.0,
+                                     heaviest if total else 0.0))
     if loose:
         log("rig: %s - %d of %d vertices ride no bone, so the model would be "
             "unrigged in Halo" % (object_data.name, loose, total))
     else:
         log("rig: %s - %s" % (object_data.name, line))
+    if over:
+        log("rig: %s - %d of %d vertices carry weights that sum to more than "
+            "one, heaviest %.3f: a point weighted past its bone is drawn past "
+            "its bone's own turn in Blender and is a fin off the shoulder"
+            % (object_data.name, over, total, heaviest))
     return line
 
 
@@ -8086,6 +8103,20 @@ def the_suit_folds_at_halo_joints(object_data, armature):
         where.append(slot)
         if len(places) <= slot:
             places.append((co.x, co.y, co.z))
+    # The sleeves touch the suit at the shoulder, and at the hip the hanging
+    # hand lies on the trouser, so a weld that ignores the bones fuses them into
+    # the cloth piece. This pass then handed a sleeve to the spine and a glove
+    # to the thigh (measured on v371: the glove read l thigh 1.00 and the whole
+    # forearm carried no arm bone at all, so the arm hung at the side through
+    # every pose). An arm point is not cloth: it is skinned along its own arm's
+    # chain after this pass, so the weld does not join through it and the cloth
+    # fold leaves it alone.
+    carried = vertex_weights(object_data)
+    is_arm = []
+    for index in range(len(mesh.vertices)):
+        ride = carried.get(index) or {}
+        leading = max(ride, key=ride.get) if ride else ""
+        is_arm.append(leading.endswith(("upperarm", "forearm", "hand")))
     parent = list(range(len(welded)))
 
     def find(index):
@@ -8095,6 +8126,8 @@ def the_suit_folds_at_halo_joints(object_data, armature):
         return index
 
     for edge in mesh.edges:
+        if is_arm[edge.vertices[0]] or is_arm[edge.vertices[1]]:
+            continue
         first, second = find(where[edge.vertices[0]]), find(where[edge.vertices[1]])
         if first != second:
             parent[second] = first
@@ -8172,7 +8205,8 @@ def the_suit_folds_at_halo_joints(object_data, armature):
         counted[root] = (whole + 1, inside + (1 if where[index] in cloth_set else 0))
     kept = {root for root, (whole, inside) in counted.items() if inside * 2 >= whole}
     verts = [index for index in range(len(mesh.vertices))
-             if shell_of(index) in kept and where[index] in cloth_set]
+             if shell_of(index) in kept and where[index] in cloth_set
+             and not is_arm[index]]
     rides = {where[index]: cloth_weights(*places[where[index]]) for index in verts}
     groups = {group.name: group for group in object_data.vertex_groups}
     bone_names = set(names.values())
@@ -8183,9 +8217,14 @@ def the_suit_folds_at_halo_joints(object_data, armature):
         if not ride:
             continue
         touched += 1
+        # Every bone the arriving weights put on the point goes: the cloth's
+        # share replaces them, it does not add to them. Removing only the bones
+        # the cloth itself names left the hand, forearm and collar weights in
+        # place (measured on v371: 1,234 cloth points summed to 2.0, and the 21
+        # the arm pass never revisited kept a chest bone on top of a collar and
+        # an upper arm - the flat fins off the shoulders at 80 degrees).
         for group in object_data.vertex_groups:
-            if group.name in bone_names:
-                group.remove([index])
+            group.remove([index])
         for name, share in ride.items():
             group = groups.get(name)
             if group is None:

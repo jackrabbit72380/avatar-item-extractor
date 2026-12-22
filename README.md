@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v370.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v371.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -670,11 +670,13 @@ suit can be built with the decal or without it.
     v343: 68.2% of the atlas changed, and the chest and neck read wrong), so no
     blend is written and the plain map is the one to bind. Since v370 that
     export route is opt-in only (`--export`): the shipped biped reads the
-    container's 256x128 layout again and both maps are written. The decal is read in the UV set whose layout its artwork
-    actually traces: the Marine's record names set 2, where it covers 9% of the
-    body's triangles, against 34% in the base map's set - so it is sampled where
-    the artwork was painted, and carried across the geometry when it really does
-    belong to another set.
+    container's 256x128 layout again and both maps are written. The decal is
+    read in the UV set its own record names when the model carries that set -
+    the Marine's names set 2, whose islands trace the decal sheet (the camo
+    tile, the badges, straps and buckles) - and is carried across the geometry
+    into the base map's set 0 to blend (v371). v370 chose the set by how much
+    alpha covered the body (9% in set 2 against 34% in set 0); that read the
+    art in set 0 and put camo across the chest plates.
 
     The `.png` is 1024x1024 and a few kilobytes; the `.tga` and `.tif` are the same
     mask at 256, because uncompressed at 1024 they are 4 MB each and 256 is what a
@@ -1087,6 +1089,111 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v371: the container's own sheets in their own UV sets, and the cloth and socket folds fixed
+
+v370 put the biped back on Halo's stock skeleton and the container's 256x128
+sheet, but four things were still wrong - and the v370 previews were posted
+without being looked at, so they showed it:
+
+  * the base map was read in UV set 1, a front projection of the whole figure
+    that v341 took for an atlas because it lay inside 0..1, not in set 0, the
+    layout the container paints its base map in. The suit sampled the wrong
+    panels;
+  * the decal was resampled in set 0 because its alpha covered more of the
+    body there (34% against 9%), which lands its artwork on the plate panels
+    (camo across the chest plates), instead of in set 2, the set its own
+    material record names and the set its islands trace (the camo tile on the
+    right, the badges, straps and buckles on the left);
+  * the cloth fold added its weights to the weights already on the point
+    instead of replacing them: 1,234 cloth points summed to 2.0, and 21 (for
+    example spine1 1.0 + l upperarm 0.541 + l clavicle 0.306) kept the chest
+    bone on top of an arm chain, which drew flat fins out of the shoulders.
+    The same pass also took in the sleeves and gloves (they touch the suit),
+    so the gloves read `l thigh 1.00` after the sums were fixed and the arms
+    hung at the side;
+  * the socket fold ran 16 units down the whole upper arm and drew the sleeve
+    as a twisted ribbon at 80 degrees of shoulder.
+
+What v371 does:
+
+  * the UVs are the container's own base-map layout: UV set 0, raw range u
+    -3.63..3.96, v -3.00..4.63 on the 256x128 sheet. Its islands sit at
+    whole-tile offsets and no triangle crosses a tile edge (0 of 4,876), so
+    the JMS writes each corner wrapped into 0..1 (u - floor(u), 14,130
+    corners stood tiles away from the tile they sample) and reads the same
+    texel;
+  * the decal is read in the set its record names when the model carries that
+    set (the Marine's is set 2), carried across the geometry into set 0 and
+    blended; `base map + decal.png` is bound in 1 material;
+  * the cloth fold removes every bone group from a cloth point before it adds
+    the cloth shares, so every point sums to 1.000 (the audit: lightest
+    1.000, heaviest 1.000, 0 points over 1.002) and no cloth point keeps a
+    chest or collar bone; arm points (leading bone upperarm, forearm or hand)
+    are left out of the cloth weld, the cloth sets and the weld's vertex
+    list (2,385 cloth points fold at Halo's own joints; 2,113 points in 709
+    pieces are skinned along their own arm's chain);
+  * the socket fold covers only the sleeve's top ring (SOCKET_HOLD 0.48,
+    SOCKET_START 2.0, SOCKET_SPAN 5.5 units down the chain: 17 points are
+    held 0.09 clear), the sleeve keeps its own arm chain below that with the
+    elbow blend, and the pads ride the upper arm whole (no fold, no blend).
+
+Measured on the v371 build:
+
+  * body `.jms` (md5 22d2d86fe9672c3387d46a2bbce661f3): 11,770 faces, 35,310
+    vertices, 3 materials, 19 nodes, 7,852 vertices with two weights;
+  * first-person arms `.jms` (md5 ceff2470cd74607d1e4ac7a35bc84567): 3,386
+    faces, 10,158 corners, 1 material, 37 nodes;
+  * collision model: 16 boxes (the pelvis box is back - the belt rides the
+    pelvis at Halo's joints), 576 points, 192 triangles, 60,955 bytes, md5
+    abacb88b0bd3b03c9adfd92bcc6f085c - the same file as v370, pinned as
+    `tools/fixtures/UNSC Marine Armor collision v370.jms`; 15 of 15 parts,
+    0.7% of the points outside every box;
+  * `tools/test_halo_skin.py`: all 13 pass. Body on arm 0, arm on body 0 (the
+    arms' own geometry is 5,316 l + 5,292 r points); each pad rides its arm
+    (0 stray points) and leaves its sleeve by 0.22; the arm's vertices carry
+    x0.83 of the arm's own travel (bar x0.50); shoulder 45/45 x1.67 0 torn,
+    80/60 x2.16 0 torn, 10/10 x1.12, 20/20 x1.26, 0 seams open, the joint
+    worst x2.73 at the thighs, no piece leaves the model (worst gap x0.81,
+    bar x2.00), rigid edges x1.0000029;
+  * `tools/test_uvw.py`: every corner w = 0 and finite, 0 of 35,310 outside
+    0..1, 0 faces on the atlas corner, zero-area UV base map 0, face 506,
+    body 0. Chest pins re-measured: 0 faces on the v352 atlas boxes (they
+    are the avatar's atlas and stay off) and 100 of 100 chest-front faces on
+    the container's own paint - 60 in the plate patch (px 93..125, rows
+    0..48; measured u 0.3682..0.4824, v 0.6348..0.9888, mean paint 0.32 0.30
+    0.22) and 40 in the inset patch (px 181..245, rows 53..101; measured u
+    0.7109..0.9512, v 0.2222..0.5781; the 6 sternum-inset faces read px
+    220..244, rows 65..99, mean paint 0.35 0.35 0.31). The v370 pin (px
+    110..136, rows 51..66) was UV set 1, the front projection;
+  * first-person arms: 0 of 10,158 corners outside 0..1, zero-area 0;
+  * shoulder gap 15,373 wide (bar 15,774) and 5,325 + 6,418 = 11,743 across
+    the shoulder boxes (bar 12,818). The wide bar is re-derived: it is the
+    stock-joint, no-fold baseline (the last stock-joint build, commit
+    5d74369, measured 15,774 there); v370's 9,877 was under it because the
+    old fold drooped the arm. The box bar stays 12,818;
+  * legs closed at every pinned height (72 and 72, the same 12 plate-rim
+    notes as v369), shoulder clearance 0.09 rest / 1.82 at 80/60 both sides,
+    mirror worst vertex 68.60 mm (bar 75);
+  * `tools/release-check.py /tmp/v371` reports "all release checks pass on
+    this build"; `tools/test_all.py` on the packed carrier exits 0 (17 of 37
+    pass, 20 skipped for want of Blender or a compiled model, none failed).
+
+Not checked here: Halo CE does not run on this machine. The in-game look
+follows from the engine's own animation rule, the deformation tests and these
+renders. At 90 degrees of shoulder out to the side the plate shell's shoulder
+opening is exposed (dark inside) and the pads tilt up with the arm; at 80
+forward / 60 elbow - the pose the shoulder-gap picture and the silhouette
+test use - the outline is closed.
+
+Renders: `docs/shots/v371-front.png`, `docs/shots/v371-back.png`,
+`docs/shots/v371-quarter.png`, `docs/shots/v371-pad-045.png`,
+`docs/shots/v371-pad-315.png`, `docs/shots/v371-chest.png`,
+`docs/shots/v371-neck.png`, `docs/shots/v371-neck-quarter.png`,
+`docs/shots/v371-neck-back.png`, `docs/shots/v371-figure-front.png`,
+`docs/shots/v371-figure-quarter.png`, `docs/shots/v371-posed-front.png`,
+`docs/shots/v371-posed-quarter.png`, `docs/shots/v371-posed-side.png`,
+`docs/shots/v371-fp-arms.png` and `docs/shots/v371-fp-arms-fist.png`.
 
 ### v370: Halo's own skeleton again, and the container's own texture
 
@@ -2841,7 +2948,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v370.bat` and
+`Extract UNSC Marine Armor Avatar-v371.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -2987,7 +3094,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v370.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v371.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -3037,9 +3144,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v370.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v371.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v370.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v371.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

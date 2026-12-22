@@ -1014,25 +1014,40 @@ def mask_bytes(mesh, batches, texture, channel, size, base_uv_set, own_uv_set=No
     return mask_from_texture(texture, size, channel)
 
 
-def decal_uv_set(batches, texture, base_uv_set):
-    """Which UV set the decal's own pixels are painted in.
+def uv_set_present(batches, uv_set):
+    """True when the model's own geometry carries this UV set at all."""
+    if uv_set is None:
+        return False
+    for batch in batches or []:
+        uvs = batch.get("uvs") or []
+        if not uvs:
+            continue
+        have = sum(1 for entry in uvs if uv_set < len(entry))
+        if have * 2 > len(uvs):
+            return True
+    return False
 
-    The same question as the tint mask's, answered the same way - by where the
-    pixels actually cover the item. A material record names the set it means to
-    sample, but the Marine armour's decal is painted in the base map's layout:
-    read in the set its record names it falls on 9% of the body's triangles,
-    against 34% in the base map's own set, and the artwork smears across the
-    panels instead of tracing them. Whichever set puts more of the item on
-    painted texels is the one the artist used.
+
+def decal_uv_set(batches, texture, base_uv_set):
+    """Which UV set the decal is read in: the set its own record names, when
+    the model carries it.
+
+    Measured on the Marine armour: its decal record names set 2, the model has
+    three UV sets, and set 2's islands trace the decal sheet exactly - the camo
+    tile on the right and the badges, straps and buckles on the left. Read in
+    the base map's set 0 the same art lands on the plate panels instead (the
+    blend that shipped on v370: camo across the chest plates). A set named by
+    the record that the model actually carries is evidence of where the art
+    was painted; how much alpha happens to fall under the triangles of
+    another set is not. A record that names a set the geometry does not have
+    falls back to the base map's set, where the art is resampled in place.
     """
     if texture is None:
         return base_uv_set
     own = texture.get("uv_set")
-    if own is None or base_uv_set is None or own == base_uv_set:
-        return own if own is not None else base_uv_set
-    here = mask_reach(batches, texture, 3, base_uv_set)
-    there = mask_reach(batches, texture, 3, own)
-    return own if there > here else base_uv_set
+    if own is None or not uv_set_present(batches, own):
+        return base_uv_set
+    return own
 
 
 def decal_layer(mesh, batches, decal, size, base_uv_set):
@@ -2162,11 +2177,12 @@ def write_report(path, stem, source, size, facts, batches, texture, tables):
                      " decal.png/.tga/.tif; the item's own %s base map.png/.tga/.tif"
                      " is left as it came"
                      % (overlay.get("slot"), stem, stem))
-        lines.append("           %d of %d texels changed; read in UV set %s, the base"
-                     " map's layout, because that is where its artwork traces the"
-                     " panels"
+        lines.append("           %d of %d texels changed; read in UV set %s, the set"
+                     " its record names, and carried across the geometry onto"
+                     " the base map's set %s, so its artwork lands where the"
+                     " base map shows the parts it was painted for"
                      % (overlay.get("changed"), overlay.get("texels"),
-                        overlay.get("uv_set")))
+                        overlay.get("uv_set"), overlay.get("base_uv_set")))
         lines.append("           Halo CE's shader_model has one colour layer, so the"
                      " game can only show the decal from the blended map: bind"
                      " %s base map + decal in the shader to get it, or %s base map"
@@ -2887,9 +2903,10 @@ def main(argv=None):
             # folder, so the plain suit and the suit with its decal sit side by
             # side wherever the item is opened, and the shader is pointed at
             # whichever of them is wanted.
-            # Which UV set it is read in is answered by its pixels, the same way
-            # the tint mask's is (decal_uv_set): the Marine's decal is painted
-            # in the base map's layout whatever its material record says.
+            # Which UV set it is read in is the set its record names
+            # (decal_uv_set): the Marine's decal is set 2, where set 2's
+            # islands trace the decal sheet's camo tile and badges, and it is
+            # carried across the geometry into the base map's set 0 to blend.
             decal = facts.get("decal_texture")
             overlay = None
             # The export's atlas is the finished colour the avatar draws, with

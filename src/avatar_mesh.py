@@ -803,27 +803,16 @@ def write_obj(path, batches, up_axis="x", material=None):
             if record.get("kind") == "texture" and record.get("id") == 1:
                 uv_index = record.get("uv_set") or 0
                 break
-        # The record can name a tiling set while the sheet is an atlas. Measured
-        # on the Marine armour: the named set runs u -3.63..3.96, and the paint's
-        # own layout is another set at 0.056..0.943. The 256x128 sheet is an
-        # atlas of panels, not a tile, so writing the tiling set repeats it
-        # seven times across the suit and the .obj opens as patchwork. When the
-        # named set lies mostly outside the sheet and another set lies wholly
-        # inside it, the inside set is the one the paint was laid out for.
-        count = max((len(entry) for entry in sets), default=0)
-        if count > 1 and sets:
-            def share(index):
-                inside = sum(1 for entry in sets
-                             if entry and index < len(entry)
-                             and -0.01 <= entry[index][0] <= 1.01
-                             and -0.01 <= entry[index][1] <= 1.01)
-                return inside / float(len(sets))
-
-            if share(uv_index) < 0.9:
-                for index in range(count):
-                    if share(index) > 0.99:
-                        uv_index = index
-                        break
+        # The named set is the one the paint was laid out for, and it is
+        # written exactly as the model stores it. Measured on the Marine
+        # armour: the base colour names set 0 (u -3.63..3.96, v -3.00..4.63),
+        # whose islands repeat across the 256x128 sheet at whole-tile offsets -
+        # no triangle crosses a tile edge (0 of 4,876), so wrapping a corner
+        # into 0..1 samples the same texel. The other set that stays inside
+        # 0..1 (set 1, 0.056..0.943) is a front projection of the whole figure
+        # that the figure's outline covers the sheet with; v341 chose it because
+        # it was 'in the sheet' and the suit drew on the wrong panels from then
+        # until v370. An in-sheet range is not evidence of an atlas.
         for entry in sets:
             u, v = entry[uv_index] if uv_index < len(entry) else (entry[0] if entry else (0.0, 0.0))
             lines.append("vt %.6f %.6f" % (u, 1.0 - v))
@@ -1175,12 +1164,21 @@ def bake_mask(batches, source, channel, size, from_set, to_set):
                 sources.append(entry[from_set])
             if len(destination) != 3:
                 continue
-            # A triangle that crosses a tile edge has to be drawn once per tile
-            # it reaches, or the part past the edge lands on the far side of
-            # the atlas: the coordinates are tiles, not 0..1, so the canvas is
-            # one tile of a repeating space.
-            for shift_u in (-1, 0, 1):
-                for shift_v in (-1, 0, 1):
+            # The canvas is one tile of a repeating space and the destination
+            # set's islands sit at whole-tile offsets (the armour's run to 4.6
+            # tiles), so the triangle is first moved by the offset of the tile
+            # its own middle stands in, then drawn at that shift and the ones
+            # either side of it so a triangle on a tile edge is covered on
+            # both sides. The source corners are interpolated as they stand -
+            # raw tiles are a continuous space, and the sample wraps - so a
+            # triangle that spans half a tile (the decal's span 0.52) keeps its
+            # span instead of being folded by a whole tile.
+            mid_u = sum(u for u, v in destination) / 3.0
+            mid_v = sum(v for u, v in destination) / 3.0
+            tile_u = -int(math.floor(mid_u))
+            tile_v = -int(math.floor(mid_v))
+            for shift_u in (tile_u - 1, tile_u, tile_u + 1):
+                for shift_v in (tile_v - 1, tile_v, tile_v + 1):
                     points = [((u + shift_u) * last, (v + shift_v) * last)
                               for u, v in destination]
                     paint_triangle(mask, size, points, sources, rgba,
@@ -1263,10 +1261,15 @@ def bake_colour(batches, source, size, from_set, to_set):
                 sources.append(entry[from_set])
             if len(destination) != 3:
                 continue
-            # The coordinates are tiles, not 0..1, so a triangle crossing a tile
-            # edge is drawn once per tile it reaches - as bake_mask does.
-            for shift_u in (-1, 0, 1):
-                for shift_v in (-1, 0, 1):
+            # The coordinates are tiles, not 0..1, so the triangle is drawn in
+            # the tile its own middle stands in and the ones beside it - as
+            # bake_mask does.
+            mid_u = sum(u for u, v in destination) / 3.0
+            mid_v = sum(v for u, v in destination) / 3.0
+            tile_u = -int(math.floor(mid_u))
+            tile_v = -int(math.floor(mid_v))
+            for shift_u in (tile_u - 1, tile_u, tile_u + 1):
+                for shift_v in (tile_v - 1, tile_v, tile_v + 1):
                     points = [((u + shift_u) * last, (v + shift_v) * last)
                               for u, v in destination]
                     paint_colour_triangle(out, covered, size, points, sources,

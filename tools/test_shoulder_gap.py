@@ -1,7 +1,7 @@
 """Measure how much background shows through the shoulder of a built model.
 
 Usage:
-    python3 tools/test_shoulder_gap.py "<blend>" [--bar 15065] [--beat] [--save out.png]
+    python3 tools/test_shoulder_gap.py "<blend>" [--bar 15774] [--beat] [--save out.png]
 
 Why this exists. The thirteen checks in tools/test_halo_skin.py all pass with the
 shoulder wide open, so a build could ship that closes nothing and every check
@@ -31,10 +31,23 @@ weighting can fill it (at rest the same box reads 1 and 0). The last build
 with the stock joints, before they were moved onto the avatar's shoulder
 (commit 5d74369), read 12,818 across both boxes; the box limit is re-derived
 from that measurement, not from the moved-joint 3,228, so a build that gives
-the stock-joint baseline back fails. v370's socket fold reads 9,882 wide and
-5,495 + 1,184 across the boxes. --beat makes both bars strict, which is what a
-release that claims to fix the shoulder must show. --bar-shoulder sets the
-shoulder limit on its own.
+the stock-joint baseline back fails.
+
+The wide limit is re-derived the same way (v371). The 15,065 it carried was
+measured on v265, when the arm joints still sat on the avatar's shoulder 5.5
+units lower and inboard; with the stock joints the arm rises to the full
+eighty degrees and the window holds the open space between the raised arm and
+the head, which no weighting closes. The stock-joint baseline - the v370 code
+with the socket fold off, same camera and pose - reads 15,774 wide. v370's own
+9,877 wide and 5,495 + 1,184 across the boxes were bought by holding the whole
+upper arm on the chest: the fold faded over 16 units, so at 80 degrees the
+sleeve bent along its length into a twisted ribbon instead of turning about
+the shoulder. v371's fold is the sleeve's top ring only (the rest of the upper
+arm rigid, the pads riding the arm whole) and reads 15,373 wide - under the
+baseline - and 5,325 + 6,418 across the boxes (11,743, under the 12,818 stock
+joint baseline). --beat makes both bars strict, which is what a release that
+claims to fix the shoulder must show. --bar-shoulder sets the shoulder limit
+on its own.
 """
 import os
 import subprocess
@@ -151,7 +164,7 @@ def inside_blender(argv):
 
 def main():
     blend = None
-    bar = 15065
+    bar = 15774
     beat = False
     shoulder_bar = 12818
     save = None
