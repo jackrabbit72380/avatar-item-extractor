@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v366.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v367.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1082,6 +1082,57 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v367: the neck reads as the reference
+
+The v366 previews showed the neck under the chin as a dark brown faceted cowl
+with a bright sloped bib below it. The head was not the cause: the built head
+already rides exactly on the export's own points (an axis swap at 52.0345
+units per metre, x -1.014, z -1.116; worst residual 0.000 units over the 420
+points that are the head alone), and the neck mesh was unchanged since v354.
+The defect was the ported neck patch - the avatar's body band between the jaw
+and the collar. Its 25 points did not land where `MyAvatar_arms_down.glb`
+draws them: measured on v366, its bottom ring stood 1.6 units in front of the
+reference and its top edge 1.1 units low, so the front wall leaned back as a
+bright sloped bib whose side wings stood in front of the jaw's dark underside
+and let the underside show through the middle as a funnel.
+
+Relative to the head the export draws a vertical wall at x 0.38 filling the
+collar's opening from z 55.5 to 58.5, its top edge behind the jaw and the
+collar's front lip in front of it. `the_neck_reads_as_the_reference()` is new
+and puts the patch back on the export's own points through the head's own fit
+to that export (one axis swap and one scale, fitted on the head-only points).
+Each patch point's port reference (`port_mesh`, `port_point`) says which
+export point it is; 8 of the 25 points are shared with the head's underside
+and land on the export's own shared points, so both sides go back to where
+the reference draws them. It moves the 25 points by up to 2.32 units. Skin,
+weights (`bip01 head` 1.0) and UVs (the body sheet's flat skin) are not
+touched. The patch's lowest point is also the head's lowest point, which
+sets the head collision box's floor and the spine1 box's top: it holds its
+old height (55.0837, 0.7 mm above the export's own point), so the pinned
+collision file stays byte for byte the same.
+
+Measured on the v367 build: 5,890 polygons in the `.blend` (5,819 triangles,
+71 n-gons) and 5,180 vertices - the same as v366. 11,904 faces, 35,712
+corners, 3 materials, 19 nodes in `UNSC Marine Armor superhigh.jms` (md5
+97590ade8c1953061e9198f08df1778a); `tools/test_uvw.py` passes on it (every
+corner w = 0 and finite; 0 of 35,712 corners outside 0..1; 0 faces on the
+atlas corner; zero-area UV triangles: base map 0, face 506, body 0; the chest
+pins stay 12 grey / 6 olive / 10 fan). The first-person arms' `.jms` (md5
+d57cf3ece598ddc4f61f969325df5429): 3,386 faces, 10,158 corners, zero-area UV
+0, and `tools/test_uvw.py` passes on it. The collision model is the pinned
+file (15 boxes, 540 points, 180 triangles, 57,285 bytes; md5
+120e60df4e1b4c635ad6a3eaa3b56504). `tools/release-check.py /tmp/v367`
+reports "all release checks pass on this build": shoulder gap 4,369 clear
+pixels (bar 15,065), both legs closed at every height (72 and 72), shoulder
+clearance 0.09 at rest and 0.20 at 80/60, mirror worst vertex 68.60 mm
+against the 75 mm bar.
+
+Renders: `docs/shots/v367-front.png`, `docs/shots/v367-quarter.png`,
+`docs/shots/v367-figure-front.png`, `docs/shots/v367-pad-045.png`,
+`docs/shots/v367-pad-315.png`, `docs/shots/v367-chest.png`,
+`docs/shots/v367-neck.png`, `docs/shots/v367-neck-quarter.png` and
+`docs/shots/v367-neck-back.png`.
 
 ### v366: the little buttons read round
 
@@ -2549,7 +2600,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v366.bat` and
+`Extract UNSC Marine Armor Avatar-v367.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -2695,7 +2746,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v366.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v367.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -2745,9 +2796,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v366.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v367.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v366.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v367.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

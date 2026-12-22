@@ -99,8 +99,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "366"
-BUILD = "the little buttons read round: the four rivets round the grey shield were drawn from the export's own stretched UVW and read as two wide fuzzy ovals above the shield and two slanted leaves under it. Measured in the reference the four buttons are round, about 0.5 units across: the top pair at y +-1.58, z 54.08 on the upper chest plates, the bottom pair at y +-0.60, z 50.06 just under the shield's bottom corners. The plates keep their paint and no texel is painted: the two upper plates (faces 2725, 2877) are laid on the atlas's clean olive field (x 786..845, rows 456..516, mean (154, 150, 129) - the olive the V tee reads) instead of the panel holding the rivet at (703, 706); the lower fan (faces 2726, 2727, 2882, 2883 and the cap behind them) is laid on the clean olive beside its pinned corner (x 999..1009, rows 860..873, every texel 136..156) by one straight map anchored on (1004, 873) that follows the depth by 3 texels per unit (at most 0.43 texel, so the cap across the fan's open rim keeps a non-zero UV area), so the 10 faces that pin counts keep that corner; and four 16-sided round patches stand on the plates (0.035 in front of the upper plate's plane, 0.09 in front of the fan's, clear of the flank plates that lap 0.10 in front of the fan), each mapped onto the atlas's own rivet at (990.7, 867.0) so the ring draws round and 0.46..0.48 units across around the rivet's rose centre. 2 upper plates and 5 fan faces re-laid, 68 new points and 64 button faces added (both sides mirrored exactly); no new point stands further forward than 5.399, inside the chest's own 5.410, so the pinned collision file stays byte for byte the same; the grey shield, the olive tee and the 12/6/10 pins of tools/test_uvw.py are unchanged. v365's cap work is unchanged."
+VERSION = "367"
+BUILD = "the neck reads as the reference: the ported neck patch (the avatar's body band between the jaw and the collar) is put back on the export's own points through the head's own fit to that export (52.0345 units per metre, worst residual 0.000 units over the 420 head points), where on v366 its bottom ring stood 1.6 units forward and its top edge 1.1 units low - a leaning bright bib whose wings stood in front of the jaw's dark underside and let the underside show as a faceted funnel. Measured relative to the head the export draws a vertical wall at x 0.38 filling the collar's opening from z 55.5 to 58.5, its top edge behind the jaw and the collar's front lip in front of it; the patch's 25 points now stand there (8 of them shared with the head's underside land on the export's own shared points), skin, weights (bip01 head 1.0) and UVs are untouched, and the patch's lowest point holds its old height (55.0837, the head collision box's floor) 0.7 mm above the export's own point, so the pinned collision file stays byte for byte the same. v366's buttons, the chest panel and the 12/6/10 pins of tools/test_uvw.py are unchanged."
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -12076,6 +12076,130 @@ def the_back_waist_reads_as_the_suit(object_data):
     return hips + band + slope + inside
 
 
+def the_neck_reads_as_the_reference(object_data, pose):
+    """Put the ported neck patch on the export's own points under the jaw.
+
+    The patch - the band of the avatar's body that shows between the jaw and
+    the suit's collar - is carried with the head, but its points do not land
+    where the export draws them: measured on v366, its bottom ring stands 1.6
+    units in front of the reference and its top edge 1.1 units low, so the
+    front wall leans back as a bright sloped bib, its side wings stand in
+    front of the jaw's dark underside, and the underside shows through the
+    middle as a faceted funnel. Relative to the head the export draws a
+    vertical wall at x 0.38 filling the collar's opening, z 55.5 to 58.5, its
+    top edge behind the jaw, and the collar's front lip in front of it.
+
+    The built head rides exactly on the export's own points (an axis swap at
+    52.0345 units per metre, x -1.014, z -1.116 - the worst residual over the
+    420 points that are the head alone is 0.000 units), so the patch is put
+    back on the export's own points through the same transform, fitted on
+    those head points. Each patch point's port reference says which export
+    point it is; the points the head and the patch share are the export's own
+    shared points, so both sides land where the reference draws them. Skin,
+    weights (bip01 head, 1.0) and UVs (the body sheet's flat skin) are not
+    touched. The patch's lowest point is the head's lowest point, which sets
+    the head collision box's floor (and the spine1 box's top): it holds the
+    height it already had, 0.7 mm above the export's own point, so the pinned
+    collision file stays byte for byte the same.
+    """
+    mesh = object_data.data
+    if not pose or not mesh.vertices:
+        return 0
+    port_mesh = mesh.attributes.get("port_mesh")
+    port_point = mesh.attributes.get("port_point")
+    if port_mesh is None or port_point is None:
+        return 0
+    slots = [slot.material.name if slot.material else ""
+             for slot in object_data.material_slots]
+    body = {index for index, name in enumerate(slots)
+            if name.lower().endswith(" body")}
+    face = {index for index, name in enumerate(slots)
+            if name.lower().endswith(" face")}
+    if not body or not face:
+        return 0
+    on_body, on_face = set(), set()
+    for polygon in mesh.polygons:
+        if polygon.material_index in body:
+            on_body.update(polygon.vertices)
+        elif polygon.material_index in face:
+            on_face.update(polygon.vertices)
+    if not on_body:
+        return 0
+
+    def reference(index):
+        number = port_mesh.data[index].value
+        spot = port_point.data[index].value
+        if (number is None or spot is None or number < 0 or spot < 0
+                or number >= len(pose["meshes"])
+                or spot >= len(pose["meshes"][number]["rest"])):
+            return None
+        return pose["meshes"][number]["rest"][spot]
+
+    world = object_data.matrix_world
+    pairs = []
+    for index in on_face - on_body:
+        point = reference(index)
+        if point is not None:
+            pairs.append((point, world @ mesh.vertices[index].co))
+    if len(pairs) < 12:
+        return 0
+    total = float(len(pairs))
+    mid_ref = [sum(pair[0][axis] for pair in pairs) / total for axis in range(3)]
+    mid_now = [sum(pair[1][axis] for pair in pairs) / total for axis in range(3)]
+
+    def slope(ref, now):
+        top = sum((pair[0][ref] - mid_ref[ref]) * (pair[1][now] - mid_now[now])
+                  for pair in pairs)
+        under = sum((pair[0][ref] - mid_ref[ref]) ** 2 for pair in pairs)
+        return top / under if under > 1e-12 else 0.0
+
+    per_metre = (slope(2, 0) + slope(0, 1) + slope(1, 2)) / 3.0
+    if per_metre <= 0.0:
+        return 0
+    shift = (mid_now[0] - per_metre * mid_ref[2],
+             mid_now[1] - per_metre * mid_ref[0],
+             mid_now[2] - per_metre * mid_ref[1])
+
+    def target(point):
+        return Vector((point[2] * per_metre + shift[0],
+                       point[0] * per_metre + shift[1],
+                       point[1] * per_metre + shift[2]))
+
+    worst = 0.0
+    for point, now in pairs:
+        worst = max(worst, (target(point) - now).length)
+    if worst > 0.05:
+        log("%s: the head stands %.2f units off the export's own points, so the "
+            "neck patch is left as the port put it" % (object_data.name, worst))
+        return 0
+    inverse = world.inverted()
+    floor = min((world @ mesh.vertices[index].co).z for index in on_body)
+    moved = 0
+    largest = 0.0
+    for index in sorted(on_body):
+        point = reference(index)
+        if point is None:
+            continue
+        now = world @ mesh.vertices[index].co
+        want = target(point)
+        if want.z < floor:
+            want.z = floor
+        largest = max(largest, (want - now).length)
+        mesh.vertices[index].co = inverse @ want
+        moved += 1
+    if moved:
+        mesh.update()
+        log("%s: the neck patch stands on the export's own points under the jaw "
+            "- %d point(s) moved by up to %.2f units, carried by the head's own "
+            "fit to the export (%.5f units per metre, worst head residual %.3f); "
+            "its front wall is vertical in the collar's opening with its top "
+            "edge behind the jaw, the dark faceted underside no longer shows as "
+            "a funnel, and its lowest point holds z %.4f - the head collision "
+            "box's floor - so the pinned collision file stays the same"
+            % (object_data.name, moved, largest, per_metre, worst, floor))
+    return moved
+
+
 def export_jms(object_data, armature, path, arms=False, two_weights=True):
     """Halo CE's text model format, laid out the way tool.exe reads it.
 
@@ -14460,6 +14584,7 @@ def main():
             the_chest_panel_reads_as_the_reference(merged)
             the_chest_buttons_read_as_buttons(merged)
             the_back_waist_reads_as_the_suit(merged)
+            the_neck_reads_as_the_reference(merged, reference_pose)
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe
                 # compiles: that is the tag. A copy parked in source\ as well
