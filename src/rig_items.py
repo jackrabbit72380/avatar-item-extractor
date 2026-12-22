@@ -99,14 +99,12 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "373"
-BUILD = ("keep the sternum shield on the plain grey inside the container sheet's grey "
-         "window: since the UVs moved to the container sheet the shield read the "
-         "window's dark frame, shaded rows and diagonal crease and drew as a torn, "
-         "creased grey patch. The shield's faces are laid on the window's clean "
-         "grey block (px 232..245, rows 66..88) by one affine step that keeps "
-         "their layout, the read the export atlas gave the shield; the arms stay "
-         "on Halo's shoulder joint")
+VERSION = "374"
+BUILD = ("close the shoulder seam at 90 degrees: the sleeve's mouth ring slides 1.6 "
+         "units further up Halo's upper-arm bone so its inboard rim overlaps the "
+         "chest's shoulder edge when the arm is straight out, instead of leaving "
+         "a wedge of background between sleeve and chest; the sternum shield stays "
+         "on the window's clean grey block")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -3787,6 +3785,16 @@ def the_seam_folds_at_the_shoulder(object_data, points, spans, when):
 # elbow, so the forearm, the glove and the body keep the reference's places.
 ARM_HANG_LIFT = 2.4
 ARM_HANG_FULL = 4.0
+# The mouth ring itself stands 3.8 to 4.9 units down the bone in the reference,
+# so the common lift leaves it 1.4 to 2.7 down. Held 0.48 toward the chest, its
+# inboard rim then stops about 0.6 units short of the chest's shoulder edge at
+# 90 degrees of shoulder and the background shows as a thin wedge between
+# sleeve and chest in the front view. So the ring slides ARM_HANG_COLLAR further
+# up: whole to ARM_HANG_COLLAR_FULL units down and nothing by
+# ARM_HANG_COLLAR_FADE, which lands the ring 0.2 above to 0.9 below the joint.
+ARM_HANG_COLLAR = 1.6
+ARM_HANG_COLLAR_FULL = 5.0
+ARM_HANG_COLLAR_FADE = 8.5
 
 
 def the_arm_hangs_on_halo_joints(object_data, armature, authored=None):
@@ -3807,10 +3815,12 @@ def the_arm_hangs_on_halo_joints(object_data, armature, authored=None):
     the pad rides the bone whole - one displacement for all of a pad's points,
     taken at its own middle, so no plate changes shape. The slide is whole for
     the first ARM_HANG_FULL units down the bone and fades to nothing at the
-    elbow. Measured on the built mesh: 81 sleeve points and one pad (99/107
-    points) per side move; the mouth ring goes 2.4 units up to the joint, the
-    pad 2.27 left and 2.35 right; the sleeve edges that carry the slide stretch
-    at most x1.21.
+    elbow. The mouth ring itself (3.8 to 4.9 units down) then takes a further
+    ARM_HANG_COLLAR up the bone, fading out by ARM_HANG_COLLAR_FADE, so its
+    inboard rim overlaps the chest's shoulder edge at 90 degrees of shoulder
+    as well as at rest. Measured on the built mesh: 81 sleeve points and one
+    pad (99/107 points) per side move; the mouth ring lands on the joint and
+    the pad rides it.
 
     ``authored`` is the shape audit's list of where each point is meant to
     stand; the moved points are written there too, so the audit measures the
@@ -3881,7 +3891,10 @@ def the_arm_hangs_on_halo_joints(object_data, armature, authored=None):
             weight = 1.0 - smooth(along, ARM_HANG_FULL, length)
             if weight <= 0.0:
                 continue
-            local = back @ (-axis * (ARM_HANG_LIFT * weight))
+            slide = ARM_HANG_LIFT * weight
+            slide += ARM_HANG_COLLAR * (1.0 - smooth(along, ARM_HANG_COLLAR_FULL,
+                                                     ARM_HANG_COLLAR_FADE))
+            local = back @ (-axis * slide)
             vertex.co = vertex.co + local
             if authored is not None and index < len(authored):
                 authored[index] = tuple(a + b for a, b in
@@ -13192,13 +13205,15 @@ def collision_boxes(object_data, armature, index_of):
         for first in range(len(boxes)):
             for second in range(first + 1, len(boxes)):
                 one, two = boxes[first], boxes[second]
-                spans = [min(one[2][axis], two[2][axis])
-                         - max(one[1][axis], two[1][axis]) for axis in range(3)]
-                if min(spans) <= 0.0:
+                # Not ``spans``: that name is the dict of each node's own
+                # extent, and the put-back loop below reads it (v374).
+                room = [min(one[2][axis], two[2][axis])
+                        - max(one[1][axis], two[1][axis]) for axis in range(3)]
+                if min(room) <= 0.0:
                     continue
                 volume = 1.0
-                for span in spans:
-                    volume *= span
+                for side in room:
+                    volume *= side
                 pairs.append((volume, first, second))
         pairs.sort()
         for _volume, first, second in pairs:
@@ -13259,6 +13274,21 @@ def collision_boxes(object_data, armature, index_of):
     # points in it was not enough on its own - measured, 1.8% of the model still
     # stood outside every box (bar 1%), every point of it in a sliver a cut had
     # taken off a box that was thin there.
+    #
+    # A face stands in front of a box only when it is on the far side of it
+    # (v374). The list used to take every box overlapping the other two axes,
+    # including one standing wholly behind: the right arm's boxes (y -12..-7)
+    # would then cap the waist box's left face (5.53 instead of 6.00) and the
+    # waist lose its flanks. Only boxes ahead of the high face, and behind the
+    # low face, count now.
+    #
+    # This loop never ran before v374. The split loop above reused the name
+    # ``spans`` for a list of three overlap lengths, so ``spans`` here was that
+    # list and ``node not in spans`` was always true: every box kept the size
+    # its cuts gave it. Renaming the split's list (``room``) brings the pass to
+    # life: the waist box regains its flanks (y -6.95..6.00 against -6.35..5.53
+    # cut), the upper-arm boxes their tops, and the share of the model standing
+    # outside every box drops from 1.08% to 0.63% (bar 1%).
     for _ in range(40):
         for box in boxes:
             node, low, high = box
@@ -13270,8 +13300,10 @@ def collision_boxes(object_data, armature, index_of):
                           and all(min(high[a], other[2][a])
                                   > max(low[a], other[1][a])
                                   for a in range(3) if a != axis)]
-                ahead = [other[1][axis] for other in others]
-                behind = [other[2][axis] for other in others]
+                ahead = [other[1][axis] for other in others
+                         if other[1][axis] > high[axis]]
+                behind = [other[2][axis] for other in others
+                          if other[2][axis] < low[axis]]
                 want = own_high[axis] + COLLISION_SKIN
                 if ahead:
                     want = min(want, min(ahead) - COLLISION_SKIN / 2.0)

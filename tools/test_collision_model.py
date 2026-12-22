@@ -28,7 +28,15 @@ What is asserted, and only the last one depends on a stored file:
     Halo's own shoulder joint, so the upper-arm boxes grow with them: the
     overlap splitter settles the smallest overlaps first (the old box order
     raised the head box's floor to 56.9 and left 2.42% of the model outside
-    every box) and the build reads 0.9% outside every box.
+    every box) and the build reads 0.9% outside every box. v374 slides the
+    sleeve's mouth further up the bone; that build left 1.08% outside and
+    exposed that the put-back pass had never run - its ``spans`` name was
+    reused by the split loop for a list of three overlap lengths, so every box
+    kept the size its cuts gave it. With the name fixed and a face standing in
+    front counted only when it is ahead of the box (the right arm's boxes had
+    also capped the waist box's left face), the waist and the arm boxes regain
+    what the cuts took: 0.63% of the points stand outside every box, and the
+    file is pinned as v374.
   * the named parts of a body that must be solid each have their own box, read
     from the file's own node block.
   * the file is byte for byte the one pinned in tools/fixtures. A difference is
@@ -39,7 +47,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v372.jms")
+FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v374.jms")
 
 # The parts of a body a shot has to stop at, by the node that carries them. The
 # collar bones are not here: the armour has no plate of its own there, and a box

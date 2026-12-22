@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v373.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v374.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1089,6 +1089,74 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v374: the sleeve's mouth closes on the chest's shoulder edge at 90 degrees
+
+v372 hung each arm's shoulder end on Halo's own shoulder joint, but the front
+view with the arm straight out (90 of shoulder, 90 of elbow) still showed a
+thin wedge of background between the sleeve's mouth and the chest plate's
+shoulder edge: the mouth ring, held 0.48 toward the chest, stopped about 0.6
+units short of the edge (the sleeve's inboard rim at 8.8, the chest's shoulder
+edge at 8.1). The posed previews of v372 and v373 carried that gap.
+
+`the_arm_hangs_on_halo_joints` now slides the sleeve's mouth ring a further
+1.6 units up Halo's upper-arm bone (`ARM_HANG_COLLAR`: whole to 5.0 units down
+the bone, fading out by 8.5, so the forearm, the glove and the body keep their
+places and the pad is untouched). The skinning pass runs after the lift and
+measures every point's place from its position, so the ring lands 0.2 units
+above to 0.9 below the joint and keeps the arm bone as its larger share (0.52
+upper arm / 0.48 spine1 at the mouth; body on arm still 0 / 0). At 90/90 the
+rim now stands inside the chest's shoulder edge and the sleeve meets the chest
+in the front view. At rest the sleeve sits no higher than v372's lift already
+put it (the same slack behind the pad); the 80/60 seam measures are unchanged
+and the 80/60 stretch fell to x1.93 from x2.17.
+
+The collar also carried the upper-arm collision boxes inboard, and that
+exposed a fault in `collision_boxes`: the pass that puts back what the overlap
+cuts took had never run. It read `spans`, the name the split loop above used
+for a list of three overlap lengths, so `node not in spans` was always true
+and every box kept the size its cuts gave it. With the split loop's list
+renamed `room`, and a face counted as standing in front of a box only when it
+is ahead of it (the right arm's boxes had also capped the waist box's left
+face), the waist box regains its flanks (y -6.95..6.00 against -6.35..5.53
+cut) and the upper-arm boxes their tops; 0.63% of the model's points stand
+outside every box, against 1.08% before the fix (bar 1%). The collision file
+is pinned as `tools/fixtures/UNSC Marine Armor collision v374.jms`.
+
+The v373 sternum shield fix is untouched: the shield's 16 triangles stay on
+the window's clean grey block, the chest 100 of 100.
+
+Measured on the v374 build:
+
+  * body `.jms` (md5 6cf385d83d430925461e5147c17e9ff6): 11,770 faces, 35,310
+    corners, 3 materials, node checksum 1828349080;
+  * first-person arms `.jms` (md5 ceff2470cd74607d1e4ac7a35bc84567, unchanged);
+  * collision model md5 cdef132cea6aea36458bb255c353330f (v374, pinned: 16
+    boxes, 576 points, 192 triangles, 60,955 bytes; 0.6% of the points stand
+    outside every box);
+  * `tools/test_halo_skin.py`: all 13 pass - body on arm 0 / 0, pads 0 stray,
+    45/45 x1.67, 80/60 x1.93 (x2.17 in v373), rigid x1.0000029, joint worst
+    x2.73, arm travel x0.83, worst gap x0.84;
+  * `tools/test_uvw.py`: every corner w = 0, finite, on 0..1 (0 of 35,310
+    outside), 0 faces on the atlas corner, zero-area 0 / 506 / 0; chest 100 of
+    100 (60 plate + 40 inset); the shield 16 of 16 triangles inside px
+    232..245, rows 66..88; first-person arms 0 of 10,158 outside, zero-area 0;
+  * shoulder gap 8,656 wide (bar 15,774), 2,032 + 3,403 = 5,435 in the boxes
+    (bar 12,818); clearance 0.09 rest / 0.93 at 80/60; legs 72 and 72 closed;
+    mirror 68.60 mm (bar 75);
+  * `tools/release-check.py /tmp/v374`: all release checks pass on this build;
+    `tools/test_all.py` on the packed carrier exits 0.
+
+Not checked here: Halo CE does not run on this machine.
+
+Renders: `docs/shots/v374-front.png`, `docs/shots/v374-back.png`,
+`docs/shots/v374-quarter.png`, `docs/shots/v374-chest.png`,
+`docs/shots/v374-pad-045.png`, `docs/shots/v374-pad-315.png`,
+`docs/shots/v374-figure-front.png`, `docs/shots/v374-figure-quarter.png`,
+`docs/shots/v374-posed-front.png`, `docs/shots/v374-posed-quarter.png`,
+`docs/shots/v374-posed-side.png`, `docs/shots/v374-fp-arms.png` and
+`docs/shots/v374-fp-arms-fist.png` (the first-person arms are unchanged from
+v373, so those two pictures are v373's).
 
 ### v373: the sternum shield reads the container sheet's plain grey again
 
@@ -3093,7 +3161,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v373.bat` and
+`Extract UNSC Marine Armor Avatar-v374.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -3239,7 +3307,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v373.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v374.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -3289,9 +3357,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v373.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v374.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v373.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v374.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it
