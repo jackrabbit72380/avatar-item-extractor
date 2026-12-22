@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v365.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v366.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1082,6 +1082,73 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v366: the little buttons read round
+
+The v365 chest close-up showed four stretched marks round the grey shield:
+two wide dark ovals above its top corners and two slanted dark leaves under
+its bottom corners. They were the export's own rivets, drawn through the
+plates' UVW. Each chest plate is laid on a small atlas panel that carries a
+rivet in a corner:
+
+* the upper plates (faces 2725 and 2877) take x 698..723, rows 652..717, a
+  25 by 64 texel rect that holds a 6 by 11 texel rivet at (703, 706) in its
+  outer top corner. The rivet is sheared and drawn 0.64 by 0.44 units at
+  y +-1.60, z 54.18.
+* the lower fan (faces 2726, 2727, 2882, 2883 and the cap behind them across
+  the fan's open rim) takes x 983..1008, rows 857..892, a 25 by 35 texel
+  rect that holds a 12 by 17 texel rivet at (990, 867) in its top left
+  corner. The rivet is stretched 3.3 to 1 and drawn as two slanted leaves
+  under the shield at y +-0.30..0.86, z 49.83..50.35.
+
+In `docs/shots/v324-reference.png` the four buttons are round and about 0.5
+units across: the top pair at y +-1.58, z 54.08 (ring 8.5 px = 0.55 units at
+the reference's 15.3 px per unit), the bottom pair just under the shield's
+bottom corners at y +-0.60, z 50.06 (ring 8 px = 0.52 units). No texel is
+painted. `the_chest_buttons_read_as_buttons()` is new and does three things:
+
+* the upper plates are laid on the atlas's clean olive field (x 786..845,
+  rows 456..516: every texel 133..168, mean (154, 150, 129), the same olive
+  the V tee reads), in the rect's own layout: outer corner (797, 515), apex
+  (821.54, 515), rim (797, 458). The old stretched rivet is no longer drawn.
+* the lower fan and the cap behind it are laid on the clean olive right
+  beside their pinned corner - x 999..1009, rows 860..873, every texel
+  136..156 - by one straight map anchored on the pinned corner (1004, 873):
+  `x_px = 1004 + 4.9 y` and `row = 873 - 19 (50.45 - z) + 3 (5.360 - x)`, so
+  the pinned corner stays on 10 faces. The small depth term keeps the cap's
+  triangle over its three corners on z 50.45 off a single atlas row (zero UV
+  area); it moves any corner by at most 0.43 texel, still on the clean olive.
+* four 16-sided round patches are added, two per side, mirrored exactly in
+  y: radius 0.285 on the upper plates and 0.27 on the fan. They stand on
+  their plates: 0.035 in front of the upper plate's plane and 0.09 in front
+  of the fan's (the flank plates lap 0.10 in front of the fan along its
+  outer edge, so the bottom pair clears them). Each takes the skin weights
+  of the nearest chest vertex (`bip01 spine1` 1.0), material 0 and smooth
+  shading, and is mapped onto the atlas's own lower rivet at (990.7, 867.0)
+  with half-extents 7.1 by 9.5 texels: the ring (6.0 by 8.0 texels) fills
+  0.844 of the patch radius both ways and draws round, 0.46..0.48 units
+  across, around the rivet's own rose centre. The new points reach x 5.3985
+  at most, inside the chest's own 5.410, so the pinned collision file is
+  unchanged.
+
+Measured on the v366 build: 5,890 polygons in the `.blend` (5,819 triangles,
+71 n-gons) and 5,180 vertices (68 added). 11,904 faces, 35,712 corners, 3
+materials, 19 nodes in `UNSC Marine Armor superhigh.jms` (md5
+6aa0f47a0450cb0ed9ac6d0e3e2283c0); `tools/test_uvw.py` passes on it (every
+corner w = 0 and finite; 0 of 35,712 corners outside 0..1; 0 faces on the
+atlas corner; zero-area UV triangles: base map 0, face 506, body 0; the chest
+pins stay 12 grey / 6 olive / 10 fan). The first-person arms' `.jms` (md5
+d57cf3ece598ddc4f61f969325df5429): 3,386 faces, 10,158 corners, zero-area UV
+0, and `tools/test_uvw.py` passes on it. The collision model is the pinned
+file (15 boxes, 540 points, 180 triangles, 57,285 bytes).
+`tools/release-check.py /tmp/v366` reports "all release checks pass on this
+build": shoulder gap 4,310 clear pixels (bar 15,065), both legs closed at
+every height (72 and 72), shoulder clearance 0.09 at rest and 0.20 at 80/60,
+mirror worst vertex 68.60 mm against the 75 mm bar.
+
+Renders: `docs/shots/v366-front.png`, `docs/shots/v366-quarter.png`,
+`docs/shots/v366-pad-045.png`, `docs/shots/v366-pad-315.png` and
+`docs/shots/v366-chest.png`.
 
 ### v365: no cap over a painted opening
 
@@ -2482,7 +2549,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v365.bat` and
+`Extract UNSC Marine Armor Avatar-v366.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -2628,7 +2695,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v365.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v366.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -2678,9 +2745,9 @@ records every number either half measured.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v365.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v366.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v365.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v366.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

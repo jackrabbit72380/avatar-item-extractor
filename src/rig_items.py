@@ -99,8 +99,8 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "365"
-BUILD = "no cap over a painted opening: the shoulder pads and the chest centre read their own plates. The v364 previews still showed flat patches over both shoulder pads and a pale grey sliver under the shield, and v362..v364 could not fix them, because those \"plates\" were not the export's: they were the n-gon caps that close_borders() lays across every open rim, laid out from a neighbour by fill_flat_uvs() and standing in front of the painted plates the export already carries. Measured on the v365 build, 182 border rings come back to their start: 93 of them lid a painted opening (0.80 or more of their interior rays hit other geometry within 0.06 m on one side, and the faces they find are not the rim's own sheet) - both shoulder pads' fronts among them - and those caps are no longer made. 54 rings lie on their own rim's sheet (the rim's own faces lie within 0.70 mm of the cap and cover 0.30 or more of its rays, or 0.80 where other paint covers the opening too): their caps stay and take each corner's texture coordinate from the rim's faces, so the fan's back and the belly plate's back draw their own paint and the pinned fan corner stays on 10 faces. 35 rims over open tubes keep the plain cap they had; 22 rims that already carry a face are left as they are. 67 caps are added and 13 faces are laid out from a neighbour (was 32). v362..v364's cap repaints (the_shoulder_pads_read_their_plates, the_chest_centre_keeps_off_the_cutouts) are removed with them. No texel is painted; the grey shield, the olive tee and every pin of tools/test_uvw.py are unchanged."
+VERSION = "366"
+BUILD = "the little buttons read round: the four rivets round the grey shield were drawn from the export's own stretched UVW and read as two wide fuzzy ovals above the shield and two slanted leaves under it. Measured in the reference the four buttons are round, about 0.5 units across: the top pair at y +-1.58, z 54.08 on the upper chest plates, the bottom pair at y +-0.60, z 50.06 just under the shield's bottom corners. The plates keep their paint and no texel is painted: the two upper plates (faces 2725, 2877) are laid on the atlas's clean olive field (x 786..845, rows 456..516, mean (154, 150, 129) - the olive the V tee reads) instead of the panel holding the rivet at (703, 706); the lower fan (faces 2726, 2727, 2882, 2883 and the cap behind them) is laid on the clean olive beside its pinned corner (x 999..1009, rows 860..873, every texel 136..156) by one straight map anchored on (1004, 873) that follows the depth by 3 texels per unit (at most 0.43 texel, so the cap across the fan's open rim keeps a non-zero UV area), so the 10 faces that pin counts keep that corner; and four 16-sided round patches stand on the plates (0.035 in front of the upper plate's plane, 0.09 in front of the fan's, clear of the flank plates that lap 0.10 in front of the fan), each mapped onto the atlas's own rivet at (990.7, 867.0) so the ring draws round and 0.46..0.48 units across around the rivet's rose centre. 2 upper plates and 5 fan faces re-laid, 68 new points and 64 button faces added (both sides mirrored exactly); no new point stands further forward than 5.399, inside the chest's own 5.410, so the pinned collision file stays byte for byte the same; the grey shield, the olive tee and the 12/6/10 pins of tools/test_uvw.py are unchanged. v365's cap work is unchanged."
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -11684,6 +11684,231 @@ def the_chest_panel_reads_as_the_reference(object_data):
     return len(corners)
 
 
+# The four little round buttons the reference draws round the grey shield: two
+# above its top corners on the upper chest plates, two just under its bottom
+# corners on the lower plate. The export lays each whole plate on one small
+# atlas panel that carries a rivet in a corner - the upper plates (faces 2725
+# and 2877) on x 698..723, rows 652..717, a 25 by 64 texel rect that holds the
+# 6 by 11 texel rivet at (703, 706) in its outer top corner, and the lower fan
+# (faces 2726, 2727, 2882, 2883 and the cap behind them) on x 983..1008, rows
+# 857..892, a 25 by 35 texel rect that holds the 12 by 17 texel rivet at
+# (990, 867) in its top left corner. Each rivet is therefore drawn sheared and
+# stretched across half a unit or more - the top pair as two wide fuzzy ovals
+# (0.64 by 0.44 units), the bottom pair as two slanted leaves - while the
+# reference draws all four round, about 0.5 units across: the top pair at
+# y +-1.58, z 54.08 on the upper plates, the bottom pair just under the
+# shield's bottom corners at y +-0.60, z 50.06 on the lower plate. No texel is
+# painted; the plates keep their paint and the buttons are made where they are
+# read:
+#
+# * the upper plates are laid on the atlas's clean olive field (x 786..845,
+#   rows 456..516: every texel 133..168, mean (154, 150, 129), the same olive
+#   the V tee reads), in the rect's own layout, so the old stretched rivet is
+#   no longer drawn beside the new button;
+# * the lower fan is laid on the clean olive right beside its pinned corner -
+#   x 999..1009, rows 860..873, every texel 136..156 - by one straight map
+#   anchored on the pinned corner (1004, 873), so the 10 faces that pin counts
+#   keep that corner and draw clean olive. The map also follows the depth
+#   (5.360 - x) by 3 texels per unit: the cap across the fan's open rim has
+#   three corners on z 50.45, and without that term a triangle of it would
+#   lie flat on one atlas row (zero UV area, which the liners bar); the term
+#   moves those rows by at most 0.43 texel, still on the clean olive;
+# * each button is a 16-sided round patch standing on its plate, mapped onto
+#   the atlas's own lower rivet at (990.7, 867.0): the ellipse's half-width
+#   7.1 and half-height 9.5 texels put the ring (6.0 by 8.0 texels) at 0.844
+#   of the patch radius both ways, so the ring draws round and 0.46..0.48
+#   units across around the rivet's own rose centre. The top pair stands 0.035
+#   in front of the upper plate's plane; the bottom pair stands 0.09 in front
+#   of the fan's, clear of the flank plates that lap 0.10 in front of the fan
+#   along its outer edge, and no new point stands further forward than 5.399,
+#   inside the chest's own 5.410, so the pinned collision boxes stay the same.
+BUTTON_TOP_Y = 1.58
+BUTTON_TOP_Z = 54.08
+BUTTON_TOP_RADIUS = 0.285
+BUTTON_TOP_FRONT = 0.035
+BUTTON_LOW_Y = 0.60
+BUTTON_LOW_Z = 50.06
+BUTTON_LOW_RADIUS = 0.27
+BUTTON_LOW_FRONT = 0.09
+BUTTON_SIDES = 16
+BUTTON_RIVET_X = 990.7
+BUTTON_RIVET_ROW = 867.0
+BUTTON_RIVET_HALF_U = 7.1
+BUTTON_RIVET_HALF_V = 9.5
+PLATE_OLIVE_LEFT = 797.0
+PLATE_OLIVE_RIGHT = 821.54
+PLATE_OLIVE_ROW_TOP = 458.0
+PLATE_OLIVE_ROW_BOTTOM = 515.0
+FAN_OLIVE_X = 1004.0
+FAN_OLIVE_ROW = 873.0
+FAN_OLIVE_TOP_Z = 50.45
+FAN_OLIVE_FRONT_X = 5.360
+FAN_OLIVE_STEP_Y = 4.9
+FAN_OLIVE_STEP_ROW = 19.0
+FAN_OLIVE_STEP_X = 3.0
+
+
+def the_chest_buttons_read_as_buttons(object_data):
+    """Lay the chest plates off their stretched atlas rivets and add the four
+    round buttons the reference draws round the grey shield (see the notes at
+    the constants above). Returns the number of faces laid or added."""
+    mesh = object_data.data
+    layer = mesh.uv_layers.active or (mesh.uv_layers[0] if mesh.uv_layers else None)
+    if layer is None:
+        return 0
+    wide = 1024.0
+
+    def set_uv(loop_index, x_px, row_px):
+        layer.data[loop_index].uv = (x_px / wide, 1.0 - row_px / wide)
+
+    # The upper plates, by their three points: outer top corner, apex and rim.
+    plates = 0
+    for polygon in mesh.polygons:
+        if len(polygon.vertices) != 3:
+            continue
+        found = {}
+        for loop_index in polygon.loop_indices:
+            co = mesh.vertices[mesh.loops[loop_index].vertex_index].co
+            if (abs(co.x - 3.775) < 0.02 and abs(abs(co.y) - 2.154) < 0.02
+                    and abs(co.z - 54.598) < 0.02):
+                found["outer"] = loop_index
+            elif (abs(co.x - 3.773) < 0.02 and abs(co.y) < 0.02
+                    and abs(co.z - 54.618) < 0.02):
+                found["apex"] = loop_index
+            elif (abs(co.x - 4.860) < 0.02 and abs(abs(co.y) - 1.160) < 0.02
+                    and abs(co.z - 52.056) < 0.02):
+                found["rim"] = loop_index
+        if len(found) != 3:
+            continue
+        set_uv(found["outer"], PLATE_OLIVE_LEFT, PLATE_OLIVE_ROW_BOTTOM)
+        set_uv(found["apex"], PLATE_OLIVE_RIGHT, PLATE_OLIVE_ROW_BOTTOM)
+        set_uv(found["rim"], PLATE_OLIVE_LEFT, PLATE_OLIVE_ROW_TOP)
+        plates += 1
+
+    # The lower fan and the cap behind it: one straight map on the olive beside
+    # the pinned corner (1004, 873), which the corner on the centre line keeps.
+    fan = 0
+    for polygon in mesh.polygons:
+        inside = True
+        for vertex_index in polygon.vertices:
+            co = mesh.vertices[vertex_index].co
+            if not (5.20 <= co.x <= 5.40 and abs(co.y) <= 1.0
+                    and 49.70 <= co.z <= 50.50):
+                inside = False
+                break
+        if not inside:
+            continue
+        for loop_index in polygon.loop_indices:
+            co = mesh.vertices[mesh.loops[loop_index].vertex_index].co
+            set_uv(loop_index,
+                   FAN_OLIVE_X + co.y * FAN_OLIVE_STEP_Y,
+                   FAN_OLIVE_ROW
+                   - (FAN_OLIVE_TOP_Z - co.z) * FAN_OLIVE_STEP_ROW
+                   + (FAN_OLIVE_FRONT_X - co.x) * FAN_OLIVE_STEP_X)
+        fan += 1
+    mesh.update()
+
+    # The planes the buttons stand on: the upper plate's, through its apex,
+    # outer corner and rim (normal (5.495, +-0.0166, 2.339)), and the lower
+    # fan's, through (5.360, 0, 50.450), (5.310, 0.670, 50.450) and
+    # (5.216, 0.950, 49.746) on the right half.
+    top_normal = Vector((5.495, 0.0166, 2.339)).normalized()
+    top_base = Vector((3.773, 0.0, 54.618))
+    fan_e1 = Vector((5.310 - 5.360, 0.670, 0.0))
+    fan_e2 = Vector((5.216 - 5.360, 0.950, 49.746 - 50.450))
+    low_normal = fan_e2.cross(fan_e1).normalized()
+    low_base = Vector((5.360, 0.0, 50.450))
+
+    def plane_x(normal, base, y, z):
+        return base.x - (normal.y * (y - base.y)
+                         + normal.z * (z - base.z)) / normal.x
+
+    def spans(normal, radius):
+        """In-plane right and up vectors whose front view is a circle of radius."""
+        right = (Vector((0.0, 1.0, 0.0)) - normal * normal.y).normalized()
+        up = (Vector((0.0, 0.0, 1.0)) - normal * normal.z).normalized()
+        return right * radius, up * (radius / up.z)
+
+    def nearest_groups(y, z):
+        """The skin weights of the chest vertex nearest this button."""
+        best, chosen = None, None
+        for vertex in mesh.vertices:
+            if vertex.co.x < 3.0:
+                continue
+            away = (vertex.co.y - y) ** 2 + (vertex.co.z - z) ** 2
+            if best is None or away < best:
+                best, chosen = away, vertex
+        if chosen is None:
+            return []
+        return [(element.group, element.weight) for element in chosen.groups]
+
+    working = bmesh.new()
+    working.from_mesh(mesh)
+    uv_layer = working.loops.layers.uv.active
+    deform = working.verts.layers.deform.active
+    middle_uv = (BUTTON_RIVET_X / wide, 1.0 - BUTTON_RIVET_ROW / wide)
+
+    def add_button(center, span_right, span_up, groups, mirror):
+        def landed(point):
+            return Vector((point.x, -point.y, point.z)) if mirror else point
+
+        middle = working.verts.new(landed(center))
+        for group, weight in groups:
+            middle[deform][group] = weight
+        ring = []
+        for step in range(BUTTON_SIDES):
+            angle = 2.0 * math.pi * step / BUTTON_SIDES
+            cos_a, sin_a = math.cos(angle), math.sin(angle)
+            vertex = working.verts.new(landed(center + span_right * cos_a
+                                              + span_up * sin_a))
+            for group, weight in groups:
+                vertex[deform][group] = weight
+            ring.append((vertex, cos_a, sin_a))
+        for step in range(BUTTON_SIDES):
+            one, cos_a, sin_a = ring[step]
+            two, cos_b, sin_b = ring[(step + 1) % BUTTON_SIDES]
+            uv_one = ((BUTTON_RIVET_X + cos_a * BUTTON_RIVET_HALF_U) / wide,
+                      1.0 - (BUTTON_RIVET_ROW - sin_a * BUTTON_RIVET_HALF_V) / wide)
+            uv_two = ((BUTTON_RIVET_X + cos_b * BUTTON_RIVET_HALF_U) / wide,
+                      1.0 - (BUTTON_RIVET_ROW - sin_b * BUTTON_RIVET_HALF_V) / wide)
+            if mirror:
+                face = working.faces.new((middle, two, one))
+                uvs = (middle_uv, uv_two, uv_one)
+            else:
+                face = working.faces.new((middle, one, two))
+                uvs = (middle_uv, uv_one, uv_two)
+            face.material_index = 0
+            face.smooth = True
+            for loop, uv in zip(face.loops, uvs):
+                loop[uv_layer].uv = uv
+
+    made = 0
+    if uv_layer is not None and deform is not None:
+        for normal, base, y, z, radius, front in (
+                (top_normal, top_base, BUTTON_TOP_Y, BUTTON_TOP_Z,
+                 BUTTON_TOP_RADIUS, BUTTON_TOP_FRONT),
+                (low_normal, low_base, BUTTON_LOW_Y, BUTTON_LOW_Z,
+                 BUTTON_LOW_RADIUS, BUTTON_LOW_FRONT)):
+            span_right, span_up = spans(normal, radius)
+            center = Vector((plane_x(normal, base, y, z) + front, y, z))
+            add_button(center, span_right, span_up, nearest_groups(y, z), False)
+            add_button(center, span_right, span_up, nearest_groups(-y, z), True)
+            made += 2 * BUTTON_SIDES
+        working.to_mesh(mesh)
+        mesh.update()
+    working.free()
+
+    log("%s: the chest buttons read round - %d upper plate(s) laid on the clean "
+        "olive field (x %.0f..%.0f, rows %.0f..%.0f), %d lower fan face(s) laid "
+        "on the olive beside the pinned corner (%.0f, %.0f), %d button face(s) "
+        "added as round patches on the atlas rivet at (%.1f, %.0f)"
+        % (object_data.name, plates, PLATE_OLIVE_LEFT, PLATE_OLIVE_RIGHT,
+           PLATE_OLIVE_ROW_TOP, PLATE_OLIVE_ROW_BOTTOM, fan,
+           FAN_OLIVE_X, FAN_OLIVE_ROW, made, BUTTON_RIVET_X,
+           BUTTON_RIVET_ROW))
+    return plates + fan + made
+
+
 # The atlas's clean block of dark under-suit cloth: x 90..156, rows 652..724
 # (u 0.0879..0.1523, v 0.2930..0.3633), 66 by 72 texels of dark folds with
 # nothing else in them. The dark cloth faces of the hips already read beside
@@ -14233,6 +14458,7 @@ def main():
             join_the_right_thigh_seam(merged)
             drop_loose_points(merged, "before the export")
             the_chest_panel_reads_as_the_reference(merged)
+            the_chest_buttons_read_as_buttons(merged)
             the_back_waist_reads_as_the_suit(merged)
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe
