@@ -1094,9 +1094,10 @@ same file as v367's), and the body gbxmodel's face path into
 from the arms. The v369 fp arms `.blend` again holds three material slots
 (`unsc marine armor base map`, `unsc marine armor body`, `unsc marine armor
 face`) and its 1,673 faces all use the first; the `.fbx` lists the same three
-materials again. The files differ from v367's only in the output folder path
-they record (the blend's data block reads `/tmp/v369` where v367's reads
-`/tmp/v367`; the FBX embeds `/tmp/v369` image paths).
+materials again. The mesh and slots match v367's files; the bytes differ
+because the `.blend` carries an embedded read-me text block (`version369` and
+the build line) and records the output folder (`/tmp/v369` where v367's reads
+`/tmp/v367`), and the `.fbx` embeds `/tmp/v369` image paths.
 
 The rest of v368 stands: the compile script refuses to compile while a needed
 shader tag sits in `tags\<item>\fp\shaders\` and names the file to delete;
