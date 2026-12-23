@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v384.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v385.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1089,6 +1089,170 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v385: the model keeps its own shape - the back and the helmet are whole again, and the whole model is set forward for a weapon stowed on the back
+
+v378 brought the torso's back plate in to a straight back by squishing it
+along x - every spine / spine1 point behind the plane x -4.4 kept 0.35 of its
+depth - and v381 squished the helmet's rear rim and dome by the same rule
+(0.135). The user looked at that and said no: the model cannot change shape or
+have the mesh squished - the back should be set forward, or the weapon marker
+moved, not the model compressed. This build removes both squishes - the back
+plate and the helmet are the shape the model was built with again - and sets
+the whole model forward instead, one rigid shift along x.
+
+Why not a marker. The backpack-weapons script (Reus's Chimera Lua, version
+2023-04-23) stows the second weapon from the biped's own node table: it finds
+the node whose name contains `spine1` (or `r thigh` for the smaller weapons),
+copies that node's matrix and adds a fixed offset per weapon tuned on Master
+Chief. It reads no marker. The model's own markers are `head` and `body` (on
+`bip01 head` and `bip01 spine1`, at the bone pivots, zero offset) and neither
+takes part; a script that attaches a weapon to a `backpack` marker needs a
+marker this model does not have. Moving a marker therefore cannot move this
+weapon, and the offset cannot be changed from the item. The one lever in the
+model is where its surface stands relative to the spine1 node.
+
+What changed. In `src/rig_items.py`, `the_back_clears_a_holstered_weapon`,
+`the_helmet_clears_a_holstered_weapon` and their constants (`BACK_PIVOT`,
+`BACK_SHARE`, `HELMET_REAR_SHARE`) are deleted.
+`the_model_sits_forward_for_a_stowed_weapon` replaces them, before the `.jms`
+and the collision model are written: it measures the torso's back the way
+`tools/test_locked.py` measures it (points carried mainly by `bip01 spine` or
+`bip01 spine1`, |y| <= 3, from the spine node's height to 8.4 units above the
+spine1 node, against the spine1 node's axis) and moves every point of the
+body +x by the difference between the deepest of them (6.309 units in the
+.blend) and `BACK_CLEAR_DEPTH`, 4.60 units. Every vertex moves by the same
+1.709 units: no point moves in y or z, no edge changes its length, nothing is
+squished, no weight, face, UVW, material, marker or node changes. The shift
+is the least that brings the back inside the 4.70 bar the weapon clearance
+has been checked against since v378.
+
+The shape is the model's own again (body `.jms`, distinct positions): torso
+depth 12.545 units (v377 12.545; v384 10.765), helmet depth 22.025 (v377
+22.025; v384 15.910), torso width 21.824 and helmet width 17.119 (v377 16.222
+and 17.119: the width includes the shoulder pads, on spine1 since v384). The
+torso's back now stands 4.594 units behind the spine1 node's axis (the .jms
+node block's x -0.8338; the .blend bone head is x -0.8279, 0.006 apart), the
+helmet's rear 8.926 behind it (x -9.760; it stood 10.636 until v381 squished
+it to 4.521). The helmet's rear cannot come inside the 4.70 bar without a
+squish, so the v381 helmet lock is retired with the squish.
+
+The price, measured: the model now stands 1.709 units (about 5 cm) ahead of
+its skeleton. In the thirteen-pose battery the knee at 90 degrees reads worst
+x3.02 with 4 torn edges (v384 x2.73, 0 torn; the bar is x3.9 and 24), and
+the legs' profile stands 1.709 units further from its bone line (pin re-made,
+below). The arm poses read better than v384's: 80/60 stretch x1.74, squash
+x2.06 (v384 x1.93, x2.81); arm bend worst x1.758, 0 edges over x2.00 (v384
+x2.158, 6).
+
+Locks re-made with `tools/test_locked.py /tmp/v385 --write`, as printed:
+
+  * collision model: md5 8fb42855b5d7bcb5432a6717ab879263 ->
+    8c42feefe55296bbdb30350a092ec399 (pinned as v385);
+  * `jms-back`: value 4.524 -> 4.594, 57 -> 54 points in the band, since
+    v385 (bar 4.70 unchanged). The count drops because the measure leaves a
+    0.5-unit margin at the axis and three distinct points of the band stood
+    1.005 and 1.962 units behind it; the shift carries them inside the margin
+    (0.704 ahead and 0.253 behind);
+  * body digest: chest 07023d8383c0/2550 -> b0a7926cee0c/2550, head
+    8b9ba4a48892/8496 -> 05a4bc92ed24/8496, left arm 54cdf0c4b34a/4908 ->
+    f3cf5a441737/4908, right arm b696d598825e/4884 -> 2f225ceff158/4884,
+    left leg 4e0e9164e045/5348 -> a7180a5a5949/5348, pelvis ed9240dd2b95/1378
+    -> 00f77ab7e1c5/1378, waist c8d430f0da38/1816 -> 98ef1be8086b/1816,
+    right leg 3b72bf4533e3/5682 -> ead197c48fc0/5626; faces, nodes and tables
+    read the same. Every vertex moved +1.709 so every vertex line's position
+    changed; the right leg also loses 56 corner lines to the plug skip box
+    (x 3..6.5, y -9..-2.5, z 25..31), which is fixed in world coordinates and
+    now holds 304 lines instead of 248;
+  * new lock `jms-shape` (since v385): the model's own depth and width - the
+    x and y extent of the torso (spine / spine1 points, spine to 8.4 above
+    spine1) and of the helmet (`bip01 head` points): 12.545, 21.824, 22.025,
+    17.119. v384 reads 10.765, 21.824, 15.910, 17.119 and fails; v377 reads
+    the same depths, 12.545 and 22.025. A squish of the back or the helmet
+    fails this lock from now on.
+
+What moved in the collision model: every box is built from the points that
+ride its bone and the whole point set moved +1.709, so 13 of the 16 boxes
+move +1.709 on both x faces and every box's front face moves +1.709. The
+three back faces that followed the squished back and helmet follow the
+model's own points instead: the spine box's from x -5.281 to -5.115 (its
+point now at -6.774 + 1.709, padded 0.05), the spine1 box's from -5.408 to
+-5.478 (the hump's deepest point -7.137 + 1.709), and the head box's from
+-5.404 to -9.810 (the helmet's own rear -11.469 + 1.709). 15 of 15 parts have
+a box, 16 boxes, 0.7% of the points stand outside every box (1.0% allowed),
+and the file is pinned as `tools/fixtures/UNSC Marine Armor collision v385.jms`.
+
+The legs pin (`tools/fixtures/UNSC Marine Armor legs.txt`) was re-made from
+v385 with `--fine --write-pin ... --force`. `tools/test_legs.py` now centres
+its ray fan and vertex window on the leg's own middle at each height (halfway
+between its front and back surface) instead of the bone line: the mesh is
+1.709 ahead of its bones, so at the knee the bone line runs behind the calf,
+and the old fan looked past the leg and called z 17.5..20 open on a whole leg
+(v384: 4 of 8 rays found nothing at z 18, 19 from the bone line; v385: 6 of
+8). The profile is still read from the bone line; the pin's 69 common rows
+per side move 1.709 out (front +1.709, back -1.709), three rows per side are
+added (z 18.0, 18.5, 19.0, where the old fan failed and so no profile was
+recorded), and with the fan on the leg every sampled height answers 8 of 8 on
+both the v384 and the v385 blend. The gap rows (distance between the legs'
+centroids) were re-measured for the new window: identical on the v384 and
+v385 blends (worst 0.001), and against the old pin they move by up to 0.53
+units in x and 3.76 in y (dy at z 15.0), because the old window clipped the
+knee pad's front.
+
+Measured on the v385 build: body `.jms` 35,310 corners, 11,770 faces, 3
+materials, zero-area UV triangles 0 / 506 / 0, md5
+aa487b09fe5c12034910641f322a5e41 (v384 29599cb521edb951908f2a1985e9efda);
+fp arms md5 57b6179047da388e6208cd12162adf5c (unchanged); the base maps are
+unchanged; the scripts, shaders and maps are v384's and no item script is
+changed;
+
+  * `tools/test_uvw.py` on the body and the fp arms: unchanged from v384
+    (35,310 corners w = 0, on the sheet, 0 faces on the atlas corner, zero
+    area 0 / 506 / 0, the chest's 100 faces and the sternum panel's 32
+    triangles as locked);
+  * `tools/test_halo_skin.py`: collar 0 / 0 points; joints (thirteen poses)
+    worst x3.02 at l calf 90, 4 torn (v384 x2.73, 0 torn); pieces 14, gap
+    x0.63 at rest, worst x0.82 (v384 x0.82 at rest, worst x0.82); 0 body on
+    an arm, arms 4908 l + 4884 r; pads 0 off the chest, pieces inside grow
+    0.00 (rest 0.09); poses 45/45 x1.45, 80/60 x1.74, 10/10 x1.08, 20/20
+    x1.17 stretch (v384 x1.67, x1.93, x1.12, x1.25), 0 torn, 0 seams open;
+  * `tools/test_pad_stays.py`: 2 pads, 792 corners, 0 off `bip01 spine1`,
+    worst travel 0.000 units;
+  * shoulder socket at 80/60: 0.20 units at z 55.0, 0.13 square units (v384
+    0.20);
+  * arm seam at 90/90: -3.550 left, -3.551 right (v384 the same);
+  * shoulder clearance: 0.09 at rest, 0.34 at 80/60, both sides (same);
+  * arm bend at 80/60: elbows 67.96 / 67.96 degrees, worst edge x1.758, 0
+    edges over x2.00, 0 torn, 0 seam split, widest 0.0000 (v384 x2.158, 6);
+  * shoulder gap pixels at 80/60: 13,678 clear pixels inside the outline
+    (bar 15,774; v384 12,010; shoulder itself left 3,863 / right 5,046, bar
+    12,818);
+  * mirror: worst vertex 68.60 mm (bar 75 mm);
+  * legs (`--fine`): both legs there (72 and 72 heights), closed at every
+    one, profile within 0.30 units of the pin, gaps worst 0.00 at z 24.5;
+  * `python3 tools/test_locked.py /tmp/v385`: every locked fact holds;
+  * `python3 tools/release-check.py /tmp/v385`: all release checks pass on
+    this build; `tools/test_all.py` on the packed carrier exits 0.
+
+Not checked here: Halo CE does not run on this machine, so the in-game look,
+the shifted model in the game's own animations, and whether a backpack-weapons
+script's weapon now clears the back were not seen. The 4.70-unit bar is the
+one v378 set for that clearance; the backpack script's per-weapon offsets were
+not re-measured against Master Chief's own back here, and what a model 1.709
+units ahead of its skeleton looks like under the game's own animations was
+measured only in this repo's pose harness.
+
+Renders (Cycles, Blender): `docs/shots/v385-front.png`,
+`docs/shots/v385-back.png`, `docs/shots/v385-quarter.png` and
+`docs/shots/v385-side.png` are fresh rest-pose renders of this build;
+`docs/shots/v385-chest.png`, `docs/shots/v385-pad-045.png` and
+`docs/shots/v385-pad-315.png` are fresh close-ups;
+`docs/shots/v385-figure-front.png` and `docs/shots/v385-figure-quarter.png`
+are fresh whole-figure rest renders; `docs/shots/v385-posed-front.png`,
+`docs/shots/v385-posed-quarter.png` and `docs/shots/v385-posed-side.png` are
+fresh whole-figure renders at 80/60; `docs/shots/v385-fp-arms.png`,
+`docs/shots/v385-fp-arms-fist.png` and `docs/shots/v385-fp-arms-bent.png` are
+v384's (the fp arms are byte for byte the same).
 
 ### v384: the shoulder pads stay on the shoulder - the arm turns under them
 
@@ -4119,7 +4283,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v384.bat` and
+`Extract UNSC Marine Armor Avatar-v385.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -4268,7 +4432,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v384.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v385.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -4342,20 +4506,20 @@ What is locked:
   * **the item's paint** is the container's, unrepainted: `base map.png` md5
     abdfe35bd0d0421937044404f27ebc0f and `base map + decal.png` md5
     7bb4480ff8621d3b874b4149885d2267;
-  * **the collision model** is the pinned v382 file (md5
-    6801991453bb207d5b3c7b991c3fd28f; v374's file, md5
+  * **the collision model** is the pinned v385 file (md5
+    8c42feefe55296bbdb30350a092ec399; v374's file, md5
     cdef132cea6aea36458bb255c353330f, until v378 brought the back in,
     v378's, md5 3fe9be9434e838cf602a3dd1f7449e6b, until v381 brought the
-    helmet rim in, and v381's, md5 6fb3609068ef865675d8ac6e510090b6, until
-    v382 slid the sleeve's mouth up and outboard): its two boxes built from
-    the back follow the back - the spine box's back face sits at x -5.28, the
-    spine1 box's at -5.41 - and the one box built from the head's points
-    follows the helmet rim - its back face at x -5.40; in v382 the raised
-    sleeve mouth takes the boxes with it: the spine and spine1 boxes' side
-    faces move from y 5.94 to 6.81, the left upper-arm box's face follows from
-    y 5.96 to 6.83, and the head box's floor and the arm boxes' tops move
-    0.003 (56.935 -> 56.932, 56.960 -> 56.957); 0.6% of the points stand
-    outside every box (bar 1.0%);
+    helmet rim in, v381's, md5 6fb3609068ef865675d8ac6e510090b6, until
+    v382 slid the sleeve's mouth up and outboard, and v384's, md5
+    8fb42855b5d7bcb5432a6717ab879263, until v385 set the whole model forward
+    and un-squished the back and the helmet): the boxes are built from the
+    points that ride each bone; since v385 every point is set 1.709 units
+    forward, so 13 of the 16 boxes move +1.709 on both x faces and every
+    box's front face moves +1.709, while the three back faces follow the
+    model's own points again (spine box back face x -5.115, was -5.281;
+    spine1 box -5.478, was -5.408; head box -9.810, was -5.404); 0.7% of the
+    points stand outside every box (bar 1.0%);
   * **the chest front** keeps the container's own plate and inset paint and
     the sternum panel upright on the sheet's own shield patch (v377; first
     locked v375): 100 faces, 60 plate, 40 inset, the 16 shield triangles (8
@@ -4388,29 +4552,39 @@ What is locked:
     / 88 moved only), and the waist from 88da5b8312f0/1816 to c8d430f0da38/1816
     with every position and weight the same and 156 vertex normals
     recomputed; the head, the pelvis, the legs, the node and table digests and
-    the face block read the same as v381). The
+    the face block read the same as v381 - and v385 for the whole model set
+    1.709 units forward: chest b0a7926cee0c/2550, head 05a4bc92ed24/8496,
+    left arm f3cf5a441737/4908, right arm 2f225ceff158/4884, left leg
+    a7180a5a5949/5348, right leg ead197c48fc0/5626 (56 of its corner lines
+    went into the plug skip box, 304 skipped lines now), pelvis
+    00f77ab7e1c5/1378, waist 98ef1be8086b/1816; faces, nodes and tables the
+    same). The
     digest blanks the
     vertex lines that stand in one box (x
     3...6.5, y -9...-2.5, z 25...31) and nothing else: the right-thigh plug pass
     does not repeat point for point between runs (v372 and v372b, two builds of
     the same code, differ in 48 vertex lines there and are identical everywhere
     else), and the 248 skipped lines are counted in the digest;
-  * **the back clears a weapon stowed on the back** (v378): the deepest point
-    of the torso's back behind the spine1 node's own axis, read from the
-    `.jms`'s node block and vertex lines - points carried mainly by `bip01
-    spine` or `bip01 spine1` on the midline band |y| <= 3, from the spine
-    node's height to 8.4 units above the spine1 node. The lock carries a bar
-    the depth must not pass, 4.7 units: v378 reads 4.524 at z 51.1 (57 points
-    in the band) and passes; v377 reads 6.303 and fails ("the back stands
-    6.303 units behind the spine1 axis, past its bar of 4.70");
-  * **the helmet clears a weapon stowed on the back** (v381): the deepest
-    point of the helmet behind the spine1 node's own axis, read from the
-    `.jms`'s node block and vertex lines the same way as the back - points
-    carried mainly by `bip01 head` on the midline band |y| <= 3, from 8.4
-    units above the spine1 node (the back lock's ceiling, z 58.98) to z 80.
-    The same bar: 4.7 units. v381 reads 4.521 at z 64.1 (72 points in the
-    band) and passes; v380 reads 10.636 and fails ("the helmet's rear stands
-    10.636 units behind the spine1 axis, past its bar of 4.70");
+  * **the back clears a weapon stowed on the back** (v385; first locked
+    v378): the deepest point of the torso's back behind the spine1 node's own
+    axis, read from the `.jms`'s node block and vertex lines - points carried
+    mainly by `bip01 spine` or `bip01 spine1` on the midline band |y| <= 3,
+    from the spine node's height to 8.4 units above the spine1 node. The lock
+    carries a bar the depth must not pass, 4.7 units. v385 sets the whole
+    model forward, rigidly, so the back stands 4.594 at z 51.1 (54 points in
+    the band) and passes; v377, the model's own place, reads 6.303 and fails
+    ("the back stands 6.303 units behind the spine1 axis, past its bar of
+    4.70"). v378 met the bar (4.524) by squishing the back plate, and v381 by
+    squishing the helmet too; both squishes are undone, see the next lock;
+  * **the model keeps its own shape** (v385): the x and y extent of the
+    torso (points carried mainly by `bip01 spine` or `bip01 spine1` from the
+    spine node's height to 8.4 units above the spine1 node) and of the helmet
+    (points carried mainly by `bip01 head`) over their distinct positions, in
+    Halo units: torso depth 12.545, torso width 21.824, helmet depth 22.025,
+    helmet width 17.119. A rigid move leaves all four the same; a squish
+    changes them. v384 reads torso depth 10.765 and helmet depth 15.910 (v378
+    kept 0.35 of the depth behind x -4.4, v381 0.135) and fails; v377 reads
+    the same depths 12.545 and 22.025; v385 reads all four and passes;
   * **the shoulder socket at 80/60** (v382): `tools/test_shoulder_socket.py`
     opens the built `.blend`, puts it in the pose the posed previews use (each
     upper arm 80 degrees about the model's forward axis, each forearm 60 about
@@ -4449,9 +4623,9 @@ was measured on. A new fault fixed adds its own fact here in the same build.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v384.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v385.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v384.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v385.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

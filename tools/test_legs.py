@@ -74,7 +74,7 @@ are not allowed to do. v289's knee gap at z 20.5 is recorded, not closed.
   * **closure** - at every sampled height, a horizontal ray at the leg from each
     of eight directions is cast from outside the model. It must come back with a
     hit that is on *this* leg: inside the box the leg occupies around its own
-    axis, `ACROSS` either side of it and `DEEP` in front and behind. A hit
+    middle, `ACROSS` either side of it and `DEEP` in front and behind. A hit
     outside that box is another part, and does not count - which is why a
     one-legged build fails instead of passing on its good leg. This is what "broken" looks like: a ray that
     finds nothing has looked through a hole.
@@ -85,11 +85,26 @@ are not allowed to do. v289's knee gap at z 20.5 is recorded, not closed.
     it records the shape this build was checked against, and the check refuses
     to run without it.
 
-The line the rays start from is the leg's own bone axis - hip to knee to ankle
-to sole, interpolated at each height - not a mean of the vertices in the band. A
-mean follows whatever plate is widest there (an arm hanging beside the thigh
-pulls it outboard, a knee pad pulls it forward), and a line outside the leg
-measures nothing at all.
+The profile's zero is the leg's own bone line - hip to knee to ankle to sole,
+interpolated at each height - not a mean of the vertices in the band. A mean
+follows whatever plate is widest there (an arm hanging beside the thigh pulls it
+outboard, a knee pad pulls it forward), and a line outside the leg measures
+nothing at all. The ray fan and the vertex window are centred one step in from
+that: on the leg's own middle at the height, halfway between its front and back
+surface. The bone line is where the rig bends the leg, not where the leg's bulk
+is: at the knee the leg's back surface stands ahead of the knee bone, and since
+v385 the whole model is set 1.709 units forward of its skeleton (so the back
+clears a weapon stowed there, `jms-back` in tools/locked-facts.json), which
+puts the bone line behind the calf. A fan centred on the bone line then looked
+past the leg at the knee and called heights `open` whose legs are whole (v384:
+4 of 8 rays found nothing at z 18 and 19 from the bone line, 6 of 8 on v385);
+centred on the leg's own middle every height of both builds answers 8 of 8.
+Centring the fan on the leg does not weaken the closure rule - a hole in the
+leg is as dark from its middle as from its bone - and the profile still reads
+every distance from the bone line, so the pin records the model's 1.709-unit
+stand-off from its skeleton: v385's front and back are each 1.709 units further
+out than the v384 pin's, the profile the same shape, and the pin was re-made
+from the v385 build.
 
 Halo's biped faces +x in its own space, which is why the front is +x here. The
 pin records both sides of the leg, so a build turned round would put its front
@@ -188,10 +203,25 @@ for side, name in ((1, "l"), (-1, "r")):
     z = BOTTOM_FROM
     while z <= TOP_TO:
         centre = on_line(points, z)
+        front = cast(centre, FRONT)
+        back = cast(centre, -FRONT)
+        # The leg's own middle at this height: halfway between its front and
+        # back surface. The bone line is where the rig bends the leg, not
+        # where the leg's bulk is - the knee's surface stands almost wholly in
+        # front of the knee bone - and since v385 the whole model is set
+        # forward of its skeleton (the back clears a stowed weapon), so the
+        # bone line runs behind the calf and in front of the heel. The fan
+        # and the vertex window are centred on the leg itself; the profile
+        # keeps the bone line as its zero, so the pin records how far the leg
+        # stands off its bone.
+        middle = centre
+        if (front is not None and back is not None
+                and front > -50 and back > -50):
+            middle = centre + Vector(((front - back) / 2.0, 0.0, 0.0))
         near = [point for point in co
                 if abs(point.z - z) <= 0.7
-                and abs(point.y - centre.y) <= NEAR_VALUE
-                and abs(point.x - centre.x) <= NEAR_VALUE]
+                and abs(point.y - middle.y) <= NEAR_VALUE
+                and abs(point.x - middle.x) <= NEAR_VALUE]
         if len(near) < NEAR_MIN_VALUE:
             z += STEP_BY
             continue
@@ -199,12 +229,10 @@ for side, name in ((1, "l"), (-1, "r")):
         silent = []
         for angle in range(0, 360, 45):
             turn = math.radians(angle)
-            if cast(centre, Vector((math.cos(turn), math.sin(turn), 0.0))) is None:
+            if cast(middle, Vector((math.cos(turn), math.sin(turn), 0.0))) is None:
                 silent.append(angle)
             else:
                 answers += 1
-        front = cast(centre, FRONT)
-        back = cast(centre, -FRONT)
         print("SAMPLE|%s|%.2f|%d" % (name, z, answers))
         print("CENTRE|%s|%.2f|%.4f|%.4f"
               % (name, z, sum(point.x for point in near) / len(near),

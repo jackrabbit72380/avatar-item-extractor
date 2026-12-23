@@ -27,11 +27,11 @@
       "value": "7bb4480ff8621d3b874b4149885d2267"
     },
     {
-      "name": "the collision model is the pinned v384 file (the shoulder pads move onto the chest bone: the spine1 box takes their width from y 6.81 to 10.96, the arm boxes' tops come down from the pads' top z 56.93 to the sleeve's top 50.58, the upper-arm boxes' inner faces move from y 6.83 and -7.11 to 5.93 and -6.72, the spine box's side faces and top and the head box's floor move with the sleeve mouth and the pads' edge by up to 0.26 and 0.02; the back and helmet faces still follow v378 and v381)",
-      "since": "v384",
+      "name": "the collision model is the pinned v385 file (every point of the model is set 1.709 units forward, so 13 of the 16 boxes move +1.709 on both x faces and every box's front face moves +1.709; the three back faces that followed the squished back and helmet follow the model's own points again: the spine box's back face moves from x -5.281 to -5.115, the spine1 box's from -5.408 to -5.478, the head box's from -5.404 to -9.810; 0.7% of the points stand outside every box)",
+      "since": "v385",
       "kind": "file-md5",
       "suffix": "collision.jms",
-      "value": "8fb42855b5d7bcb5432a6717ab879263"
+      "value": "8c42feefe55296bbdb30350a092ec399"
     },
     {
       "name": "the chest front keeps the container's own plate and inset paint and the sternum panel upright on the sheet's own shield patch",
@@ -83,30 +83,30 @@
       }
     },
     {
-      "name": "the back stands at most 4.7 units behind the spine1 axis, where a weapon stowed on the back clears it (v377: 6.30)",
-      "since": "v378",
+      "name": "the back stands at most 4.7 units behind the spine1 axis, where a weapon stowed on the back clears it: the whole model is set 1.709 units forward, rigidly, so the back stands 4.594 behind the axis, its shape unchanged (v377, the model's own place: 6.303; v384 met the bar only by squishing the back, which jms-shape refuses)",
+      "since": "v385",
       "kind": "jms-back",
       "bar": 4.7,
       "value": {
-        "deepest_behind_spine1": 4.524,
+        "deepest_behind_spine1": 4.594,
         "at_z": 51.1,
-        "points": 57
+        "points": 54
       }
     },
     {
-      "name": "the helmet's rear rim and dome stand at most 4.7 units behind the spine1 axis, where a weapon stowed on the back clears them (v380: 10.64)",
-      "since": "v381",
-      "kind": "jms-helmet",
-      "bar": 4.7,
+      "name": "the model keeps its own shape: the torso is 12.54 units deep and 21.82 wide, the helmet 22.02 deep and 17.12 wide - no squish (v378 squished the back plate along x, v381 squished the helmet's rear: v384 read torso depth 10.77 and helmet depth 15.91 and fails this lock; v385 reads the model's own numbers again and passes)",
+      "since": "v385",
+      "kind": "jms-shape",
       "value": {
-        "deepest_behind_spine1": 4.521,
-        "at_z": 64.1,
-        "points": 72
+        "torso_depth": 12.545,
+        "torso_width": 21.824,
+        "helmet_depth": 22.025,
+        "helmet_width": 17.119
       }
     },
     {
       "name": "the body mesh is frozen: nothing moves, re-weights or re-maps unless it is re-locked",
-      "since": "v384",
+      "since": "v385",
       "kind": "jms-digest",
       "skip": [
         3.0,
@@ -117,18 +117,18 @@
         31.0
       ],
       "value": {
-        "chest": "07023d8383c0/2550",
+        "chest": "b0a7926cee0c/2550",
         "faces": "55abc6c1b707/11771",
-        "head": "8b9ba4a48892/8496",
-        "left arm": "54cdf0c4b34a/4908",
-        "left leg": "4e0e9164e045/5348",
+        "head": "05a4bc92ed24/8496",
+        "left arm": "f3cf5a441737/4908",
+        "left leg": "a7180a5a5949/5348",
         "nodes": "3df7e4e8a855/20",
-        "pelvis": "ed9240dd2b95/1378",
-        "right arm": "b696d598825e/4884",
-        "right leg": "3b72bf4533e3/5682",
-        "skipped": 248,
+        "pelvis": "00f77ab7e1c5/1378",
+        "right arm": "2f225ceff158/4884",
+        "right leg": "ead197c48fc0/5626",
+        "skipped": 304,
         "tables": "f306e38211cc/4",
-        "waist": "c8d430f0da38/1816"
+        "waist": "98ef1be8086b/1816"
       }
     },
     {
