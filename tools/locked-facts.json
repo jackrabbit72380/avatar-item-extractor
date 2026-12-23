@@ -34,19 +34,19 @@
       "value": "cdef132cea6aea36458bb255c353330f"
     },
     {
-      "name": "the chest front keeps the container's own plate and inset paint and the plain grey shield",
-      "since": "v373",
+      "name": "the chest front keeps the container's own plate and inset paint and the sternum panel upright on the sheet's own shield patch",
+      "since": "v375",
       "kind": "jms-chest",
       "value": {
         "faces": 100,
         "plate": 60,
         "inset": 40,
-        "shield": 16,
+        "shield": 32,
         "shield_uv": [
-          0.90625,
-          0.957031,
-          0.3125,
-          0.484375
+          0.875,
+          0.939453,
+          0.246121,
+          0.574211
         ],
         "atlas_faces": 0
       }
@@ -77,7 +77,7 @@
     },
     {
       "name": "the body mesh is frozen: nothing moves, re-weights or re-maps unless it is re-locked",
-      "since": "v374",
+      "since": "v375",
       "kind": "jms-digest",
       "skip": [
         3.0,
@@ -88,7 +88,7 @@
         31.0
       ],
       "value": {
-        "chest": "8851b9f0c754/1734",
+        "chest": "73e61cb1cb86/1734",
         "faces": "55abc6c1b707/11771",
         "head": "3c34eff18860/8496",
         "left arm": "aaaf5e3567d4/5316",
@@ -99,7 +99,7 @@
         "right leg": "3b72bf4533e3/5682",
         "skipped": 248,
         "tables": "f306e38211cc/4",
-        "waist": "998817383d52/1816"
+        "waist": "a24282b81190/1816"
       }
     },
     {

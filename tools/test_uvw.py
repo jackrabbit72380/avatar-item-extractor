@@ -74,23 +74,34 @@ ZERO_UV_ARMS = 0
 # 54.5, 100 faces) is painted on two patches of that sheet: the olive plate
 # (measured, 60 faces, every corner in px 93..125, rows 0..48) and the inset
 # and vents (measured, 40 faces, every corner in px 181..245, rows 53..101).
-# The 8 sternum-shield faces, of those 40, read the window's plain grey block
-# (px 232..245, rows 66..88: every texel 0.44..0.48 grey) since v373; v371 and
-# v372 laid them on the whole creased window (px 220..244, rows 65..99). v370
-# pinned px 110..136, rows 51..66, which was UV set 1 - the front projection -
-# not the base map's layout. The v352 atlas boxes (atlas x, row -> u, v) must
-# read nothing: on the container sheet they fall on other panels' paint.
+# The sternum panel (13 faces, 16 triangles, both windings: the 8 grey-shield
+# faces, the 4 fan faces under them and the 6-gon cap behind them) reads the
+# sheet's own shield patch upright and mirrored
+# about the grey window's centre column since v375: the grey window is px
+# 231..250, rows 64..90 (centre column 240.5), the dark frame and tab px
+# 229..251, rows 56..63, the olive bezel px 218..229 and rows 53..55 / 97..100.
+# The panel is laid on px 224..240.5, rows 54.5..96.5, and its centre-line
+# corners (y = 0) stand on the window's centre column at the rows below.
+# v373/v374 stretched the window's plain grey block (px 232..245, rows 66..88)
+# over the 8 shield faces alone - a flat-topped pale shield with no tab or
+# bezel - and v371/v372 laid them on the whole creased window. v370 pinned px
+# 110..136, rows 51..66, which was UV set 1 - the front projection - not the
+# base map's layout. The v352 atlas boxes (atlas x, row -> u, v) must read
+# nothing: on the container sheet they fall on other panels' paint.
 CHEST_PLATE = (93.0 / 256.0, 125.0 / 256.0,
                1.0 - 48.0 / 128.0, 1.0)
 CHEST_INSET = (181.0 / 256.0, 245.0 / 256.0,
                1.0 - 101.0 / 128.0, 1.0 - 53.0 / 128.0)
-SHIELD_CLEAN = (232.0 / 256.0, 245.0 / 256.0,
-                1.0 - 88.0 / 128.0, 1.0 - 66.0 / 128.0)
+SHIELD_PANEL = (224.0 / 256.0, 240.5 / 256.0,
+                1.0 - 96.5 / 128.0, 1.0 - 54.5 / 128.0)
+SHIELD_AXIS_U = 240.5 / 256.0
+SHIELD_CENTRE_ROWS = ((54.618, 54.5), (52.159, 75.6983),
+                      (50.673, 88.5086), (49.760, 96.3793))
 CHEST_BOX = (3.2, 3.2, 48.0, 54.5)        # x > 3.2, |y| < 3.2, z between
 CHEST_FACES = 100
 CHEST_PLATE_FACES = 60
 CHEST_INSET_FACES = 40
-SHIELD_FACES = 16                         # 8 triangles, both windings
+SHIELD_FACES = 32                         # 16 triangles, both windings
 GREY = (1000.0 / 1024.0, 1021.0 / 1024.0,
         1.0 - 452.0 / 1024.0, 1.0 - 374.0 / 1024.0)
 OLIVE = (792.0 / 1024.0, 816.0 / 1024.0,
@@ -207,7 +218,8 @@ def check(path):
                "the chest reads the container sheet, not the avatar's atlas",
                "%d face(s) on the v352 atlas boxes (expected %d; 12/6/10 before "
                "v370)" % (atlas, ATLAS_FACES))
-        front = in_plate = in_inset = shield = 0
+        front = in_plate = in_inset = panel = 0
+        centre = []
         for _s, a, b, c in faces:
             middle = [sum(points[j][axis] for j in (a, b, c)) / 3.0
                       for axis in range(3)]
@@ -219,8 +231,11 @@ def check(path):
                 in_plate += 1
             elif all(inside(uvs[j], CHEST_INSET) for j in (a, b, c)):
                 in_inset += 1
-            if all(inside(uvs[j], SHIELD_CLEAN, slack=0.0005) for j in (a, b, c)):
-                shield += 1
+            if all(inside(uvs[j], SHIELD_PANEL, slack=0.0005) for j in (a, b, c)):
+                panel += 1
+                for j in (a, b, c):
+                    if abs(points[j][1]) < 0.002:
+                        centre.append((points[j][2], uvs[j][0], uvs[j][1]))
         report(front == CHEST_FACES and in_plate == CHEST_PLATE_FACES
                and in_inset == CHEST_INSET_FACES,
                "the chest front reads the container's own plate and inset paint",
@@ -229,12 +244,29 @@ def check(path):
                % (in_plate + in_inset, front, in_plate, CHEST_PLATE_FACES,
                   in_inset, CHEST_INSET_FACES,
                   front - in_plate - in_inset))
-        report(shield == SHIELD_FACES,
-               "the sternum shield reads the window's plain grey, not its frame "
-               "or crease",
-               "%d of %d shield triangle(s) (8 faces, both windings) inside "
-               "px 232..245, rows 66..88 (expected %d)"
-               % (shield, SHIELD_FACES, SHIELD_FACES))
+        hits = 0
+        worst = 0.0
+        missing = []
+        for z, row in SHIELD_CENTRE_ROWS:
+            near = [corner for corner in centre if abs(corner[0] - z) < 0.01]
+            if not near:
+                missing.append("z %.3f" % z)
+                continue
+            hits += 1
+            for _z, u, v in near:
+                worst = max(worst, abs(u - SHIELD_AXIS_U),
+                            abs(v - (1.0 - row / 128.0)))
+        report(panel == SHIELD_FACES and hits == len(SHIELD_CENTRE_ROWS)
+               and worst < 2e-4,
+               "the sternum panel reads the container's own shield patch, "
+               "upright and centred",
+               "%d of %d panel triangle(s) (13 faces, both windings) inside "
+               "px 224..240.5, rows 54.5..96.5 (expected %d); %d of %d "
+               "centre-line corners on the grey window's centre column px 240.5 "
+               "at their pinned rows, worst error %.5f%s"
+               % (panel, SHIELD_FACES, SHIELD_FACES, hits,
+                  len(SHIELD_CENTRE_ROWS), worst,
+                  (" missing " + ", ".join(missing)) if missing else ""))
 
     print("  corners %d, faces %d, materials %d, nodes %d"
           % (len(uvs), len(faces), len(materials), nodes))

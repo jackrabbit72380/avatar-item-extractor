@@ -8,10 +8,11 @@ Usage:
 Why this exists. Faults were fixed one at a time and then broken again by a
 later change that was aimed somewhere else: the sternum shield was moved off the
 window's clean grey block by the very pass that fixed the container sheet
-(v371 broke what v373 restored), the first-person arms were edited while the
-biped was being fixed, and the sleeve's mouth opened again at 90 degrees. Every
-one of those builds passed the checks it had, because no check remembered what a
-fixed fault looked like.
+(v371 broke what v373 restored, and v374's flat grey block was itself replaced
+in v375 by the upright panel on the sheet's own shield patch), the first-person
+arms were edited while the biped was being fixed, and the sleeve's mouth opened
+again at 90 degrees. Every one of those builds passed the checks it had, because
+no check remembered what a fixed fault looked like.
 
 This reads tools/locked-facts.json - a list of facts measured on the build that
 fixed each fault, with the version that fixed it - and measures every one of
@@ -22,9 +23,10 @@ The facts, by kind:
 
   file-md5    every copy of a named file under the build must have this md5
               (the first-person arms, the base maps, the collision model);
-  jms-chest   the chest front: 100 faces, 60 plate, 40 inset, the 16 shield
-              triangles on the plain grey block, the exact shield UV box, and
-              0 faces on the old atlas boxes;
+  jms-chest   the chest front: 100 faces, 60 plate, 40 inset, the 32 panel
+              triangles (13 faces) inside the panel box on the sheet's own
+              shield patch, the exact panel UV box, and 0 faces on the old
+              atlas boxes;
   jms-counts  the model's face and corner counts, its materials and their face
               counts, and the zero-area UVW bars - no custom geometry appears;
   jms-digest  the body .jms itself, region by region (nodes, tables, faces and
@@ -127,7 +129,7 @@ def measure_chest(path):
                 plate += 1
             elif all(uvw.inside(uvs[j], uvw.CHEST_INSET) for j in corners):
                 inset += 1
-            if all(uvw.inside(uvs[j], uvw.SHIELD_CLEAN, slack=0.0005)
+            if all(uvw.inside(uvs[j], uvw.SHIELD_PANEL, slack=0.0005)
                    for j in corners):
                 shield += 1
                 for j in corners:

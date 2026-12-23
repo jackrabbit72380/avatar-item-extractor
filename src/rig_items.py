@@ -99,12 +99,12 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "374"
-BUILD = ("close the shoulder seam at 90 degrees: the sleeve's mouth ring slides 1.6 "
-         "units further up Halo's upper-arm bone so its inboard rim overlaps the "
-         "chest's shoulder edge when the arm is straight out, instead of leaving "
-         "a wedge of background between sleeve and chest; the sternum shield stays "
-         "on the window's clean grey block")
+VERSION = "375"
+BUILD = ("put the sternum panel upright and centred: its three off-centre points "
+         "stand on the centre line and the 13 panel faces are laid on the "
+         "container sheet's own shield patch (grey window, dark tab, olive bezel, "
+         "four rivets) instead of the stretched flat grey block; the shoulder "
+         "seam fix of v374 is kept")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -12217,72 +12217,99 @@ def the_chest_panel_reads_as_the_reference(object_data):
     return len(corners)
 
 
-# The sternum shield on the container's own sheet (256x128; the biped reads that
-# sheet since v371). The shield's faces keep the container's own UVW and sit on
-# the sheet's grey window, px 220..244, rows 65..99. That window is not a plain
-# panel: its left part is the dark frame of the panel it belongs to, its top and
-# bottom rows are shaded and speckled, and a diagonal crease crosses it, so the
-# grey shield read as a torn, creased patch with a bite out of its right side.
-# The window's only plain grey is the block px 232..246, rows 64..88 (every
-# texel 0.44..0.48, channel spread 0.03 or less). The shield's UVW is moved into
-# the clean part (px 232..245, rows 66..88) by one affine step that keeps the
-# island's own layout and mirror, so the shield reads as one flat grey panel -
-# the read v349/v350 gave it on the export atlas. No texel is painted and no
-# other face moves.
-SHIELD_WINDOW = (220.0 / 256.0, 244.0 / 256.0,
-                 1.0 - 99.0 / 128.0, 1.0 - 65.0 / 128.0)
-SHIELD_CLEAN = (232.0 / 256.0, 245.0 / 256.0,
-                1.0 - 88.0 / 128.0, 1.0 - 66.0 / 128.0)
+# The sternum panel on the container's own sheet (256x128; the biped reads that
+# sheet since v371). On the sheet the shield is one complete panel: a grey
+# window px 231..250, rows 64..90 (rounded, centred on px 240.5), a dark frame
+# and top tab px 229..251, rows 56..63, and an olive bezel px 218..229 with
+# olive rows 53..55 and 97..100. The item's own UVW for the panel (px
+# 220..243.5, rows 54..98.75) lays that patch upside down and off-centre: its
+# top reads the dark rows 91..99, the grey window is cut at px 243.5 and the
+# sides take the dark column px 220..230, so the shield is skewed and torn.
+# The two centre points of the panel (3.773, y -0.773, z 54.618 and 4.841,
+# y -0.839, z 52.159) and the fan cap point (5.211, y -0.903, z 49.760) also
+# stood 0.77..0.90 off the centre line, left by the pose port; the reference
+# draws them on it. v375 puts the panel upright and centred: the centre points
+# stand on y 0 and the 13 panel faces (the 8 grey-shield faces and the 5 fan
+# faces under them) are laid by one straight front projection on the patch,
+# mirrored about the grey window's centre column: |y| 0..2.154 -> px
+# 240.5..224, z 54.618..49.746 -> rows 54.5..96.5. That puts the grey window
+# at rows 64..90 (2.48 wide, 3.13 tall: 58% of the panel's width and 64% of
+# its height; the reference's 57% and 65%) with its dark tab above and the
+# olive bezel and the decal's rivets - mirrored to all four corners - round
+# it. No texel is painted and no other face moves.
+SHIELD_PATCH_AXIS = 240.5
+SHIELD_PATCH_OUTER = 224.0
+SHIELD_PATCH_ROW_TOP = 54.5
+SHIELD_PATCH_ROW_BOTTOM = 96.5
+SHIELD_PATCH_Z_TOP = 54.618
+SHIELD_PATCH_Z_BOTTOM = 49.746
+SHIELD_PATCH_HALF_Y = 2.154
 
 
-def the_shield_keeps_off_the_creased_window(object_data):
-    """Lay the sternum shield on the plain grey inside the container's window.
+def the_sternum_panel_reads_as_the_reference(object_data):
+    """Stand the sternum panel upright and centred on the container's patch.
 
-    The faces whose every corner sits in the sheet's grey window are the
-    shield. Their UVW box is mapped in one affine step onto the window's clean
-    grey block, keeping the island's layout and mirror. Returns the number of
-    faces moved (0 when no face sits on the window).
+    The 13 faces whose every corner sits in the item's own panel box (px
+    220..243.5, rows 54..98.75) are the sternum panel: 8 grey-shield faces and
+    the 5 fan faces under them. Their three off-centre points are stood on the
+    centre line and their UVW is laid on the sheet's own shield patch, upright
+    and mirrored about the grey window's centre column. Returns the number of
+    faces laid (0 when no face sits on the panel box).
     """
     mesh = object_data.data
     layer = mesh.uv_layers.active or (mesh.uv_layers[0] if mesh.uv_layers else None)
     if layer is None:
         return 0
-
-    def on_window(uv):
-        return (SHIELD_WINDOW[0] - 1e-6 <= uv[0] <= SHIELD_WINDOW[1] + 1e-6
-                and SHIELD_WINDOW[2] - 1e-6 <= uv[1] <= SHIELD_WINDOW[3] + 1e-6)
-
-    shield = []
+    panel = []
     for polygon in mesh.polygons:
         if polygon.material_index != 0:
             continue
         centre = polygon.center
         if not (centre.x > 3.2 and abs(centre.y) < 3.2
-                and 48.0 < centre.z < 54.5):
+                and 48.0 < centre.z < 55.0):
             continue
-        if all(on_window(layer.data[li].uv) for li in polygon.loop_indices):
-            shield.append(polygon)
-    if not shield:
+        in_box = True
+        for li in polygon.loop_indices:
+            u, v = layer.data[li].uv
+            if not (0.855 <= u <= 0.955 and 0.220 <= v <= 0.585):
+                in_box = False
+                break
+        if in_box:
+            panel.append(polygon)
+    if not panel:
         return 0
-    loops = [li for polygon in shield for li in polygon.loop_indices]
-    us = [layer.data[li].uv[0] for li in loops]
-    vs = [layer.data[li].uv[1] for li in loops]
-    u0, u1, v0, v1 = min(us), max(us), min(vs), max(vs)
-    if u1 - u0 < 1e-6 or v1 - v0 < 1e-6:
-        return 0
-    cu0, cu1, cv0, cv1 = SHIELD_CLEAN
-    for li in loops:
-        u, v = layer.data[li].uv
-        layer.data[li].uv = (cu0 + (u - u0) * (cu1 - cu0) / (u1 - u0),
-                             cv0 + (v - v0) * (cv1 - cv0) / (v1 - v0))
+    stood = 0
+    for vertex in mesh.vertices:
+        co = vertex.co
+        if (abs(co.x - 3.773) < 0.02 and abs(co.y + 0.773) < 0.02
+                and abs(co.z - 54.618) < 0.02):
+            vertex.co.y = 0.0
+            stood += 1
+        elif (abs(co.x - 4.841) < 0.02 and abs(co.y + 0.839) < 0.02
+                and abs(co.z - 52.159) < 0.02):
+            vertex.co.y = 0.0
+            stood += 1
+        elif (abs(co.x - 5.211) < 0.02 and abs(co.y + 0.903) < 0.02
+                and abs(co.z - 49.760) < 0.02):
+            vertex.co.y = 0.0
+            stood += 1
+    steps = ((SHIELD_PATCH_ROW_BOTTOM - SHIELD_PATCH_ROW_TOP)
+             / (SHIELD_PATCH_Z_TOP - SHIELD_PATCH_Z_BOTTOM))
+    for polygon in panel:
+        for li in polygon.loop_indices:
+            co = mesh.vertices[mesh.loops[li].vertex_index].co
+            reach = min(abs(co.y), SHIELD_PATCH_HALF_Y) / SHIELD_PATCH_HALF_Y
+            u_px = SHIELD_PATCH_AXIS - reach * (SHIELD_PATCH_AXIS - SHIELD_PATCH_OUTER)
+            row = SHIELD_PATCH_ROW_TOP + (SHIELD_PATCH_Z_TOP - co.z) * steps
+            layer.data[li].uv = (u_px / 256.0, 1.0 - row / 128.0)
     mesh.update()
-    log("%s: the sternum shield keeps off the grey window's frame and crease - "
-        "%d face(s), %d corner(s) laid on the window's plain grey (u %.4f..%.4f, "
-        "v %.4f..%.4f = px 232..245, rows 66..88, every texel 0.44..0.48 grey); "
-        "one affine step, the island's own layout and mirror kept, no texel "
-        "painted" % (object_data.name, len(shield), len(loops),
-                     cu0, cu1, cv0, cv1))
-    return len(shield)
+    log("%s: the sternum panel stands upright and centred on the container's "
+        "own shield patch - %d face(s) laid, %d centre point(s) stood on the "
+        "centre line; the grey window px 231..250, rows 64..90 is the panel's "
+        "middle 58%% wide and 64%% tall, with its dark tab above and the olive "
+        "bezel and four rivets round it; no texel painted"
+        % (object_data.name, len(panel), stood))
+    return len(panel)
 
 
 # The four little round buttons the reference draws round the grey shield: two
@@ -15247,21 +15274,20 @@ def main():
                     "the release gate runs" % (merged.name, carried, grown))
             join_the_right_thigh_seam(merged)
             drop_loose_points(merged, "before the export")
-            # These three passes work in the export atlas's 1024x1024 layout:
-            # the chest panel, the four buttons and the back waist are moved to
-            # texel rows of that atlas. The container's own sheet is 256x128 and
-            # the item's UVs are its own, so on that layout the same moves would
-            # land the faces on the wrong panels - the passes are for the atlas
-            # only, and the container sheet keeps the UVs the container wrote.
+            # The three atlas passes (chest panel, four buttons, back waist) work
+            # in the export atlas's 1024x1024 layout, which the container's own
+            # 256x128 sheet does not have. The container sheet instead gets its
+            # sternum panel stood upright and centred on its own shield patch
+            # (v375).
             if record.get("atlas_from_export"):
                 the_chest_panel_reads_as_the_reference(merged)
                 the_chest_buttons_read_as_buttons(merged)
                 the_back_waist_reads_as_the_suit(merged)
             else:
-                log("%s: chest panel, buttons and back waist keep the container's "
-                    "own UVs - those passes are for the export atlas, and this "
-                    "item ships the container sheet" % merged.name)
-                the_shield_keeps_off_the_creased_window(merged)
+                log("%s: chest buttons and back waist keep the container's own "
+                    "UVs - those passes are for the export atlas, and this item "
+                    "ships the container sheet" % merged.name)
+                the_sternum_panel_reads_as_the_reference(merged)
             the_neck_reads_as_the_reference(merged, reference_pose)
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe
