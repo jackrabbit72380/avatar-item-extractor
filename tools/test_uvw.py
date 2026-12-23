@@ -78,34 +78,39 @@ ZERO_UV_ARMS = 0
 # faces, the 4 fan faces under them and the 6-gon cap behind them) reads the
 # sheet's own shield patch upright and mirrored about the grey window's centre
 # column since v375: the grey window is px 231..250, rows 64..90 (centre column
-# 240.5), the dark frame and tab px 229..251, rows 56..63, the olive bezel px
-# 218..229 and rows 53..55 / 97..100. The 8 shield faces are laid on px
-# 224..240.5, rows 54.5..88.51, and their centre-line corners (y = 0) stand on
-# the window's centre column at the rows below. Since v376 the 5 fan faces
-# under them are laid by their own front projection, mirrored about the dark
-# frame column px 229.3: px 218.6..229.3, rows 85.27..98.51 - the sheet's
-# bottom-left rivet column (rivet px 221..226, rows 92..97) - and their
-# centre-line corners stand on px 229.3 at the rows below; v375 laid them on
-# the window's own column too (rows 88.5..96.5), which read the near-black
-# row 91 and the shadowed rows 92..96 as a dark speckled wedge under the grey.
-# v373/v374 stretched the window's plain grey block (px 232..245, rows 66..88)
-# over the 8 shield faces alone - a flat-topped pale shield with no tab or
-# bezel - and v371/v372 laid them on the whole creased window. v370 pinned px
-# 110..136, rows 51..66, which was UV set 1 - the front projection - not the
-# base map's layout. The v352 atlas boxes (atlas x, row -> u, v) must read
-# nothing: on the container sheet they fall on other panels' paint.
+# 240.5), the dark frame px 229..230 and 250..251, the olive bezel px 218..228
+# with its dark outline (218) and highlight (219), the top bezel rows 53..61
+# with the dark top frame line row 62, the flat dark bottom line row 91, the
+# shadow rows 92..96 and the olive rows 97..99. The 8 shield faces are laid on
+# px 220.6..240.5, rows 53.7..94.45, and their centre-line corners (y = 0)
+# stand on the window's centre column at the rows below; the window's rows
+# 64..90 sit above the flat dark line row 91 at z 51.0, and the top rivets
+# (rows 55..62) stand whole on the top bezel. Since v377 the 5 fan faces under
+# them are laid on the bezel's own round bottom rivet column (rivet px 221..227,
+# rows 92..97): px 219.45..228.5, rows 86.75..97.45, their centre-line corners
+# on px 228.5 at the rows below, the rivet at |y| 0.70, z 50.15. v376 laid the
+# fan on px 218.6..229.3, rows 85.27..98.51 (the dark frame column in its
+# middle, the grey ending on the V crease); v375 laid it on the window's own
+# column (rows 88.5..96.5), which read the near-black row 91 and the shadowed
+# rows 92..96 as a dark speckled wedge under the grey. v373/v374 stretched the
+# window's plain grey block (px 232..245, rows 66..88) over the 8 shield faces
+# alone - a flat-topped pale shield with no bezel - and v371/v372 laid them on
+# the whole creased window. v370 pinned px 110..136, rows 51..66, which was UV
+# set 1 - the front projection - not the base map's layout. The v352 atlas
+# boxes (atlas x, row -> u, v) must read nothing: on the container sheet they
+# fall on other panels' paint.
 CHEST_PLATE = (93.0 / 256.0, 125.0 / 256.0,
                1.0 - 48.0 / 128.0, 1.0)
 CHEST_INSET = (181.0 / 256.0, 245.0 / 256.0,
                1.0 - 101.0 / 128.0, 1.0 - 53.0 / 128.0)
-SHIELD_PANEL = (224.0 / 256.0, 240.5 / 256.0,
-                1.0 - 88.52 / 128.0, 1.0 - 54.5 / 128.0)
-SHIELD_FAN_PANEL = (218.6 / 256.0, 229.3 / 256.0,
-                    1.0 - 98.51 / 128.0, 1.0 - 85.27 / 128.0)
+SHIELD_PANEL = (220.6 / 256.0, 240.5 / 256.0,
+                1.0 - 94.45 / 128.0, 1.0 - 53.7 / 128.0)
+SHIELD_FAN_PANEL = (219.45 / 256.0, 228.5 / 256.0,
+                    1.0 - 97.45 / 128.0, 1.0 - 86.75 / 128.0)
 # (z, axis px, row): the panel's centre-line corners, y = 0.
-SHIELD_PINS = ((54.618, 240.5, 54.5), (52.159, 240.5, 75.6983),
-               (50.673, 240.5, 88.5086), (50.673, 229.3, 89.27),
-               (49.760, 229.3, 98.3662))
+SHIELD_PINS = ((54.618, 240.5, 53.7846), (52.159, 240.5, 79.1123),
+               (50.673, 240.5, 94.4181), (50.673, 228.5, 90.016),
+               (49.760, 228.5, 97.32))
 CHEST_BOX = (3.2, 3.2, 48.0, 54.5)        # x > 3.2, |y| < 3.2, z between
 CHEST_FACES = 100
 CHEST_PLATE_FACES = 60
@@ -278,9 +283,9 @@ def check(path):
                and hits == len(SHIELD_PINS) and worst < 2e-4,
                "the sternum panel reads the container's own shield patch, "
                "upright and centred, its fan on the bottom rivet column",
-               "%d of %d shield triangle(s) inside px 224..240.5, rows "
-               "54.5..88.51 (expected %d); %d of %d fan triangle(s) inside px "
-               "218.6..229.3, rows 85.27..98.51 (expected %d); %d of %d "
+               "%d of %d shield triangle(s) inside px 220.6..240.5, rows "
+               "53.7..94.45 (expected %d); %d of %d fan triangle(s) inside px "
+               "219.45..228.5, rows 86.75..97.45 (expected %d); %d of %d "
                "centre-line corners on their pinned column and row, worst "
                "error %.5f%s"
                % (shield, SHIELD_FACES, SHIELD_FACES, fan,
