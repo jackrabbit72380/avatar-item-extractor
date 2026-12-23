@@ -23,10 +23,11 @@ The facts, by kind:
 
   file-md5    every copy of a named file under the build must have this md5
               (the first-person arms, the base maps, the collision model);
-  jms-chest   the chest front: 100 faces, 60 plate, 40 inset, the 32 panel
-              triangles (13 faces) inside the panel box on the sheet's own
-              shield patch, the exact panel UV box, and 0 faces on the old
-              atlas boxes;
+  jms-chest   the chest front: 100 faces, 60 plate, 40 inset, the 16 shield
+              triangles (8 faces) inside the shield box and the 16 fan
+              triangles (4 fan faces + the 6-gon cap) inside the fan box on the
+              sheet's own shield patch, their exact UV boxes, and 0 faces on
+              the old atlas boxes;
   jms-counts  the model's face and corner counts, its materials and their face
               counts, and the zero-area UVW bars - no custom geometry appears;
   jms-digest  the body .jms itself, region by region (nodes, tables, faces and
@@ -117,8 +118,9 @@ def tail_of(material):
 
 def measure_chest(path):
     nodes, materials, uvs, points, faces = read_jms(path)
-    front = plate = inset = shield = atlas = 0
+    front = plate = inset = shield = fan = atlas = 0
     su, sv = [], []
+    fu, fv = [], []
     for shader, a, b, c in faces:
         corners = (a, b, c)
         middle = [sum(points[j][axis] for j in corners) / 3.0 for axis in range(3)]
@@ -135,16 +137,26 @@ def measure_chest(path):
                 for j in corners:
                     su.append(uvs[j][0])
                     sv.append(uvs[j][1])
+            elif all(uvw.inside(uvs[j], uvw.SHIELD_FAN_PANEL, slack=0.0005)
+                     for j in corners):
+                fan += 1
+                for j in corners:
+                    fu.append(uvs[j][0])
+                    fv.append(uvs[j][1])
         if (all(uvw.inside(uvs[j], uvw.GREY) for j in corners)
                 or all(uvw.inside(uvs[j], uvw.OLIVE) for j in corners)
                 or any(abs(uvs[j][0] - uvw.FAN_CORNER[0]) < 1e-5
                        and abs(uvs[j][1] - uvw.FAN_CORNER[1]) < 1e-5
                        for j in corners)):
             atlas += 1
-    box = ([round(min(su), 6), round(max(su), 6),
-            round(min(sv), 6), round(max(sv), 6)] if su else None)
+
+    def box(us, vs):
+        return ([round(min(us), 6), round(max(us), 6),
+                 round(min(vs), 6), round(max(vs), 6)] if us else None)
+
     return {"faces": front, "plate": plate, "inset": inset, "shield": shield,
-            "shield_uv": box, "atlas_faces": atlas}
+            "shield_uv": box(su, sv), "fan": fan, "fan_uv": box(fu, fv),
+            "atlas_faces": atlas}
 
 
 def measure_counts(path):

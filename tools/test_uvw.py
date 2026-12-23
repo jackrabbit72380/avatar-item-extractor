@@ -76,12 +76,18 @@ ZERO_UV_ARMS = 0
 # and vents (measured, 40 faces, every corner in px 181..245, rows 53..101).
 # The sternum panel (13 faces, 16 triangles, both windings: the 8 grey-shield
 # faces, the 4 fan faces under them and the 6-gon cap behind them) reads the
-# sheet's own shield patch upright and mirrored
-# about the grey window's centre column since v375: the grey window is px
-# 231..250, rows 64..90 (centre column 240.5), the dark frame and tab px
-# 229..251, rows 56..63, the olive bezel px 218..229 and rows 53..55 / 97..100.
-# The panel is laid on px 224..240.5, rows 54.5..96.5, and its centre-line
-# corners (y = 0) stand on the window's centre column at the rows below.
+# sheet's own shield patch upright and mirrored about the grey window's centre
+# column since v375: the grey window is px 231..250, rows 64..90 (centre column
+# 240.5), the dark frame and tab px 229..251, rows 56..63, the olive bezel px
+# 218..229 and rows 53..55 / 97..100. The 8 shield faces are laid on px
+# 224..240.5, rows 54.5..88.51, and their centre-line corners (y = 0) stand on
+# the window's centre column at the rows below. Since v376 the 5 fan faces
+# under them are laid by their own front projection, mirrored about the dark
+# frame column px 229.3: px 218.6..229.3, rows 85.27..98.51 - the sheet's
+# bottom-left rivet column (rivet px 221..226, rows 92..97) - and their
+# centre-line corners stand on px 229.3 at the rows below; v375 laid them on
+# the window's own column too (rows 88.5..96.5), which read the near-black
+# row 91 and the shadowed rows 92..96 as a dark speckled wedge under the grey.
 # v373/v374 stretched the window's plain grey block (px 232..245, rows 66..88)
 # over the 8 shield faces alone - a flat-topped pale shield with no tab or
 # bezel - and v371/v372 laid them on the whole creased window. v370 pinned px
@@ -93,15 +99,19 @@ CHEST_PLATE = (93.0 / 256.0, 125.0 / 256.0,
 CHEST_INSET = (181.0 / 256.0, 245.0 / 256.0,
                1.0 - 101.0 / 128.0, 1.0 - 53.0 / 128.0)
 SHIELD_PANEL = (224.0 / 256.0, 240.5 / 256.0,
-                1.0 - 96.5 / 128.0, 1.0 - 54.5 / 128.0)
-SHIELD_AXIS_U = 240.5 / 256.0
-SHIELD_CENTRE_ROWS = ((54.618, 54.5), (52.159, 75.6983),
-                      (50.673, 88.5086), (49.760, 96.3793))
+                1.0 - 88.52 / 128.0, 1.0 - 54.5 / 128.0)
+SHIELD_FAN_PANEL = (218.6 / 256.0, 229.3 / 256.0,
+                    1.0 - 98.51 / 128.0, 1.0 - 85.27 / 128.0)
+# (z, axis px, row): the panel's centre-line corners, y = 0.
+SHIELD_PINS = ((54.618, 240.5, 54.5), (52.159, 240.5, 75.6983),
+               (50.673, 240.5, 88.5086), (50.673, 229.3, 89.27),
+               (49.760, 229.3, 98.3662))
 CHEST_BOX = (3.2, 3.2, 48.0, 54.5)        # x > 3.2, |y| < 3.2, z between
 CHEST_FACES = 100
 CHEST_PLATE_FACES = 60
 CHEST_INSET_FACES = 40
-SHIELD_FACES = 32                         # 16 triangles, both windings
+SHIELD_FACES = 16                         # 8 shield triangles, both windings
+SHIELD_FAN_FACES = 16                     # 4 fan triangles + the 6-gon cap, both windings
 GREY = (1000.0 / 1024.0, 1021.0 / 1024.0,
         1.0 - 452.0 / 1024.0, 1.0 - 374.0 / 1024.0)
 OLIVE = (792.0 / 1024.0, 816.0 / 1024.0,
@@ -218,7 +228,7 @@ def check(path):
                "the chest reads the container sheet, not the avatar's atlas",
                "%d face(s) on the v352 atlas boxes (expected %d; 12/6/10 before "
                "v370)" % (atlas, ATLAS_FACES))
-        front = in_plate = in_inset = panel = 0
+        front = in_plate = in_inset = shield = fan = 0
         centre = []
         for _s, a, b, c in faces:
             middle = [sum(points[j][axis] for j in (a, b, c)) / 3.0
@@ -232,7 +242,12 @@ def check(path):
             elif all(inside(uvs[j], CHEST_INSET) for j in (a, b, c)):
                 in_inset += 1
             if all(inside(uvs[j], SHIELD_PANEL, slack=0.0005) for j in (a, b, c)):
-                panel += 1
+                shield += 1
+                for j in (a, b, c):
+                    if abs(points[j][1]) < 0.002:
+                        centre.append((points[j][2], uvs[j][0], uvs[j][1]))
+            elif all(inside(uvs[j], SHIELD_FAN_PANEL, slack=0.0005) for j in (a, b, c)):
+                fan += 1
                 for j in (a, b, c):
                     if abs(points[j][1]) < 0.002:
                         centre.append((points[j][2], uvs[j][0], uvs[j][1]))
@@ -247,25 +262,30 @@ def check(path):
         hits = 0
         worst = 0.0
         missing = []
-        for z, row in SHIELD_CENTRE_ROWS:
-            near = [corner for corner in centre if abs(corner[0] - z) < 0.01]
+        for z, axis, row in SHIELD_PINS:
+            want_u = axis / 256.0
+            want_v = 1.0 - row / 128.0
+            near = [corner for corner in centre
+                    if abs(corner[0] - z) < 0.01
+                    and abs(corner[1] - want_u) < 0.02]
             if not near:
-                missing.append("z %.3f" % z)
+                missing.append("z %.3f at px %.1f" % (z, axis))
                 continue
             hits += 1
             for _z, u, v in near:
-                worst = max(worst, abs(u - SHIELD_AXIS_U),
-                            abs(v - (1.0 - row / 128.0)))
-        report(panel == SHIELD_FACES and hits == len(SHIELD_CENTRE_ROWS)
-               and worst < 2e-4,
+                worst = max(worst, abs(u - want_u), abs(v - want_v))
+        report(shield == SHIELD_FACES and fan == SHIELD_FAN_FACES
+               and hits == len(SHIELD_PINS) and worst < 2e-4,
                "the sternum panel reads the container's own shield patch, "
-               "upright and centred",
-               "%d of %d panel triangle(s) (13 faces, both windings) inside "
-               "px 224..240.5, rows 54.5..96.5 (expected %d); %d of %d "
-               "centre-line corners on the grey window's centre column px 240.5 "
-               "at their pinned rows, worst error %.5f%s"
-               % (panel, SHIELD_FACES, SHIELD_FACES, hits,
-                  len(SHIELD_CENTRE_ROWS), worst,
+               "upright and centred, its fan on the bottom rivet column",
+               "%d of %d shield triangle(s) inside px 224..240.5, rows "
+               "54.5..88.51 (expected %d); %d of %d fan triangle(s) inside px "
+               "218.6..229.3, rows 85.27..98.51 (expected %d); %d of %d "
+               "centre-line corners on their pinned column and row, worst "
+               "error %.5f%s"
+               % (shield, SHIELD_FACES, SHIELD_FACES, fan,
+                  SHIELD_FAN_FACES, SHIELD_FAN_FACES, hits,
+                  len(SHIELD_PINS), worst,
                   (" missing " + ", ".join(missing)) if missing else ""))
 
     print("  corners %d, faces %d, materials %d, nodes %d"

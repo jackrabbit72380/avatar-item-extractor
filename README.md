@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v375.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v376.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1089,6 +1089,90 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v376: the sternum panel's bottom closes - two round rivets under the grey shield, no dark wedge
+
+v375 laid all 13 sternum-panel faces by one projection on the sheet's grey
+window column. The 8 shield faces read the grey window well, but the 5 fan
+faces under them - the lower quarter of the panel, z 49.746..51.074 - fell on
+that same column's rows 88.5..96.5: the window's dithered bottom edge (rows
+89..90), its near-black bottom line (row 91) and the shadowed band px 230..240,
+rows 92..96. In the chest view the left fan faces drew as a pale grey wedge and
+the right ones as a dark, speckled wedge under the grey shield, and the sheet's
+bottom rivets were not drawn at all: the projection put them at |y| 1.7..2.1,
+where the panel has no surface. The reference draws the grey shield ending
+above the panel's tip with two round rivets under its bottom corners on the
+olive.
+
+`the_sternum_panel_reads_as_the_reference` now splits the panel: the 8 shield
+faces keep the v375 projection and therefore the grey window (px 231..250,
+rows 64..90, with its dark tab and bezel); the 5 fan faces (the 4 fan triangles
+and the 6-gon cap behind them) are laid by their own straight front
+projection, mirrored about the dark frame column beside the window (px 229.3):
+|y| 0..1.333 -> px 229.3..218.6 (8 px per unit), z 50.673..49.746 -> rows
+89.27..98.51 (row = 89.27 + (50.673 - z) x 9.963). On the sheet that is the
+bottom-left rivet column: the rivet (px 221..226, rows 92..97, centre px 223.8,
+row 94.6) lands at |y| 0.69, z 50.14 - under the grey shield's bottom corners,
+where the reference draws the lower pair - and the fan's top edge still shares
+the corners E and F with the shield faces, so the grey ends on that crease; the
+frame columns px 218..220 stand at the fan's outer rim, row 91 crosses it at
+z 50.50, the shadowed rows 92..96 read as a shadow under the shield and the
+clean olive rows 97..99 close the panel's bottom tip. The grey shield is
+unchanged from v375: same window, same centre points on the centre line, same
+centre column. No texel is painted and no other face moves.
+
+The v375 shield fix and the v374 shoulder seam and collision fixes are
+untouched: the arm seam reads -0.298 on each side and the collision model is
+byte-identical.
+
+Measured on the v376 build:
+
+  * body `.jms` (md5 6b500d56066d071cd01b2406ac8681cf): 11,770 faces, 35,310
+    corners, 3 materials, node checksum 1828349080 (counts unchanged);
+  * first-person arms `.jms` (md5 ceff2470cd74607d1e4ac7a35bc84567, unchanged);
+  * collision model md5 cdef132cea6aea36458bb255c353330f (unchanged);
+  * `tools/test_uvw.py`: every corner w = 0, finite, on 0..1 (0 of 35,310
+    outside), 0 faces on the atlas corner, zero-area 0 / 506 / 0; chest 100 of
+    100 (60 plate + 40 inset); the sternum panel 16 of 16 shield triangles
+    inside px 224..240.5, rows 54.5..88.51 (u 0.875..0.939453, v
+    0.308545..0.574211) and 16 of 16 fan triangles inside px 218.6..229.3,
+    rows 85.27..98.51 (u 0.854047..0.895703, v 0.230456..0.333813), its 5
+    centre-line corners (z 54.618, 52.159, 50.673 on the window's centre
+    column px 240.5; z 50.673, 49.760 on the fan's column px 229.3) on their
+    pinned columns and rows, worst error 0.00003; first-person arms 0 of
+    10,158 outside, zero-area 0;
+  * the same checks on the v375 build fail (18 triangles in the new shield
+    box, 0 in the fan box, 2 of 5 centre-line corners missing; the lock reads
+    fan 0 and shield 18), so the new fact fails on the build before the fix;
+  * `tools/test_locked.py` re-made two locks with `--write` (printed diff
+    read): the chest front lock moved from 32 shield triangles (u
+    0.875..0.939453, v 0.246121..0.574211) to 16 shield triangles (u
+    0.875..0.939453, v 0.308545..0.574211) plus 16 fan triangles (u
+    0.854047..0.895703, v 0.230456..0.333813), since v376; and the body
+    digest moved its chest entry (73e61cb1cb86 -> efd8f31a6206) and its waist
+    entry (a24282b81190 -> c0c17a00d683), since v376, because the fan faces'
+    UVWs changed (the fan cap point is weighted 0.849 to spine (waist)); the
+    counts, the other regions, the maps, the collision model and the
+    first-person arms did not move;
+  * `tools/test_halo_skin.py`: all 13 pass - body on arm 0 / 0, pads 0 stray,
+    45/45 x1.67, 80/60 x1.93, rigid x1.0000029, joint worst x2.73, arm travel
+    x0.83, worst gap x0.84;
+  * shoulder gap 8,656 wide (bar 15,774), 2,032 + 3,403 = 5,435 in the boxes
+    (bar 12,818); clearance 0.09 rest / 0.93 at 80/60; legs 72 and 72 closed;
+    mirror 68.60 mm (bar 75);
+  * `tools/release-check.py /tmp/v376`: all release checks pass on this build;
+    `tools/test_all.py` on the packed carrier exits 0.
+
+Not checked here: Halo CE does not run on this machine.
+
+Renders: `docs/shots/v376-front.png`, `docs/shots/v376-back.png`,
+`docs/shots/v376-quarter.png`, `docs/shots/v376-chest.png`,
+`docs/shots/v376-pad-045.png`, `docs/shots/v376-pad-315.png`,
+`docs/shots/v376-figure-front.png`, `docs/shots/v376-figure-quarter.png`,
+`docs/shots/v376-posed-front.png`, `docs/shots/v376-posed-quarter.png`,
+`docs/shots/v376-posed-side.png`, `docs/shots/v376-fp-arms.png` and
+`docs/shots/v376-fp-arms-fist.png` (the first-person arms are unchanged from
+v369, so those two pictures are v369's).
 
 ### v375: the sternum panel stands upright and centred on the sheet's own shield patch
 
@@ -3241,7 +3325,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v375.bat` and
+`Extract UNSC Marine Armor Avatar-v376.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -3387,7 +3471,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v375.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v376.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -3439,7 +3523,7 @@ that were true on the build that fixed each fault, with the version that fixed
 it, and every build measures them again:
 
 ```sh
-python3 tools/test_locked.py "/tmp/v375"                 # the facts, from the build folder
+python3 tools/test_locked.py "/tmp/v376"                 # the facts, from the build folder
 python3 tools/test_arm_seam.py "…/UNSC Marine Armor - halo.blend"   # the seam, in Blender
 ```
 
@@ -3461,9 +3545,12 @@ What is locked:
   * **the collision model** is the pinned v374 file (md5
     cdef132cea6aea36458bb255c353330f);
   * **the chest front** keeps the container's own plate and inset paint and
-    the sternum panel upright on the sheet's own shield patch (v375): 100
-    faces, 60 plate, 40 inset, the 32 panel triangles (13 faces) inside exactly
-    u 0.875..0.939453, v 0.246121..0.574211 (px 224..240.5, rows 54.5..96.5),
+    the sternum panel upright on the sheet's own shield patch (v376; first
+    locked v375): 100 faces, 60 plate, 40 inset, the 16 shield triangles (8
+    faces) inside exactly u 0.875..0.939453, v 0.308545..0.574211 (px
+    224..240.5, rows 54.5..88.51) and the 16 fan triangles (4 fan faces + the
+    6-gon cap) inside exactly u 0.854047..0.895703, v 0.230456..0.333813 (px
+    218.6..229.3, rows 85.27..98.51 - the sheet's bottom-left rivet column),
     and 0 faces on the old atlas boxes;
   * **the body's counts** (v371): 11,770 faces, 35,310 corners, 3 materials
     (10,018 base map, 60 body, 1,692 face), zero-area UV triangles 0 / 506 / 0 -
@@ -3474,7 +3561,8 @@ What is locked:
     (head, chest, waist, pelvis, left and right arm, left and right leg) - must
     match line for line. Nothing moves, re-weights or re-maps unless it is
     re-locked (v375 re-locked the chest and waist entries for the sternum
-    panel). The digest blanks the vertex lines that stand in one box (x
+    panel, and v376 again for the fan faces' UVWs). The digest blanks the
+    vertex lines that stand in one box (x
     3...6.5, y -9...-2.5, z 25...31) and nothing else: the right-thigh plug pass
     does not repeat point for point between runs (v372 and v372b, two builds of
     the same code, differ in 48 vertex lines there and are identical everywhere
@@ -3506,9 +3594,9 @@ was measured on. A new fault fixed adds its own fact here in the same build.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v375.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v376.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v375.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v376.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

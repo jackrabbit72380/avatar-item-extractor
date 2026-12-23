@@ -99,12 +99,13 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "375"
-BUILD = ("put the sternum panel upright and centred: its three off-centre points "
-         "stand on the centre line and the 13 panel faces are laid on the "
-         "container sheet's own shield patch (grey window, dark tab, olive bezel, "
-         "four rivets) instead of the stretched flat grey block; the shoulder "
-         "seam fix of v374 is kept")
+VERSION = "376"
+BUILD = ("close the torn bottom of the sternum panel: the 5 fan faces under the "
+         "grey shield get their own straight front projection on the sheet's "
+         "bottom-left rivet column, so the dark speckled wedge under the grey "
+         "is gone and the two round bottom rivets stand under the shield's "
+         "bottom corners on olive; the v375 grey window and the v374 shoulder "
+         "seam fix are kept")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -12237,6 +12238,28 @@ def the_chest_panel_reads_as_the_reference(object_data):
 # its height; the reference's 57% and 65%) with its dark tab above and the
 # olive bezel and the decal's rivets - mirrored to all four corners - round
 # it. No texel is painted and no other face moves.
+#
+# What that projection did under the grey was wrong: the 5 fan faces, the
+# lower quarter of the panel (z 49.746..51.074), fell on the sheet's rows
+# 88.5..96.5 of the window's column - the dithered bottom edge (rows 89..90),
+# its near-black bottom line (row 91) and the shadowed band px 230..240, rows
+# 92..96 - so the chest showed a torn, dark, speckled wedge under the grey
+# window, and the sheet's bottom rivets (the left column px 221..226, rows
+# 92..97, which that projection put at |y| 1.7..2.1 where the panel has no
+# surface) were not drawn at all. The reference draws the grey shield ending
+# above the panel's tip with two round rivets under its bottom corners on the
+# olive. v376 lays the 5 fan faces by their own straight front projection,
+# mirrored about the dark frame column beside the window (px 229.3): |y|
+# 0..1.333 -> px 229.3..218.6 (8 px per unit) and z 50.673..49.746 -> rows
+# 89.27..98.51 (row = 89.27 + (50.673 - z) x 9.963). That reads the sheet's
+# bottom-left rivet column: the rivet (centre px 223.8, row 94.6) lands at
+# |y| 0.69, z 50.14 - under the grey shield's bottom corners, where the
+# reference draws the lower pair. The fan's top edge still shares E and F with
+# the shield faces, so the grey ends on that crease; the frame columns px
+# 218..220 stand at the fan's outer rim, row 91 crosses it at z 50.50, the
+# shadowed rows 92..96 read as a shadow under the shield, and the clean olive
+# rows 97..99 close the panel's bottom tip. The 8 shield faces keep the v375
+# window, centre points and centre column; no texel is painted.
 SHIELD_PATCH_AXIS = 240.5
 SHIELD_PATCH_OUTER = 224.0
 SHIELD_PATCH_ROW_TOP = 54.5
@@ -12244,6 +12267,12 @@ SHIELD_PATCH_ROW_BOTTOM = 96.5
 SHIELD_PATCH_Z_TOP = 54.618
 SHIELD_PATCH_Z_BOTTOM = 49.746
 SHIELD_PATCH_HALF_Y = 2.154
+SHIELD_FAN_AXIS = 229.3
+SHIELD_FAN_SCALE = 8.0
+SHIELD_FAN_HALF_Y = 1.333
+SHIELD_FAN_ROW_AT_F = 89.27
+SHIELD_FAN_Z_AT_F = 50.673
+SHIELD_FAN_ROWS = 9.963
 
 
 def the_sternum_panel_reads_as_the_reference(object_data):
@@ -12252,8 +12281,11 @@ def the_sternum_panel_reads_as_the_reference(object_data):
     The 13 faces whose every corner sits in the item's own panel box (px
     220..243.5, rows 54..98.75) are the sternum panel: 8 grey-shield faces and
     the 5 fan faces under them. Their three off-centre points are stood on the
-    centre line and their UVW is laid on the sheet's own shield patch, upright
-    and mirrored about the grey window's centre column. Returns the number of
+    centre line. The 8 shield faces are laid on the sheet's own grey window,
+    upright and mirrored about its centre column; the 5 fan faces under them
+    are laid by their own front projection on the sheet's bottom-left rivet
+    column, so the torn wedge under the grey is gone and the two round bottom
+    rivets stand under the shield's bottom corners. Returns the number of
     faces laid (0 when no face sits on the panel box).
     """
     mesh = object_data.data
@@ -12295,20 +12327,36 @@ def the_sternum_panel_reads_as_the_reference(object_data):
             stood += 1
     steps = ((SHIELD_PATCH_ROW_BOTTOM - SHIELD_PATCH_ROW_TOP)
              / (SHIELD_PATCH_Z_TOP - SHIELD_PATCH_Z_BOTTOM))
+    fan_ids = set()
+    for polygon in panel:
+        top = max(mesh.vertices[mesh.loops[li].vertex_index].co.z
+                  for li in polygon.loop_indices)
+        if top < 51.1:
+            fan_ids.add(polygon.index)
     for polygon in panel:
         for li in polygon.loop_indices:
             co = mesh.vertices[mesh.loops[li].vertex_index].co
-            reach = min(abs(co.y), SHIELD_PATCH_HALF_Y) / SHIELD_PATCH_HALF_Y
-            u_px = SHIELD_PATCH_AXIS - reach * (SHIELD_PATCH_AXIS - SHIELD_PATCH_OUTER)
-            row = SHIELD_PATCH_ROW_TOP + (SHIELD_PATCH_Z_TOP - co.z) * steps
+            if polygon.index in fan_ids:
+                u_px = (SHIELD_FAN_AXIS
+                        - min(abs(co.y), SHIELD_FAN_HALF_Y) * SHIELD_FAN_SCALE)
+                row = (SHIELD_FAN_ROW_AT_F
+                       + (SHIELD_FAN_Z_AT_F - co.z) * SHIELD_FAN_ROWS)
+            else:
+                reach = min(abs(co.y), SHIELD_PATCH_HALF_Y) / SHIELD_PATCH_HALF_Y
+                u_px = SHIELD_PATCH_AXIS - reach * (SHIELD_PATCH_AXIS - SHIELD_PATCH_OUTER)
+                row = SHIELD_PATCH_ROW_TOP + (SHIELD_PATCH_Z_TOP - co.z) * steps
             layer.data[li].uv = (u_px / 256.0, 1.0 - row / 128.0)
     mesh.update()
     log("%s: the sternum panel stands upright and centred on the container's "
         "own shield patch - %d face(s) laid, %d centre point(s) stood on the "
-        "centre line; the grey window px 231..250, rows 64..90 is the panel's "
-        "middle 58%% wide and 64%% tall, with its dark tab above and the olive "
-        "bezel and four rivets round it; no texel painted"
-        % (object_data.name, len(panel), stood))
+        "centre line: the 8 shield faces read the grey window px 231..250, "
+        "rows 64..90 (the panel's middle 58%% wide and 64%% tall) with its dark "
+        "tab above and the olive bezel and rivets round it, and the %d fan "
+        "face(s) under them read the sheet's bottom-left rivet column (px "
+        "218.6..229.3, rows 85.3..98.5), so the two round bottom rivets stand "
+        "under the shield's bottom corners on olive instead of the dark "
+        "speckled wedge; no texel painted"
+        % (object_data.name, len(panel), stood, len(fan_ids)))
     return len(panel)
 
 
@@ -15278,7 +15326,9 @@ def main():
             # in the export atlas's 1024x1024 layout, which the container's own
             # 256x128 sheet does not have. The container sheet instead gets its
             # sternum panel stood upright and centred on its own shield patch
-            # (v375).
+            # (v375), its 5 fan faces laid on the sheet's bottom-left rivet
+            # column so the bottom rivets stand under the grey and the dark
+            # wedge under it is gone (v376).
             if record.get("atlas_from_export"):
                 the_chest_panel_reads_as_the_reference(merged)
                 the_chest_buttons_read_as_buttons(merged)
