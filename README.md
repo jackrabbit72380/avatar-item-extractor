@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v379.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v380.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1089,6 +1089,94 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v380: the first-person arm bends only at its joints, and each glove finger rides its own finger bone
+
+The shipped first-person arms took the avatar's own weights, and those were
+wrong for Halo's 37-node first-person rig. Measured on v379's `fp arms
+superhigh.jms` (md5 ceff2470cd74607d1e4ac7a35bc84567):
+
+  * the sleeve carried the avatar's 0.6 upper arm / 0.4 forearm blend from
+    the elbow (x 10.25) all the way to the wrist: with the elbow at 45
+    degrees the line from the forearm's middle to the glove turned only 27.8
+    (l) and 30.0 (r) degrees - the sleeve bowed like a hose instead of
+    bending at the elbow;
+  * the glove's cuff, from the wrist line to the knuckles, still held 0.4-0.6
+    of the upper arm and forearm, and the sleeve's forearm stretch ran on
+    into the hand;
+  * all four fingers rode the middle finger's chain alone (frames `l/r middle
+    low`, `mid`, `tip`) and the thumb rode `l/r thumb tip` alone: 8 of the
+    rig's 30 finger bones carried any weight, so the index, ring and pinky
+    bones moved nothing, the four fingers curled as one block and the thumb
+    bent from its tip;
+  * posed with the fingers curled round a grip (low 55, mid 70, tip 45, index
+    40/55/35, thumb 25/35/30) the glove tore to x5.50, and with the elbow at
+    45 and the wrist at 25 on top to x22.81 (132 edges past x3).
+
+v380 weights the arm from its joints out (`the_arm_bends_only_at_its_joints`
+in `src/rig_items.py`, which replaces the old glove pass; Halo's bone names
+kept): the upper arm on `frame X upperarm`, the forearm on `frame X
+forearm`, each joint's turn shared over a 0.8-unit band either side of the
+elbow (x 10.25) and the wrist (x 21.14); the palm on `frame X wriste`; every
+glove finger on its own chain - along the chain by where the point sits on
+it (0.3 ease across each joint), and across the hand by how near the point
+lies to that finger's axis (z distance, 1.6 pull behind the knuckle, 0.3
+finger ease, 0.4 ease, power 4, 1.0 palm ease, top two bones), so the skin
+welded between two fingers passes smoothly from one finger to the next; the
+thumb is placed in 3D from its own bone line; two passes of neighbour
+averaging (share 0.5) over the hand take the last steps out.
+
+Measured on the v380 build by `tools/test_fp_arm_fit.py` (new: reads the
+weights and poses the arm straight from the arms' `.jms`; added to
+`tools/release-check.py`; it fails all seven of its checks on v379's arms):
+
+  * 30 of 30 finger bones dominate some corner (v379: 8);
+  * the sleeve is rigid between the joints: no corner from 1 unit past the
+    elbow to 1.5 units before the wrist carries a second bone, on either
+    side (v379: 36 + 12 upper-arm corners and 728 + 784 forearm corners did);
+  * grip pose: worst edge x2.40, none past x3 (v379: x5.50, 34 past x3);
+  * elbow 45 + wrist 25 + grip: worst edge x2.98, none past x3 (v379: x22.81,
+    132 past x3); the x2.98 edge is the web welded between the index tip
+    (curled 35) and the middle tip (curled 45) - no geometry is added to
+    split it and no texel is painted;
+  * the forearm swings 45.8 (l) and 46.5 (r) degrees for a 45 degree elbow
+    (v379: 27.8 and 30.0).
+
+Halo's own cyborg fp arms (`src/rig/fp arms.blend`) were measured in the
+same grip pose: worst edge x3.32, 59 past x1.5, 24 past x2, 2 past x3. The
+residual web stretch in v380 (x2.40, 28 past x1.5, 5 past x2, 0 past x3) is
+of the same kind and smaller.
+
+The fp arms `.jms`: 10,158 corners, 3,386 faces, 1 material, zero-area UV 0,
+all 30 finger bones weighted, every corner at most two bones (second weight
+at most 0.4985), md5 57b6179047da388e6208cd12162adf5c (was
+ceff2470cd74607d1e4ac7a35bc84567); the lock "the first-person arm bends only
+at its joints and each glove finger rides its own finger chain" is re-locked
+since v380. The body is v379's and unchanged (body `.jms` 35,310 corners,
+11,770 faces, zero-area UV triangles 0 / 506 / 0; geometry, UVWs, weights
+and paint untouched); the collision model md5 3fe9be9434e838cf602a3dd1f7449e6b
+is unchanged; no item script, shader or map is touched.
+
+  * `python3 tools/test_locked.py /tmp/v380`: every locked fact holds;
+  * `python3 tools/test_fp_arm_fit.py` on the fp arms passes; the same
+    script fails 7 of 7 checks on v379's fp arms;
+  * `python3 tools/test_uvw.py` on the body and the fp arms passes;
+  * `python3 tools/release-check.py /tmp/v380`: all release checks pass on
+    this build; `tools/test_all.py` on the packed carrier exits 0.
+
+Not checked here: Halo CE does not run on this machine. The in-game
+first-person assault-rifle pose - the animation's own finger, wrist and
+elbow angles, and where the hands sit on the rifle - was not seen; the pose
+numbers above are synthetic (elbow 45, wrist 25, a grip curl) applied to
+this build's weights.
+
+Renders: the body is v379's, unchanged, so the body pictures are v379's
+(`docs/shots/v380-front.png`, `-back`, `-quarter`, `-chest`, `-pad-045`,
+`-pad-315`, `-figure-front`, `-figure-quarter`, `-posed-front`,
+`-posed-quarter`, `-posed-side` are copies). The first-person arms:
+`docs/shots/v380-fp-arms.png` (rest), `docs/shots/v380-fp-arms-fist.png`
+(grip pose) and `docs/shots/v380-fp-arms-bent.png` (elbow 45, wrist 25,
+grip).
 
 ### v379: the fp folder keeps no shaders folder of its own - the fp arms read the same shaders as the body
 
@@ -3628,7 +3716,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v379.bat` and
+`Extract UNSC Marine Armor Avatar-v380.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -3774,7 +3862,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v379.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v380.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -3840,8 +3928,10 @@ a fixed fault looked like.
 
 What is locked:
 
-  * **the first-person arms** stay as v369 left them: every copy of `… fp arms
-    superhigh.jms` under the build has md5 ceff2470cd74607d1e4ac7a35bc84567;
+  * **the first-person arm** bends only at its joints and each glove finger
+    rides its own finger chain: every copy of `… fp arms superhigh.jms` under
+    the build has md5 57b6179047da388e6208cd12162adf5c (since v380; was
+    ceff2470cd74607d1e4ac7a35bc84567 from v369 to v379);
   * **the item's paint** is the container's, unrepainted: `base map.png` md5
     abdfe35bd0d0421937044404f27ebc0f and `base map + decal.png` md5
     7bb4480ff8621d3b874b4149885d2267;
@@ -3915,9 +4005,9 @@ was measured on. A new fault fixed adds its own fact here in the same build.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v379.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v380.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v379.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v380.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

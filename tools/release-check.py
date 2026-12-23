@@ -17,6 +17,10 @@ ones that answer the skin, the UVW, the collision, the legs and the shoulders,
 and exits non-zero if any fails:
 
     tools/test_halo_skin.py        the compiled .jms, deformation and weights
+    tools/test_fp_arm_fit.py       the first-person arm's weights and pose:
+                                   rigid between its joints, every glove finger
+                                   on its own bone, a grip and elbow+wrist pose
+                                   that does not tear (v380)
     tools/test_uvw.py              the compiled .jms texture coordinates stay on
                                    the sheet and the chest keeps its texels
     tools/test_collision_model.py  every body part has a box, and the file is
@@ -121,6 +125,14 @@ def main(argv):
     # of elbow), where the sleeve's mouth must stand inside the chest's
     # shoulder edge. v373 read +0.666 units of open gap on each side and every
     # other check passed; v374 reads -0.298. The bar is in tools/locked-facts.json.
+    # The first-person arms: v379's weights ran the upper arm/forearm blend to
+    # the wrist, put the whole glove on the wrong bones and left the index,
+    # ring and pinky bones driving nothing; this reads weights and pose from
+    # the arms' own .jms. The bars are in tools/test_fp_arm_fit.py.
+    if arms:
+        steps.append(("the first-person arm",
+                      [sys.executable, os.path.join(HERE, "test_fp_arm_fit.py"),
+                       arms]))
     steps.append(("the arm seam at 90 degrees",
                   [sys.executable, os.path.join(HERE, "test_arm_seam.py"),
                    blend]))

@@ -6,11 +6,11 @@
   ],
   "locks": [
     {
-      "name": "the first-person arms stay as v369 left them",
-      "since": "v369",
+      "name": "the first-person arm bends only at its joints and each glove finger rides its own finger chain",
+      "since": "v380",
       "kind": "file-md5",
       "suffix": "fp arms superhigh.jms",
-      "value": "ceff2470cd74607d1e4ac7a35bc84567"
+      "value": "57b6179047da388e6208cd12162adf5c"
     },
     {
       "name": "the item's own base map is the container's paint, unrepainted",

@@ -99,15 +99,17 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "379"
-BUILD = ("the fp folder keeps no shaders folder of its own: the compile script moves "
-         "every tag out of tags\\<item>\\fp\\shaders\\ into tags\\<item>\\"
-         "shaders\\ (a stale copy, where the real tag sits elsewhere, as "
-         "<name>.shader_model.notused) and removes the folder before anything is "
-         "compiled, and does the same straight after the fp arms compile if "
-         "tool.exe wrote a tag there, then compiles the fp arms again - so the fp "
-         "arms read tags\\<item>\\shaders\\ like the body; the model, UVWs, "
-         "maps and collision are v378's")
+VERSION = "380"
+BUILD = ("the first-person arm is rigid between its joints and bends only at them: "
+         "the upper arm on the upper arm bone, the forearm on the forearm, each "
+         "joint's turn shared over 0.8 units either side of it, the palm on the "
+         "wrist bone, and every glove finger on its own chain (along the chain "
+         "by where the point sits on it, across the hand by how near it lies to "
+         "that finger, two neighbour-averaging passes over the glove) - before, "
+         "the sleeve kept the avatar's 0.6/0.4 upper-arm/forearm blend to the "
+         "wrist, the glove's cuff still held 0.4-0.6 of the upper arm, and all "
+         "four fused fingers rode the middle finger's chain with the thumb on "
+         "its tip alone")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -7281,91 +7283,180 @@ def seat_thumb(weights, position, chain, hand_bone, side=None, side_of=None,
     return seated
 
 
-def the_glove_rides_the_hand_it_is_drawn_on(finals, points, gloves, armature_fp):
-    """One gradient a hand: the palm on the wrist, the fused fingers on one chain.
+ELBOW_BAND = 0.8      # units either side of the elbow joint that share its turn
+WRIST_BAND = 0.8      # units either side of the wrist joint that share its turn
+HAND_SHARE = 4.0      # how sharply a glove point picks the finger it lies nearest
+HAND_EASE = 0.4       # units added to every gap so no share divides by zero
+PALM_EASE = 1.0       # the palm is that much thicker than the wrist bone
+FINGER_EASE = 0.3     # a glove finger is that much thicker than its bone
+KNUCKLE_PULL = 1.6    # how fast a finger's claim falls off behind its knuckle
+HAND_SMOOTH = 2       # neighbour-averaging passes over the hand's weights
+HAND_SMOOTH_SHARE = 0.5
 
-    Measured on the shipped first-person arms: 180 palm points of the two gloves
-    rode Halo's upper arm and forearm (so the palm swung from the shoulder), the
-    left thumb had no thumb bone at all, and the fused fingers - each hand is
-    one welded piece - were split vertex by vertex between four finger chains.
-    Halo turns those chains apart, so the fused glove tore into flat slivers and
-    spikes the moment the game posed it, exactly as the in-game screenshot shows.
 
-    So the glove is weighted from where it lies on Halo's own hand: the palm on
-    the wrist bone; the fingers along the middle finger's chain (the centre of
-    the four fused fingers), blended across each of its joins; the thumb, which
-    stands on Halo's thumb tip, on the thumb tip with the wrist's share fading
-    out at its root. Every share is a function of position, so neighbours always
-    share a bone and no edge can be given two bones that turn apart. At most two
-    bones a point, as Halo reads. Returns points reweighted per side.
+def the_arm_bends_only_at_its_joints(finals, points, side_of, order, pieces,
+                                     armature_fp):
+    """The first-person arm is rigid between its joints and bends only at them.
+
+    Measured on the shipped first-person arms: the sleeve carried the avatar's
+    own weights - 0.6 upper arm to 0.4 forearm from the elbow to the wrist - so
+    a 45 degree elbow swung the forearm 18 degrees and curved the whole sleeve
+    like a hose instead of bending it at the elbow; the glove's cuff still held
+    0.4-0.6 of the upper arm, so a 25 degree wrist turn tore it x22.8; and all
+    four fused fingers rode the middle finger's chain with the thumb on its tip
+    alone, so the game's other finger bones moved nothing and the hand curled
+    as one block.
+
+    So the arm is weighted from its joints out: the upper arm on the upper arm
+    bone, the forearm on the forearm bone, each joint's turn shared over a
+    short band either side of it (Halo's own first-person arm blends the elbow
+    over about a unit), the palm on the wrist bone, and each glove finger on
+    its own chain - along the chain by where the point sits on it, and across
+    the hand by how near it lies to that finger's axis, so the skin welded
+    between two fingers passes smoothly from one to the other instead of
+    tearing. Two passes of neighbour averaging over the hand take the last
+    steps out of that field. Every point carries at most two bones, as Halo
+    reads. Returns the number of points weighted per side.
     """
-    if not finals or not points or not gloves:
+    if armature_fp is None or not order:
         return {}
     bones = getattr(getattr(armature_fp, "data", None), "bones", None)
     if bones is None:
         return {}
-
-    def smoothshare(t):
-        if t <= 0.0:
-            return 0.0
-        if t >= 1.0:
-            return 1.0
-        return t * t * (3.0 - 2.0 * t)
-
-    def ramp(value, centre, half):
-        return smoothshare((value - (centre - half)) / (2.0 * half))
-
-    def gap(point, entries):
-        spot = Vector(point)
-        return min(point_segment_distance(spot, Vector(head), Vector(tail))
-                   for _name, head, tail, _flat in entries)
-
-    done = {}
+    world = armature_fp.matrix_world
+    arms = {}
     for side in ("l", "r"):
-        indices = gloves.get(side) or ()
+        upper = bones.get("frame %s upperarm" % side)
+        fore = bones.get("frame %s forearm" % side)
         wrist = bones.get("frame %s wriste" % side)
         chains = finger_chains(armature_fp, side)
-        middle = chains.get("middle")
-        thumb = chains.get("thumb")
-        if not indices or wrist is None or not middle or len(middle) < 3 or not thumb:
+        if upper is None or fore is None or wrist is None or not chains:
             continue
-        wrist_bone = wrist.name
-        wrist_x = (armature_fp.matrix_world @ wrist.head_local).x
-        low, mid, tip = middle[0][0], middle[1][0], middle[2][0]
-        knuckle, joint, last = middle[0][1][0], middle[1][1][0], middle[2][1][0]
-        thumb_bone = thumb[-1][0]
-        thumb_head = Vector(thumb[-1][1])
-        thumb_tail = Vector(thumb[-1][2])
-        axis = thumb_tail - thumb_head
-        span = axis.length or 1.0
-        count = 0
-        for index in indices:
-            if index not in finals:
-                continue
-            point = points[index]
-            if point[0] <= wrist_x + 0.05:
-                continue
-            hold = {}
-            if gap(point, thumb) < gap(point, middle):
-                along = (Vector(point) - thumb_head).dot(axis / span)
-                ping = smoothshare((along + 0.3) / 0.9)
-                hold[thumb_bone] = ping
-                hold[wrist_bone] = 1.0 - ping
+        arms[side] = {
+            "upper": upper.name, "fore": fore.name, "wrist": wrist.name,
+            "elbow": (world @ upper.tail_local).x,
+            "wrist_x": (world @ fore.tail_local).x,
+            "wrist_head": world @ wrist.head_local,
+            "wrist_tail": world @ wrist.tail_local,
+            "chains": chains,
+        }
+    if not arms:
+        return {}
+
+    def ease(t):
+        t = min(1.0, max(0.0, t))
+        return t * t * (3.0 - 2.0 * t)
+
+    def lateral(point, entries):
+        """How far a point lies to the side of a finger's axis, behind its knuckle."""
+        joints = [entries[0][1]] + [entry[2] for entry in entries]
+        first, last = joints[0].x, joints[-1].x
+        x = min(max(point.x, first), last)
+        behind = (first - point.x if point.x < first
+                  else (point.x - last if point.x > last else 0.0))
+        z = joints[0].z
+        for index in range(len(joints) - 1):
+            a, b = joints[index], joints[index + 1]
+            if a.x <= x <= b.x and b.x > a.x + 1e-9:
+                z = a.z + (b.z - a.z) * (x - a.x) / (b.x - a.x)
+                break
+        return math.hypot(behind * KNUCKLE_PULL, point.z - z)
+
+    def hand(point, info):
+        """The glove's own weights: palm on the wrist, each finger on its chain."""
+        gap = max(0.0, point_segment_distance(
+            point, info["wrist_head"], info["wrist_tail"]) - PALM_EASE)
+        cands = [(gap, [(1.0, info["wrist"])])]
+        for key, entries in info["chains"].items():
+            if key == "thumb":
+                gap = min(point_segment_distance(point, head, tail)
+                          for _name, head, tail, _flat in entries)
             else:
-                at_knuckle = ramp(point[0], knuckle, 0.35)
-                at_joint = ramp(point[0], joint, 0.45)
-                at_tip = ramp(point[0], last, 0.45)
-                hold[wrist_bone] = 1.0 - at_knuckle
-                hold[low] = at_knuckle * (1.0 - at_joint)
-                hold[mid] = at_knuckle * at_joint * (1.0 - at_tip)
-                hold[tip] = at_knuckle * at_joint * at_tip
-            kept = sorted(((value, name) for name, value in hold.items()
-                           if value > 0.02), reverse=True)[:2]
-            total = sum(value for value, _name in kept) or 1.0
-            finals[index] = {name: value / total for value, name in kept}
-            count += 1
-        if count:
-            done[side] = count
+                gap = max(0.0, lateral(point, entries) - FINGER_EASE)
+            along = chain_along(point, entries)
+            if along:
+                cands.append((gap, along))
+        raw = [(1.0 / ((gap + HAND_EASE) ** HAND_SHARE), along)
+               for gap, along in cands]
+        total = sum(share for share, _along in raw) or 1.0
+        out = {}
+        for share, along in raw:
+            for weight, name in along:
+                out[name] = out.get(name, 0.0) + share / total * weight
+        top = sorted(out.items(), key=lambda item: -item[1])[:2]
+        total = sum(weight for _name, weight in top) or 1.0
+        return {name: weight / total for name, weight in top
+                if weight / total > 0.02}
+
+    neighbours = {}
+    for piece in pieces:
+        for polygon in piece["faces"]:
+            loop = list(polygon.vertices)
+            for first, second in zip(loop, loop[1:] + loop[:1]):
+                neighbours.setdefault(first, set()).add(second)
+                neighbours.setdefault(second, set()).add(first)
+
+    # The wrist band and everything past it: the hand's own field, smoothed
+    # over the glove's skin so no two neighbours are handed bones that turn
+    # apart without a share between them.
+    zone = {}
+    for index in order:
+        info = arms.get(side_of.get(index))
+        if info is None:
+            continue
+        point = Vector(points[index])
+        if point.x > info["wrist_x"] - WRIST_BAND:
+            zone[index] = hand(point, info)
+    inside = set(zone)
+    for _pass in range(HAND_SMOOTH):
+        mixed = {}
+        for index, per in zone.items():
+            near = [other for other in neighbours.get(index, ())
+                    if other in inside]
+            if not near:
+                continue
+            acc = {}
+            for other in near:
+                for name, weight in zone[other].items():
+                    acc[name] = acc.get(name, 0.0) + weight / len(near)
+            blend = {}
+            for name in set(acc) | set(per):
+                blend[name] = ((1.0 - HAND_SMOOTH_SHARE) * per.get(name, 0.0)
+                               + HAND_SMOOTH_SHARE * acc.get(name, 0.0))
+            top = sorted(blend.items(), key=lambda item: -item[1])[:2]
+            total = sum(weight for _name, weight in top) or 1.0
+            mixed[index] = {name: weight / total for name, weight in top
+                            if weight / total > 0.02}
+        zone.update(mixed)
+
+    done = {}
+    for index in order:
+        side = side_of.get(index)
+        info = arms.get(side)
+        if info is None:
+            continue
+        point = Vector(points[index])
+        if point.x <= info["elbow"] - ELBOW_BAND:
+            finals[index] = {info["upper"]: 1.0}
+        elif point.x < info["elbow"] + ELBOW_BAND:
+            part = ease((point.x - (info["elbow"] - ELBOW_BAND))
+                        / (2.0 * ELBOW_BAND))
+            finals[index] = {info["upper"]: 1.0 - part, info["fore"]: part}
+        elif point.x <= info["wrist_x"] - WRIST_BAND:
+            finals[index] = {info["fore"]: 1.0}
+        elif point.x >= info["wrist_x"] + WRIST_BAND:
+            finals[index] = dict(zone[index])
+        else:
+            part = ease((point.x - (info["wrist_x"] - WRIST_BAND))
+                        / (2.0 * WRIST_BAND))
+            per = {info["fore"]: 1.0 - part}
+            for name, weight in zone[index].items():
+                per[name] = per.get(name, 0.0) + weight * part
+            top = sorted(per.items(), key=lambda item: -item[1])[:2]
+            total = sum(weight for _name, weight in top) or 1.0
+            finals[index] = {name: weight / total for name, weight in top
+                             if weight / total > 0.02}
+        done[side] = done.get(side, 0) + 1
     return done
 
 
@@ -8456,21 +8547,6 @@ def arm_region(object_data, armature=None, armature_fp=None, names=ARM_WEIGHTS):
     slot = {index: position for position, index in enumerate(order)}
     coords = []
     carried = {}
-    # Which sides the item gave no hand weights of its own. Those gloves are the
-    # ones that need the wrist to drive them once they are on Halo's rig.
-    held_side = {"l": 0.0, "r": 0.0}
-    hand_side = {"l": 0.0, "r": 0.0}
-    for index in order:
-        side = side_of[index]
-        for name, weight in weights[index].items():
-            held_side[side] += weight
-            if name == "bip01 %s hand" % side:
-                hand_side[side] += weight
-    needs_hand = {side: held_side[side] > 0.0 and
-                  hand_side[side] < 0.05 * held_side[side]
-                  for side in ("l", "r")}
-    filled = set()
-    fingered = set()
     finals = {}
     moved_points = {}
     moved_verts = 0
@@ -8491,148 +8567,16 @@ def arm_region(object_data, armature=None, armature_fp=None, names=ARM_WEIGHTS):
             if step > 1e-6:
                 moved_verts += 1
                 moved_worst = max(moved_worst, step)
-        # The item's own weights, renamed to Halo's bones. Its shoulder weight
-        # goes on the upper arm, the bone Halo carries a shoulder with. A vertex
-        # that is mostly body but came along inside a kept shell rides that
-        # shell's own bone rather than being flung at the nearest arm.
-        per = {}
-        for name, weight in weights[index].items():
-            if weight <= 0.0:
-                continue
-            source = name if name in mapping else SHOULDER_BONES.get(name)
-            if source in mapping:
-                per[mapping[source]] = per.get(mapping[source], 0.0) + weight
-        held = sum(weights[index].values())
-        if sum(per.values()) < 0.5 * held and home[index] in mapping:
-            per = {mapping[home[index]]: 1.0}
-        if not per and home[index] is not None:
-            per = {mapping.get(home[index], home[index]): 1.0}
-        if per and needs_hand.get(side_of[index]):
-            wriste = "frame %s wriste" % side_of[index]
-            if wriste in mapping.values():
-                share = hand_share(carry.get(side_of[index]), point)
-                if share > 0.0:
-                    held = sum(per.values())
-                    per = {name: weight * (1.0 - share)
-                           for name, weight in per.items()}
-                    per[wriste] = per.get(wriste, 0.0) + share * held
-                    filled.add(side_of[index])
-        # The fingers go onto Halo's own finger bones, where the carried glove
-        # now lies, so it closes round a weapon the way the game's hands do
-        # instead of moving as one lump with the wrist. Only the hand bone's own
-        # share is divided: the cuff and the forearm still blend as they did,
-        # and the knuckles keep the hand bone, which is where a knuckle plate
-        # belongs. A weight can be split without tearing anything - it is the
-        # geometry that would tear, and that is already carried whole.
-        side = side_of[index]
-        if per and side in ("l", "r"):
-            wriste = "frame %s wriste" % side
-            hand_weight = per.get(wriste, 0.0)
-            if hand_weight > 0.0:
-                split = finger_split(Vector(moved), armature_fp, side)
-                if split is not None and split[0] > 0.0:
-                    grip, shares = split
-                    # A finger is hand, not forearm. The item gives its glove
-                    # no hand bone at all, so the glove's weight runs up the
-                    # forearm and only the part `hand_share` faded in can be
-                    # given to the fingers - which left the Marine's thumb tip
-                    # 42% on the forearm and upper arm. Halo's own fingers carry
-                    # no forearm weight, and an elbow bend dragged that 42% out
-                    # of the thumb, so the finger's share of the arm bones is
-                    # handed over with the hand's, by the same grip fade.
-                    arm = ("frame %s forearm" % side,
-                           "frame %s upperarm" % side)
-                    held = hand_weight + sum(per.get(name, 0.0) for name in arm)
-                    for name in arm:
-                        if name in per:
-                            per[name] *= 1.0 - grip
-                    per[wriste] = held * (1.0 - grip)
-                    for name, share in shares.items():
-                        per[name] = (per.get(name, 0.0)
-                                     + held * grip * share)
-                    fingered.add(side)
-        if sum(per.values()) <= 0.0:
-            continue
-        finals[index] = per
         moved_points[index] = moved
 
-    # A glove's finger is often one piece with the finger beside it - on the
-    # Marine the middle and index share a 30-vertex shell, ring and middle a
-    # 25-vertex one, ring and pinky a 28-vertex one - so choosing a finger per
-    # vertex tore every shared piece in half as soon as the fingers curled apart:
-    # two neighbouring vertices were pulled twelve times apart. A small piece now
-    # commits to the one finger most of its weight is on and rides it whole, so
-    # the piece stays the shape it was modelled in. The glove's own 226-vertex
-    # palm is not a finger and is left to choose per vertex, where it barely
-    # reaches past the knuckles anyway.
-    if armature_fp is not None and finals:
-        finger_names = {name for side in ("l", "r")
-                        for chain in finger_chains(armature_fp, side).values()
-                        for name, _head, _tail, _flat in chain}
-        for piece in pieces:
-            indices = [index for index in piece["indices"] if index in finals]
-            if not indices or len(indices) > 60:
-                continue
-            side = side_of[indices[0]]
-            if side not in ("l", "r"):
-                continue
-            tally = {}
-            for index in indices:
-                for name, weight in finals[index].items():
-                    if name in finger_names:
-                        key = finger_of(name)
-                        if key is not None:
-                            tally[key] = tally.get(key, 0.0) + weight
-            if len(tally) < 2:
-                continue
-            key = max(tally, key=tally.get)
-            for index in indices:
-                finals[index] = ride_chain(finals[index], Vector(moved_points[index]),
-                                           armature_fp, side, key)
-
-    # Seat the glove's thumb guard in the palm. The guard sits proud of the
-    # glove and Halo's thumb bone runs outside it, so weighting all of it to the
-    # thumb swings the plate off the hand when the thumb bends, and weighting it
-    # all to the hand leaves the thumb dead. The share of the hand bone therefore
-    # falls off along the thumb: most of it at the base, little at the tip.
-    seated = {}
-    thumb_members = {}
-    if armature_fp is not None and finals:
-        for side in ("l", "r"):
-            entries = finger_chains(armature_fp, side).get("thumb")
-            if not entries:
-                continue
-            # Only a shell that is the guard itself is re-seated. A palm vertex
-            # that merely brushes the thumb belongs to the palm's shell, and
-            # moving it away from the vertices beside it tears the palm.
-            thumb_members[side] = [index for index in order
-                                   if index in finals and side_of[index] == side
-                                   and sum(weight for name, weight
-                                           in finals[index].items()
-                                           if finger_of(name) == "thumb") > 0.05]
-            guard_shell = set()
-            for piece in pieces:
-                indices = [index for index in piece["indices"]
-                           if index in finals and side_of[index] == side]
-                if not indices:
-                    continue
-                held = sum(1 for index in indices
-                           if sum(weight for name, weight in finals[index].items()
-                                  if finger_of(name) == "thumb") >= 0.5)
-                if held * 2 >= len(indices):
-                    guard_shell.update(indices)
-            seated[side] = seat_thumb(finals, moved_points, entries,
-                                      "frame %s wriste" % side,
-                                      side=side, side_of=side_of,
-                                      only=guard_shell)
-
-    # The glove is weighted from where it lies on Halo's own hand, last: the pass
-    # above split each fused hand between four finger chains and the palm's
-    # points between the wrist and the shoulder, which is what tore the glove.
+    # The arm bends only at its joints and the glove's fingers ride their own
+    # chains. This replaces every weight the arm came in with - the avatar's
+    # 0.6/0.4 upper-arm/forearm blend, its hand-less glove and the first-person
+    # bone names those were carried on - so it runs last.
     reweighed = {}
-    if armature_fp is not None and finals:
-        reweighed = the_glove_rides_the_hand_it_is_drawn_on(
-            finals, moved_points, gloves, armature_fp)
+    if armature_fp is not None and moved_points:
+        reweighed = the_arm_bends_only_at_its_joints(
+            finals, moved_points, side_of, order, pieces, armature_fp)
 
     for index in order:
         per = finals.get(index)
@@ -8645,19 +8589,13 @@ def arm_region(object_data, armature=None, armature_fp=None, names=ARM_WEIGHTS):
             carried.setdefault(name, []).append((slot[index], weight / total))
 
     if reweighed:
-        log("hand weights: %s glove point(s) ride the wrist, one finger chain "
-            "and the thumb tip from where they lie, so the fused glove bends "
-            "instead of tearing"
-            % ", ".join("%s side %d" % (side, reweighed[side])
-                        for side in ("l", "r") if side in reweighed))
-    if filled:
-        log("hand weights: the item gave %s side(s) no hand bone, so the glove "
-            "runs from the forearm to Halo's hand along the arm"
-            % "".join(sorted(filled)))
-    if fingered:
-        log("finger weights: the glove's fingers ride Halo's own finger bones "
-            "on %s side(s), so it closes round a weapon as the game's hands do"
-            % "".join(sorted(fingered)))
+        log("first-person arm weights: %s point(s) - the upper arm on the upper "
+            "arm bone, the forearm on the forearm, the wrist on the wriste and "
+            "every glove finger on its own chain; each joint's turn is shared "
+            "over %.1f units either side of it"
+            % (", ".join("%s side %d" % (side, reweighed[side])
+                         for side in ("l", "r") if side in reweighed),
+               max(ELBOW_BAND, WRIST_BAND)))
     for side in sorted(carry):
         place = carry[side]
         if place is not None:
@@ -8672,64 +8610,6 @@ def arm_region(object_data, armature=None, armature_fp=None, names=ARM_WEIGHTS):
             elif place.get("glove") == "round":
                 log("%s arm: its glove is too round to say which way round it "
                     "goes, so it keeps the roll the item gave it" % side)
-
-    # The glove's thumb is the item's own guard, and it does not sit where
-    # Halo's thumb does: measured on the Marine it runs 31-36 degrees off
-    # Halo's thumb chain and its middle stands 1.5 units past the chain's end,
-    # which is why it reads as a fat finger lying along the index. That is the
-    # item's shape, and it is reported rather than moved. Turning the guard onto
-    # the chain was tried both ways and is worse both times: about the chain's
-    # joint it swung the whole guard off the bones (all three thumb bones 1.5
-    # units outside it), and about its own base, re-centred on the chain, it tore
-    # the glove where the guard joins it (24 edges past x3) and still left the
-    # base bones outside. What makes a thumb read wrong in game is the weight it
-    # deforms with, and that is fixed above: it is weighted along its own chain,
-    # so its base moves with its base bone, and none of it rides the forearm.
-    #
-    # The guard also sits proud of the glove, and Halo's thumb bone runs outside
-    # it, so bending the thumb swings the plate off the palm and opens the gap
-    # underneath. Weighting all of it to the thumb bone does exactly that (posed
-    # 30/25/20 it lifts clear and stretches its edges x2.65); weighting all of it
-    # to the hand leaves it rigid and the thumb dead. So it is shared: most of
-    # the hand at the base, most of the thumb at the tip. Posed the same way that
-    # keeps the plate on the palm and halves the stretch to x1.86, and a full
-    # grip stays under x2.5 with no edge past x3.
-    if armature_fp is not None:
-        for side in ("l", "r"):
-            entries = finger_chains(armature_fp, side).get("thumb")
-            if not entries:
-                continue
-            points = []
-            for _name, head, tail, _flat in entries:
-                for step in range(5):
-                    part = step / 4.0
-                    points.append([head[k] + (tail[k] - head[k]) * part
-                                   for k in range(3)])
-            mine = [(index, 1.0) for index in thumb_members.get(side, [])]
-            if len(mine) < 8:
-                continue
-            gaps = [min(math.dist(point, coords[slot[index]])
-                        for index, _weight in mine) for point in points]
-            solid = [index for index, _weight in mine]
-            lying = (arm_direction([tuple(coords[slot[index]]) for index in solid])
-                     if len(solid) >= 12 else None)
-            base = points[0]
-            want = [points[-1][k] - base[k] for k in range(3)]
-            reach = math.sqrt(sum(value * value for value in want))
-            off = 0.0
-            if lying is not None and reach > 1e-6:
-                want = [value / reach for value in want]
-                off = math.degrees(math.acos(max(-1.0, min(1.0, sum(
-                    lying[k] * want[k] for k in range(3))))))
-                # A guard is nearly a line, so its own direction can come out
-                # either way round; report the angle between the lines.
-                off = min(off, 180.0 - off)
-            log("%s thumb: %d vert(s) weighted along its own chain, %d of them "
-                "the guard, carried %.1f units back into the palm so its root "
-                "rides the hand; guard %.1f degrees off Halo's thumb chain, "
-                "worst bone gap %.2f units - left where the item put it"
-                % (side, len(mine), len(seated.get(side, [])), SEAT_REACH,
-                   off, max(gaps)))
 
     faces, flips = [], []
     turned_out = 0
