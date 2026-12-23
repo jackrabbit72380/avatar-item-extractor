@@ -3889,6 +3889,26 @@ biped does - but its limb lengths are the avatar's, not Halo's, and an animation
 that bends Halo's knees and shoulders will move limbs that are the wrong length
 for it. The model looks like the file; it does not move like the biped.
 
+The shoulder shows the same trade at a joint where the two skeletons differ.
+Halo's shoulder joint stands at z 56.92, y +-9.02 units; the shoulder joint
+the item's own arms-out pose was drawn on stands at z 53.28, y 6.41 in Halo
+units (MyAvatar.glb, LeftUpperArm head 0.125, 0.030, 1.039 m). The fit carries
+the arm onto Halo's joint, so the sleeve hangs 3.6 units higher and 2.6 units
+further out than the shoulder opening in the chest plate (the armhole ring,
+piece 3020: x -5.4 to 4.6, z 45 to 58, side view) was made for. With the arms
+down the sleeve fills the ring; in the item's own file with the arms out the
+sleeve sits at the ring's centre and covers it. When the arm lifts sideways
+past about 30 degrees the sleeve turns up with it and the ring's lower part
+stands open. Measured on the v385 mesh at 80 degrees of shoulder and 60 of
+elbow: the see-through gap from the side is 4.81 sq units per side (77 cells,
+x -4.5 to -2.75, z 44 to 48), the same at 45/45 and 60/30, 1.19 sq units at
+20/20; from straight ahead the armpits are dark, not see-through. The gap is
+the same in v377, v384 and v385. No build has closed it: the sleeve's fabric
+that would fill it lies at and below the elbow, and weights that hold it on
+the chest either fall short (hold 0.48, no change in the gap) or draw the
+sleeve out x3.2 to x3.9 and tear it. Closing it needs a change of shape or a
+new piece, which the item's shape rule does not allow.
+
 ## Building it in Halo's editing kit
 
 This tool stops at source data; `tool.exe` is the next step, and this is the whole
