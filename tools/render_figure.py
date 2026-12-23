@@ -24,6 +24,9 @@ import sys
 import bpy
 from mathutils import Euler, Matrix, Vector
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pose_arms import turn_arms
+
 
 def arguments():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -140,12 +143,11 @@ def main():
     for across, label in ((90, "rest front"), (45, "rest quarter"),
                           (0, "rest side")):
         draw(out, low, high, across, "figure-" + label.replace(" ", "-"))
-    for side, sign in (("l", 1.0), ("r", -1.0)):
-        turn(armature, "bip01 %s upperarm" % side, shoulder * sign, "X")
-    for side in ("l", "r"):
-        # Y, not X: X turns the forearm round its own length, which draws a
-        # twist the skeleton never asks for and the harness never measures.
-        turn(armature, "bip01 %s forearm" % side, elbow, "Y")
+    # The shoulder swings the arm out to the side about the forward axis; the
+    # elbow bends the forearm forward about the hinge the upper arm carries
+    # (tools/pose_arms.py), so the forearm bends like an arm instead of
+    # twisting round its own length.
+    turn_arms(armature, shoulder, elbow)
     bpy.context.view_layer.update()
     low, high = figure_bounds()
     for across, label in ((90, "posed front"), (45, "posed quarter"),

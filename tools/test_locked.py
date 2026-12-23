@@ -48,7 +48,9 @@ The facts, by kind:
               too (v381 brought the rim from 10.64 to 4.52 units behind the
               axis);
   arm-seam    not measured here - tools/test_arm_seam.py runs in Blender and
-              reads its bar from the same file.
+              reads its bar from the same file;
+  shoulder-socket  the same, measured by tools/test_shoulder_socket.py;
+  arm-bend    the same, measured by tools/test_arm_bend.py.
 
 The digest blanks the vertex lines that stand in one box, and nothing else: the
 right-thigh plug pass does not repeat point for point between runs (v372 and
@@ -550,8 +552,12 @@ def main(argv):
     for lock in locks:
         kind = lock["kind"]
         if kind not in HANDLED:
-            print("  NOTE  since %-5s %s - measured by tools/test_arm_seam.py"
-                  % (lock["since"], lock["name"]))
+            tool = {"arm-seam": "tools/test_arm_seam.py",
+                    "shoulder-socket": "tools/test_shoulder_socket.py",
+                    "arm-bend": "tools/test_arm_bend.py"}.get(
+                        kind, "a Blender check")
+            print("  NOTE  since %-5s %s - measured by %s"
+                  % (lock["since"], lock["name"], tool))
             continue
         try:
             value, notes = measure(lock, build, cache)

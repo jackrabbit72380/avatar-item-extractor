@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v382.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v383.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1089,6 +1089,82 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v383: the posed preview bends the elbow about its hinge - the sleeve stays whole
+
+The user looked at v382's posed quarter at 80 degrees of shoulder and 60 of
+elbow and saw broken arms: both forearms sat wrenched round at the elbow, the
+camo sleeve twisted on the bone and the glove turned with it. The mesh was not
+torn and no weight was wrong - the pose was. After the shoulder had lifted the
+arm out to the side, `tools/render_pose.py` and `tools/render_figure.py` turned
+each forearm 60 degrees about the model's lateral axis. With the arm out to
+the side that axis runs almost along the forearm, so the turn twisted the
+sleeve 60 degrees about its own length at the elbow ring while the skeleton
+itself bent 9.3 degrees (8.0 at rest). The elbow of a real arm was never drawn
+by the posed previews.
+
+`tools/pose_arms.py` now holds the two turns the previews and the gate share:
+the shoulder swings each arm out to the side about the forward axis (as
+before), and the elbow bends each forearm forward about the hinge the upper
+arm carries - at rest the lateral axis squared to the upper arm, turned with
+the shoulder, nearly vertical once the arm is out. `tools/render_pose.py`,
+`tools/render_figure.py`, `tools/test_arm_seam.py`,
+`tools/test_shoulder_socket.py`, `tools/test_shoulder_gap.py` and
+`tools/test_shoulder_clearance.py` all call it.
+
+The mesh is v382's unchanged: no point, weight, normal, UVW or collision box
+moves (the body `.jms` differs only in the right-thigh plug pass that does not
+repeat between runs, as between v372 and v372b), and the carrier is rebuilt
+only so the shipped version says v383.
+
+Measured on the v383 build (the v382 mesh) in the corrected pose:
+
+  * elbows: 67.96 degrees on both sides, the rest 7.96 plus 60 of bend (the
+    lateral-axis turn read 9.3 and fails the new check). At 80 of shoulder
+    and 90 of elbow the angle reads 98.0 with 0 torn, 0 seam split, worst
+    edge x2.579;
+  * sleeve at 80/60: worst edge x2.158 (6 edges over x2.00, 0 torn at x3.00),
+    0 seam split (widest 0.0000) - new lock `arm-bend`, bar x2.5, measured by
+    `tools/test_arm_bend.py` (which `tools/release-check.py` now runs);
+  * shoulder socket at 80/60: 0.30 units at z 54.0, 0.27 square units behind
+    it; v381 still reads 3.80 and fails, v383 reads 0.30 and passes;
+  * arm seam at 90/90: -0.750 on both sides; clearance 0.09 at rest, 0.34 at
+    80/60; shoulder gap 6,656 clear pixels wide and 1,306 + 3,596 = 4,902 in
+    the shoulder boxes (with the twist pose it read 8,938 and 2,012 + 3,835;
+    the bars 15,774 and 12,818 stay the ceilings they were, and the bent
+    forearms cover part of the window without any weight changing);
+  * body `.jms` md5 b922a85b977e5b8c92a92c5997d927ad (v382:
+    f8b66ca64ac8a832a58a5ab14ee384ce; the 24 differing vertex lines are the
+    right-thigh plug pass inside the locked skip box, as between v372 and
+    v372b, and the locked digest holds with the same 248 skipped lines), fp
+    arms md5 57b6179047da388e6208cd12162adf5c, collision md5
+    6801991453bb207d5b3c7b991c3fd28f - both v382's; `tools/test_locked.py`
+    every locked fact holds and nothing was re-locked; `tools/test_uvw.py`
+    unchanged: 35,310 corners, 11,770 faces, zero-area UV triangles
+    0 / 506 / 0; fp arms 10,158 corners, 3,386 faces, zero-area 0.
+
+What is new in the locks: nothing was re-locked; `arm-bend` (since v383, bar
+x2.5) pins the corrected pose's bend and the arm holding together. The check
+reads 9.3 degrees at the elbow against the lateral-axis turn and fails, which
+is the pose v382's previews drew.
+
+Not checked here: Halo CE does not run on this machine. The pose shown is the
+preview harness's own through `tools/pose_arms.py`: each upper arm 80 degrees
+about the model's forward axis about its own head, each forearm 60 about the
+hinge the upper arm carries (curling forward). The `halo_pose` battery's own
+arm poses are unchanged: they turn the forearm node about its parent frame's
+X axis, which lies along the arm, so those numbers remain the twist stress
+poses they always were.
+
+Renders (Cycles, Blender): `docs/shots/v383-posed-front.png`,
+`docs/shots/v383-posed-quarter.png` and `docs/shots/v383-posed-side.png` are
+fresh renders of this build in the corrected pose; `docs/shots/v383-front.png`,
+`docs/shots/v383-back.png`, `docs/shots/v383-quarter.png`,
+`docs/shots/v383-chest.png`, `docs/shots/v383-pad-045.png`,
+`docs/shots/v383-pad-315.png`, `docs/shots/v383-figure-front.png` and
+`docs/shots/v383-figure-quarter.png` are v382's rest-pose renders of the same
+mesh; `docs/shots/v383-fp-arms.png`, `docs/shots/v383-fp-arms-fist.png` and
+`docs/shots/v383-fp-arms-bent.png` are v380's (the fp arms are unchanged).
 
 ### v382: the lifted arm's shoulder socket stays closed - the sleeve's mouth slides up and outboard onto the shoulder
 
@@ -3925,7 +4001,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v382.bat` and
+`Extract UNSC Marine Armor Avatar-v383.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -3946,7 +4022,8 @@ python3 tools/release-check.py "/tmp/build"
 That is the `.jms` texture coordinates (UVW), the skinning and weights, the
 collision model (every body part has a box, and the file is the one pinned in
 `tools/fixtures`), the shoulder by pixel, the shoulder socket at 80/60 (new in
-v382), the shoulder by distance, the arm seam at 90/90 and the legs, all on the
+v382), the posed arm bend at 80/60 (new in v383), the shoulder by distance, the
+arm seam at 90/90 and the legs, all on the
 build folder that is about to be packed, and it exits non-zero if any of them
 fails. The UVW step lives in `tools/test_uvw.py`: every corner of the
 biped and the first-person arms carries w = 0, finite u, v on the sheet (0..1),
@@ -4072,7 +4149,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v382.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v383.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -4253,9 +4330,9 @@ was measured on. A new fault fixed adds its own fact here in the same build.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v382.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v383.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v382.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v383.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

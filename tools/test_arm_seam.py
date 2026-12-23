@@ -13,8 +13,9 @@ the gate passed that build. v374 slid the sleeve's mouth 1.6 units further up
 Halo's upper-arm bone and the rim now stands inside the chest's edge.
 
 This opens the built .blend, puts it in that pose (the same turns
-tools/render_pose.py makes: each upper arm 90 degrees about the model's forward
-axis about its own head, each forearm 90 about the lateral axis), reads the
+tools/render_pose.py makes, through tools/pose_arms.py: each upper arm 90
+degrees about the model's forward axis about its own head, each forearm 90
+about the hinge the upper arm carries, curling forward), reads the
 deformed mesh, and measures, per side:
 
     gap = (inboard-most point carried by the arm chain)
@@ -88,24 +89,9 @@ def inside_blender(argv):
         bone.rotation_euler = Euler((0.0, 0.0, 0.0))
         bone.location = (0.0, 0.0, 0.0)
         bone.scale = (1.0, 1.0, 1.0)
-    for side, sign in (("l", 1.0), ("r", -1.0)):
-        bone = armature.pose.bones.get("bip01 %s upperarm" % side)
-        if bone is None:
-            raise SystemExit("no upperarm bone for the %s side" % side)
-        head = bone.matrix.translation.copy()
-        bone.matrix = (Matrix.Translation(head)
-                       @ Matrix.Rotation(math.radians(SHOULDER * sign), 4, "X")
-                       @ Matrix.Translation(-head)) @ bone.matrix
-        bpy.context.view_layer.update()
-    for side in ("l", "r"):
-        bone = armature.pose.bones.get("bip01 %s forearm" % side)
-        if bone is None:
-            raise SystemExit("no forearm bone for the %s side" % side)
-        head = bone.matrix.translation.copy()
-        bone.matrix = (Matrix.Translation(head)
-                       @ Matrix.Rotation(math.radians(ELBOW), 4, "Y")
-                       @ Matrix.Translation(-head)) @ bone.matrix
-        bpy.context.view_layer.update()
+    sys.path.insert(0, HERE)
+    from pose_arms import turn_arms
+    turn_arms(armature, SHOULDER, ELBOW)
     bpy.context.view_layer.update()
 
     posed = {}

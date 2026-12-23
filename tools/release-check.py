@@ -33,6 +33,10 @@ and exits non-zero if any fails:
     tools/test_shoulder_socket.py  the front-view gap between the chest's
                                    shoulder edge and the raised arm at 80/60,
                                    by units (v382 lock: at most 1.5 wide)
+    tools/test_arm_bend.py         the posed arm bends 60 degrees at the elbow
+                                   about the hinge its upper arm carries and the
+                                   sleeve stays whole (v383 lock: bends 68 from
+                                   8, worst edge x2.5)
     tools/test_legs.py --fine     the legs are closed at every half unit, and
                                   their shape is pinned
     tools/test_locked.py           the facts in tools/locked-facts.json that were
@@ -145,6 +149,13 @@ def main(argv):
     # in tools/locked-facts.json.
     steps.append(("the shoulder socket at 80/60",
                   [sys.executable, os.path.join(HERE, "test_shoulder_socket.py"),
+                   blend]))
+    # The pose the preview draws, and the arm inside it: the elbow bends 60
+    # degrees about the hinge the upper arm carries (the lateral-axis turn it
+    # replaces ran along the forearm and twisted the sleeve at the elbow ring).
+    # The bar is in tools/locked-facts.json.
+    steps.append(("the posed arm bend at 80/60",
+                  [sys.executable, os.path.join(HERE, "test_arm_bend.py"),
                    blend]))
     # --fine, not the pinned one-unit grid: the defect v288 had to fix was a
     # window the unit grid stepped over, so the gate that decides whether a

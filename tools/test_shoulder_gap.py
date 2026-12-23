@@ -48,6 +48,14 @@ baseline - and 5,325 + 6,418 across the boxes (11,743, under the 12,818 stock
 joint baseline). --beat makes both bars strict, which is what a release that
 claims to fix the shoulder must show. --bar-shoulder sets the shoulder limit
 on its own.
+
+Since v383 the pose's elbow turn bends the forearm forward about the hinge the
+upper arm carries (tools/pose_arms.py) instead of twisting it about the
+model's lateral axis; the bars above are kept as the ceilings they were. In
+that pose the v382 mesh reads 6,656 wide and 1,306 + 3,596 across the two
+shoulder boxes (4,902): the bent forearms stand in front of the open space the
+wide window counts, so the count is lower than it was with the twist (8,938
+wide, 2,012 + 3,835) without any weight changing.
 """
 import os
 import subprocess
@@ -93,21 +101,12 @@ def inside_blender(argv):
     lamp = bpy.data.objects.new("gap lamp", bpy.data.lights.new("gap lamp", "SUN"))
     scene.collection.objects.link(lamp)
     lamp.data.energy = 4.0
-    # Eighty of shoulder and sixty of elbow, the pose the fault was found in.
-    for side, sign in (("l", 1.0), ("r", -1.0)):
-        bone = armature.pose.bones["bip01 %s upperarm" % side]
-        head = bone.matrix.translation.copy()
-        bone.matrix = (Matrix.Translation(head)
-                       @ Matrix.Rotation(math.radians(80 * sign), 4, "X")
-                       @ Matrix.Translation(-head)) @ bone.matrix
-    for side in ("l", "r"):
-        bone = armature.pose.bones["bip01 %s forearm" % side]
-        head = bone.matrix.translation.copy()
-        bone.matrix = (Matrix.Translation(head)
-                       @ Matrix.Rotation(math.radians(60), 4, "Y")
-                       @ Matrix.Translation(-head)) @ bone.matrix
-    bpy.context.view_layer.update()
-    bpy.context.view_layer.update()
+    # Eighty of shoulder and sixty of elbow, the pose the fault was found in,
+    # the elbow bending about the hinge the upper arm carries
+    # (tools/pose_arms.py).
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from pose_arms import turn_arms
+    turn_arms(armature, 80.0, 60.0)
     angle = math.radians(CAM_ANGLE)
     camera.location = (CAM_DIST * math.sin(angle), -CAM_DIST * math.cos(angle), CAM_Z)
     camera.rotation_euler = Euler((math.radians(90), 0, angle))

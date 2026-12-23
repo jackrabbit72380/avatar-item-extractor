@@ -21,6 +21,9 @@ import sys
 import bpy
 from mathutils import Euler, Matrix
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pose_arms import turn_arms
+
 
 def arguments():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -230,14 +233,11 @@ def main():
     # Mirrored, side by side: turning both the same way swings one arm into the
     # chest, which reads as a tear and is only the pose.
     # The shoulder swings the arm out to the side about the forward axis; the
-    # elbow is a hinge about the lateral axis, which is the same axis on both
-    # sides. Turning the elbow about the forward axis instead rotates the
-    # forearm round its own length, which draws a twist that the skeleton never
-    # asks for and that is only the harness.
-    for side, sign in (("l", 1.0), ("r", -1.0)):
-        turn(armature, "bip01 %s upperarm" % side, shoulder * sign, "X")
-    for side in ("l", "r"):
-        turn(armature, "bip01 %s forearm" % side, elbow, "Y")
+    # elbow bends the forearm forward about the hinge the upper arm carries
+    # (tools/pose_arms.py). A turn about the model's lateral axis instead runs
+    # along the forearm once the arm is out to the side, so it twisted the
+    # sleeve round its own length at the elbow ring instead of bending it.
+    turn_arms(armature, shoulder, elbow)
     # Legs are not mirrored about Y: a knee bends forward the same way on both
     # sides. A negative hip angle swings the thigh forward, a positive knee
     # angle folds the calf back, which is the shape of a step.

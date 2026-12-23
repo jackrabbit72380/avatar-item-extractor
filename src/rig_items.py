@@ -99,15 +99,14 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "382"
-BUILD = ("the sleeve's mouth slides up and outboard onto the shoulder, so the "
-         "lifted arm's socket stays closed - at 80/60 the front-view gap "
-         "between the chest's shoulder edge and the raised arm was 3.8 units "
-         "wide at z 55.5 and is now a slit of at most 0.8 (the rest pose's own "
-         "slot is 0.5); the ring moves 1.2 further up the upper-arm bone and "
-         "0.55 outboard toward the pad, no point is added or removed, no UVW "
-         "or weight rule changes, and the fp arms, scripts, shaders, maps and "
-         "collision file are v381's")
+VERSION = "383"
+BUILD = ("the posed preview bends each elbow about the hinge the upper arm "
+         "carries, so the sleeve stays whole at 80/60 - the mesh is v382's "
+         "unchanged; the old lateral-axis elbow turn ran along the forearm "
+         "and twisted the sleeve 60 degrees at the elbow ring while the "
+         "skeleton bent 9.3 degrees; the hinge bends it 68 (8 at rest plus "
+         "60), worst edge x2.16, 0 torn, 0 seam splits, and the fp arms, "
+         "scripts, shaders, maps and collision file are v382's")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD

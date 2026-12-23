@@ -26,7 +26,10 @@ sleeve's mouth ring 1.2 further up the upper-arm bone and 0.55 outboard, and
 the widest row reads 0.30 units at z 54.0 (0.27 square units): the rows z 54.0
 up to 56.0 close, and the gap above them (z 56.0 to 57.0, 2.9 to 3.0 units
 wide) is the notch that stands open at rest between the collar and the pad.
-v381 fails this check and v382 passes.
+v381 fails this check and v382 passes. Since v383 the pose's 60 degrees of
+elbow bends the forearm forward about the hinge the upper arm carries
+(tools/pose_arms.py); the rows below the shoulder read the same 3.80 on v381
+and 0.30 on v382 in that pose as they did with the lateral-axis twist.
 
 The bar is the "bar" of the shoulder-socket entry in tools/locked-facts.json,
 so the lock and this check cannot drift apart.
@@ -77,30 +80,16 @@ def inside_blender(argv):
         raise SystemExit("no mesh in %s" % blend)
 
     # The same neutral pose and the same turns the posed preview and the fault
-    # were seen in: eighty of shoulder, sixty of elbow.
+    # were seen in: eighty of shoulder, sixty of elbow, the elbow bending about
+    # the hinge the upper arm carries (tools/pose_arms.py).
     for bone in armature.pose.bones:
         bone.rotation_mode = "XYZ"
         bone.rotation_euler = Euler((0.0, 0.0, 0.0))
         bone.location = (0.0, 0.0, 0.0)
         bone.scale = (1.0, 1.0, 1.0)
-    for side, sign in (("l", 1.0), ("r", -1.0)):
-        bone = armature.pose.bones.get("bip01 %s upperarm" % side)
-        if bone is None:
-            raise SystemExit("no upperarm bone for the %s side" % side)
-        head = bone.matrix.translation.copy()
-        bone.matrix = (Matrix.Translation(head)
-                       @ Matrix.Rotation(math.radians(SHOULDER * sign), 4, "X")
-                       @ Matrix.Translation(-head)) @ bone.matrix
-        bpy.context.view_layer.update()
-    for side in ("l", "r"):
-        bone = armature.pose.bones.get("bip01 %s forearm" % side)
-        if bone is None:
-            raise SystemExit("no forearm bone for the %s side" % side)
-        head = bone.matrix.translation.copy()
-        bone.matrix = (Matrix.Translation(head)
-                       @ Matrix.Rotation(math.radians(ELBOW), 4, "Y")
-                       @ Matrix.Translation(-head)) @ bone.matrix
-        bpy.context.view_layer.update()
+    sys.path.insert(0, HERE)
+    from pose_arms import turn_arms
+    turn_arms(armature, SHOULDER, ELBOW)
     bpy.context.view_layer.update()
 
     width = int(round((Y_HIGH - Y_LOW) / CELL))

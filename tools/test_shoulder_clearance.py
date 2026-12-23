@@ -90,20 +90,11 @@ def inside_blender(argv):
         return best
 
     rest = measure()
-    for side, sign in (("l", 1.0), ("r", -1.0)):
-        bone = armature.pose.bones["bip01 %s upperarm" % side]
-        head = bone.matrix.translation.copy()
-        bone.matrix = (Matrix.Translation(head)
-                       @ Matrix.Rotation(math.radians(80 * sign), 4, "X")
-                       @ Matrix.Translation(-head)) @ bone.matrix
-    for side in ("l", "r"):
-        bone = armature.pose.bones["bip01 %s forearm" % side]
-        head = bone.matrix.translation.copy()
-        bone.matrix = (Matrix.Translation(head)
-                       @ Matrix.Rotation(math.radians(60), 4, "Y")
-                       @ Matrix.Translation(-head)) @ bone.matrix
-    bpy.context.view_layer.update()
-    bpy.context.view_layer.update()
+    # The same 80/60 pose the posed preview and the shoulder checks use, the
+    # elbow bending about the hinge the upper arm carries (tools/pose_arms.py).
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from pose_arms import turn_arms
+    turn_arms(armature, 80.0, 60.0)
     posed = measure()
     for side in ("l", "r"):
         print("CLEAR %s %.2f %.2f" % (side, rest[side], posed[side]))
