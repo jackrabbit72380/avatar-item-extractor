@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v381.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v382.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1089,6 +1089,124 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v382: the lifted arm's shoulder socket stays closed - the sleeve's mouth slides up and outboard onto the shoulder
+
+The user saw the arms come away from the torso in the posed previews: at 80
+degrees of shoulder and 60 of elbow there is sky between the chest's shoulder
+edge and the pad and sleeve on both sides. Measured on the v381 build's
+`.blend` in that pose, front view (projected along the model's forward axis,
+0.1-unit cells; the new `tools/test_shoulder_socket.py`), in the rows just
+below the top of the shoulder, z 54.0..55.9:
+
+  * the gap between the chest's outermost point and the arm's innermost point
+    is **3.80 units** wide at z 55.5, and the rows hold **2.49 square units**
+    of background: z 55.1 0.9, 55.2 2.1, 55.4 3.2, 55.5 3.8, 55.6 3.5,
+    55.8 3.3, 55.9 3.2;
+  * the cause is the pad and the narrow chest: the pad rides the upper arm at
+    full weight, so at 80 degrees its inboard rim has swung out to y 10.25 at
+    z 55.4, while the held sleeve mouth (0.48 on `bip01 spine1`) ends at
+    z 55.1 and the chest's own shoulder edge stands at y 6.8 there. At rest
+    the same rows read 0.1 to 1.5 units: that narrow slot is the shoulder.
+
+v374's collar slide (1.6 further up the bone) was measured at 90/90, where the
+rim overlaps the chest's edge; at 80/60 the rim still ends 0.8 units below the
+socket's centre row and the pad has moved away from it.
+
+`the_arm_hangs_on_halo_joints` in `src/rig_items.py` now slides the sleeve's
+mouth ring a further `ARM_HANG_YOKE` 1.2 up the upper-arm bone and
+`ARM_HANG_YOKE_OUT` 0.55 outboard toward the pad, on the same rule as the
+collar slide it already had (whole to 5.0 units down the bone, nothing by 8.5,
+non-pad arm points only; the pads stay rigid). No point is added or removed and
+no UVW changes. The weights are not touched by this pass: the arm's own
+skinning re-solves the fold from the new position, so the mouth points nearest
+the joint take the 0.48 hold, and its tear search still reads 0 torn at every
+pose.
+
+Measured on the v382 build:
+
+  * shoulder socket at 80/60: rows z 54.0..55.9 hold **0.30 units** at the
+    widest (z 54.0) and **0.27 square units** of background - the socket reads
+    as the narrow slot it is at rest. Above it the gap (z 56.0..57.0, 2.9 to
+    3.0 units wide) is the notch between the collar and the pad's top, which
+    at rest now reads 0.00: the raised mouth meets the pad's inboard edge;
+  * arm seam at 90/90: **-0.750** on each side (was -0.298; bar -0.20) - the
+    sleeve's inboard rim stands further inside the chest's edge;
+  * shoulder clearance: 0.09 at rest, **0.34** at 80/60 (was 0.09 / 0.93; bar
+    6.40);
+  * shoulder gap gate: 8,938 clear pixels in the wide window (was 9,019; bar
+    15,774), 2,012 + 3,835 in the shoulder boxes (was 2,032 + 3,835; bar
+    12,818);
+  * `tools/test_halo_skin.py`: every line passes - stretch at 80/60 worst
+    x1.93 with 0 torn, 0 arm points on the body, both pads whole on their
+    arms, the pad-to-sleeve approach 0.84 (bar 1.00).
+
+At rest the sleeve's mouth now stands at z 57.6 at its inboard top (was
+56.45): a black point about 1.2 units tall beside the collar's outer corner on
+each shoulder, where the under-suit meets the pad. Nothing else of the rest
+pose moves: the 358 hung points are the sleeve's shoulder end and the pads.
+
+The collision model follows the points that ride the boxes: the spine and
+spine1 boxes' side faces move from y 5.94 to 6.81, the left upper-arm box's
+face follows from y 5.96 to 6.83, and the head box's floor and the arm boxes'
+tops (one face shared between them) move 0.003; 0.6% of the points stand
+outside every box as before. The file is pinned as `tools/fixtures/UNSC Marine
+Armor collision v382.jms` (md5 6801991453bb207d5b3c7b991c3fd28f), and
+`tools/test_collision_model.py` reads it.
+
+Locks re-made with `tools/test_locked.py /tmp/v382 --write`, as printed:
+
+  * collision model: md5 6fb3609068ef865675d8ac6e510090b6 ->
+    6801991453bb207d5b3c7b991c3fd28f (pinned file v381 -> v382);
+  * new lock `shoulder-socket`, bar 1.5 units, measured by
+    `tools/test_shoulder_socket.py` (which `tools/release-check.py` runs): the
+    widest front-view gap in rows z 54.0..55.9 at 80/60. On the v381 build it
+    reads 3.80 and fails; on v382 it reads 0.30 and passes;
+  * body digest: chest e421d36c1e66/1734 -> 175dc96af5da/1734; left arm
+    aaaf5e3567d4/5316 -> c5d52ac7f420/5316; right arm 6778d02f6425/5292 ->
+    245ad80840da/5292; waist 88da5b8312f0/1816 -> c8d430f0da38/1816. The node
+    and table digests, the face block, the head, the legs, the pelvis and the
+    chest-front lock read the same. What moved: 358 points of the sleeve's
+    mouth and its pad hang on the joint; 94 corner lines per side moved with
+    new weights and 90 (left) / 88 (right) moved only, the mouth's 14 corners
+    that ride `bip01 spine1` whole are the whole of the chest entry, and the
+    waist entry moved on vertex normals alone (all 1,816 corner lines stand
+    and weigh as in v381; on 156 of them the normal's last digits differ).
+
+The fp arms are v380's (md5 57b6179047da388e6208cd12162adf5c, unchanged);
+the scripts, shaders and maps are v381's. No item script is changed.
+
+Measured on the v382 build: body `.jms` 35,310 corners, 11,770 faces, 3
+materials, zero-area UV triangles 0 / 506 / 0 (md5
+f8b66ca64ac8a832a58a5ab14ee384ce, was 9a0abb18fae51882f36f95c9a138783c);
+fp arms 10,158 corners, 3,386 faces, 1 material, zero-area UV 0;
+
+  * `python3 tools/test_uvw.py` on the body and the fp arms: every corner has
+    w = 0 and finite u, v on the sheet (0..1), 0 faces on the atlas corner, 0
+    zero-area UV triangles on the base map and the arms (the avatar's face
+    sheet keeps its 506), the chest keeps its v377 readings - 100 of 100 chest
+    faces (60 plate, 40 inset), the 16 shield triangles inside px 220.6..240.5,
+    rows 53.7..94.4 and the 16 fan triangles inside the bottom rivet column;
+  * `python3 tools/test_locked.py /tmp/v382`: every locked fact holds;
+  * `python3 tools/release-check.py /tmp/v382`: all release checks pass on
+    this build; `tools/test_all.py` on the packed carrier exits 0.
+
+Not checked here: Halo CE does not run on this machine, so the in-game pose
+and animation were not seen. The pose measured is the preview harness's own:
+each upper arm 80 degrees about the model's forward axis about its own head,
+each forearm 60 about the lateral axis. The gap above z 56.0 at 80/60 was left
+as it is: it is the notch that stands open at rest between the collar and the
+pad's top, and closing it at 80/60 would need cloth that stands higher than
+the shoulder at rest.
+
+Renders (Cycles, Blender): `docs/shots/v382-front.png`,
+`docs/shots/v382-back.png`, `docs/shots/v382-quarter.png`,
+`docs/shots/v382-chest.png`, `docs/shots/v382-pad-045.png`,
+`docs/shots/v382-pad-315.png`, `docs/shots/v382-figure-front.png`,
+`docs/shots/v382-figure-quarter.png`, `docs/shots/v382-posed-front.png`,
+`docs/shots/v382-posed-quarter.png`, `docs/shots/v382-posed-side.png` are
+v382's; `docs/shots/v382-fp-arms.png`, `docs/shots/v382-fp-arms-fist.png` and
+`docs/shots/v382-fp-arms-bent.png` are v380's (the fp arms are unchanged).
 
 ### v381: the helmet's rear rim and dome come in by the same rule as the straight back
 
@@ -3807,7 +3925,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v381.bat` and
+`Extract UNSC Marine Armor Avatar-v382.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -3827,9 +3945,10 @@ python3 tools/release-check.py "/tmp/build"
 
 That is the `.jms` texture coordinates (UVW), the skinning and weights, the
 collision model (every body part has a box, and the file is the one pinned in
-`tools/fixtures`), the shoulder by pixel, the shoulder by distance and the legs,
-all on the build folder that is about to be packed, and it exits non-zero if any
-of them fails. The UVW step lives in `tools/test_uvw.py`: every corner of the
+`tools/fixtures`), the shoulder by pixel, the shoulder socket at 80/60 (new in
+v382), the shoulder by distance, the arm seam at 90/90 and the legs, all on the
+build folder that is about to be packed, and it exits non-zero if any of them
+fails. The UVW step lives in `tools/test_uvw.py`: every corner of the
 biped and the first-person arms carries w = 0, finite u, v on the sheet (0..1),
 no face sits on the atlas corner, no zero-area UV triangles on the base map or
 the first-person arms (the avatar's face sheet keeps its 506), and the chest
@@ -3953,7 +4072,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v381.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v382.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -4005,11 +4124,12 @@ that were true on the build that fixed each fault, with the version that fixed
 it, and every build measures them again:
 
 ```sh
-python3 tools/test_locked.py "/tmp/v378"                 # the facts, from the build folder
+python3 tools/test_locked.py "/tmp/v382"                 # the facts, from the build folder
 python3 tools/test_arm_seam.py "…/UNSC Marine Armor - halo.blend"   # the seam, in Blender
+python3 tools/test_shoulder_socket.py "…/UNSC Marine Armor - halo.blend"  # the socket at 80/60
 ```
 
-`tools/release-check.py` runs both, and a build that moves any locked fact
+`tools/release-check.py` runs them all, and a build that moves any locked fact
 fails the gate. This exists because faults had been fixed and then broken again
 by a later change aimed somewhere else - v371 put the biped on the container's
 sheet and broke the sternum shield that v373 had to fix again, and v372's arm
@@ -4026,17 +4146,20 @@ What is locked:
   * **the item's paint** is the container's, unrepainted: `base map.png` md5
     abdfe35bd0d0421937044404f27ebc0f and `base map + decal.png` md5
     7bb4480ff8621d3b874b4149885d2267;
-  * **the collision model** is the pinned v381 file (md5
-    6fb3609068ef865675d8ac6e510090b6; v374's file, md5
-    cdef132cea6aea36458bb255c353330f, until v378 brought the back in, and
+  * **the collision model** is the pinned v382 file (md5
+    6801991453bb207d5b3c7b991c3fd28f; v374's file, md5
+    cdef132cea6aea36458bb255c353330f, until v378 brought the back in,
     v378's, md5 3fe9be9434e838cf602a3dd1f7449e6b, until v381 brought the
-    helmet rim in): its two boxes built from the back follow the back - the
-    spine box's back face moves from x -6.82 to -5.28, the spine1 box's from
-    -7.19 to -5.41 - and the left upper-arm box's inner face follows the
-    spine1 box's right face from y 6.03 to 5.96; the one box built from the
-    head's points follows the helmet rim (v381): its back face moves from
-    x -11.52 to -5.40; the other 15 boxes do not move; 0.6% of the points
-    stand outside every box (bar 1.0%);
+    helmet rim in, and v381's, md5 6fb3609068ef865675d8ac6e510090b6, until
+    v382 slid the sleeve's mouth up and outboard): its two boxes built from
+    the back follow the back - the spine box's back face sits at x -5.28, the
+    spine1 box's at -5.41 - and the one box built from the head's points
+    follows the helmet rim - its back face at x -5.40; in v382 the raised
+    sleeve mouth takes the boxes with it: the spine and spine1 boxes' side
+    faces move from y 5.94 to 6.81, the left upper-arm box's face follows from
+    y 5.96 to 6.83, and the head box's floor and the arm boxes' tops move
+    0.003 (56.935 -> 56.932, 56.960 -> 56.957); 0.6% of the points stand
+    outside every box (bar 1.0%);
   * **the chest front** keeps the container's own plate and inset paint and
     the sternum panel upright on the sheet's own shield patch (v377; first
     locked v375): 100 faces, 60 plate, 40 inset, the 16 shield triangles (8
@@ -4059,10 +4182,17 @@ What is locked:
     UVWs, v378 for the back brought in: 183 back points move forward, 8
     pelvis corner normals change by 0.001 where a grid face they smooth with
     moved - the head, the arms and the legs read the same digest as v377 -
-    and v381 for the helmet rim brought in: the head entry moves from
-    3c34eff18860/8496 to 8b9ba4a48892/8496; the node and table digests, the
-    face block and the chest, waist, pelvis, arms and legs read the same as
-    v380). The
+    v381 for the helmet rim brought in: the head entry moves from
+    3c34eff18860/8496 to 8b9ba4a48892/8496 - and v382 for the sleeve's mouth
+    slid up and outboard onto the shoulder: the chest entry moves from
+    e421d36c1e66/1734 to 175dc96af5da/1734 (the 14 mouth corners that ride
+    `bip01 spine1` whole), the left arm from aaaf5e3567d4/5316 to
+    c5d52ac7f420/5316 and the right arm from 6778d02f6425/5292 to
+    245ad80840da/5292 (94 corner lines per side moved with new weights and 90
+    / 88 moved only), and the waist from 88da5b8312f0/1816 to c8d430f0da38/1816
+    with every position and weight the same and 156 vertex normals
+    recomputed; the head, the pelvis, the legs, the node and table digests and
+    the face block read the same as v381). The
     digest blanks the
     vertex lines that stand in one box (x
     3...6.5, y -9...-2.5, z 25...31) and nothing else: the right-thigh plug pass
@@ -4085,6 +4215,17 @@ What is locked:
     The same bar: 4.7 units. v381 reads 4.521 at z 64.1 (72 points in the
     band) and passes; v380 reads 10.636 and fails ("the helmet's rear stands
     10.636 units behind the spine1 axis, past its bar of 4.70");
+  * **the shoulder socket at 80/60** (v382): `tools/test_shoulder_socket.py`
+    opens the built `.blend`, puts it in the pose the posed previews use (each
+    upper arm 80 degrees about the model's forward axis, each forearm 60 about
+    the lateral axis), projects the mesh along the model's forward axis in
+    0.1-unit cells, and measures, row by row in z 54.0..55.9, the clear cells
+    between the chest's outermost point and the arm's innermost point outboard
+    of it. The lock carries a bar the widest row must not pass, 1.5 units:
+    v381 reads 3.80 at z 55.5 (2.49 square units of background) and fails;
+    v382 reads 0.30 at z 54.0 (0.27 square units) and passes. The rows above
+    (z 56.0..57.0, 2.9 to 3.0 units at 80/60) are the notch between the collar
+    and the pad's top, which stands open at rest too and is not measured;
   * **the sleeve seam at 90 degrees of shoulder** (v374): `tools/test_arm_seam.py`
     opens the built `.blend`, puts it in the pose the posed previews use (each
     upper arm 90 degrees about the model's forward axis, each forearm 90 about
@@ -4112,9 +4253,9 @@ was measured on. A new fault fixed adds its own fact here in the same build.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v381.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v382.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v381.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v382.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

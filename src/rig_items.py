@@ -99,16 +99,15 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "381"
-BUILD = ("the helmet's rear rim and dome are brought in by the same rule as "
-         "the straight back, so a weapon that clears the back clears the "
-         "helmet - every point the head carries behind the x -4.4 plane keeps "
-         "0.135 of its depth behind it: the deepest point (x -11.47 at z 64.1) "
-         "goes from 10.64 to 4.52 units behind the spine1 axis, level with the "
-         "back's 4.52, and the whole rear from z 60 to z 77 comes in; nothing "
-         "moves in y or z, no UVW or weight changes, the head collision box "
-         "follows (pinned collision file re-made), and the fp arms, scripts, "
-         "shaders and maps are v380's")
+VERSION = "382"
+BUILD = ("the sleeve's mouth slides up and outboard onto the shoulder, so the "
+         "lifted arm's socket stays closed - at 80/60 the front-view gap "
+         "between the chest's shoulder edge and the raised arm was 3.8 units "
+         "wide at z 55.5 and is now a slit of at most 0.8 (the rest pose's own "
+         "slot is 0.5); the ring moves 1.2 further up the upper-arm bone and "
+         "0.55 outboard toward the pad, no point is added or removed, no UVW "
+         "or weight rule changes, and the fp arms, scripts, shaders, maps and "
+         "collision file are v381's")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -3799,6 +3798,22 @@ ARM_HANG_FULL = 4.0
 ARM_HANG_COLLAR = 1.6
 ARM_HANG_COLLAR_FULL = 5.0
 ARM_HANG_COLLAR_FADE = 8.5
+# The collar leaves the ring 0.2 above to 0.9 below the joint, and that is
+# enough at 90 degrees of shoulder but not at 80/60: measured on the v381
+# build at 80/60, the front view holds a 3.2 to 3.8 unit wide gap between the
+# chest's shoulder edge and the raised arm from z 55.4 to z 56.0 (the pad's
+# inboard rim swings out with the arm to y 10.25 at z 55.4, the held sleeve rim
+# stops at z 55.1 and the chest's edge is at y 6.8 there), and the same rows at
+# rest show only a 0.1 to 1.5 unit slot. So the mouth ring telescopes a further
+# ARM_HANG_YOKE up the bone and ARM_HANG_YOKE_OUT outboard, toward the pad's
+# inboard edge: the held rim then stands at z 55.9 across y 7.1..9.4 and the
+# gap rows z 54.0..56.0 close to a slit no wider than 0.8 units (measured on the
+# v382 build), the rest-pose slot in those rows is 0.1 to 1.5 units wide, the
+# sleeve seam at 90/90 reads -0.76 (was -0.30) and the arm-to-torso clearance
+# at 80/60 0.39 (was 0.93). Weights only decide the fold; this is the ring's own
+# placement, like the lift above it.
+ARM_HANG_YOKE = 1.2
+ARM_HANG_YOKE_OUT = 0.55
 
 
 def the_arm_hangs_on_halo_joints(object_data, armature, authored=None):
@@ -3824,7 +3839,9 @@ def the_arm_hangs_on_halo_joints(object_data, armature, authored=None):
     inboard rim overlaps the chest's shoulder edge at 90 degrees of shoulder
     as well as at rest. Measured on the built mesh: 81 sleeve points and one
     pad (99/107 points) per side move; the mouth ring lands on the joint and
-    the pad rides it.
+    the pad rides it. The same ring then telescopes ARM_HANG_YOKE further up
+    and ARM_HANG_YOKE_OUT outboard, so at 80 degrees of shoulder the held rim
+    still covers the chest's shoulder edge (see the constants above).
 
     ``authored`` is the shape audit's list of where each point is meant to
     stand; the moved points are written there too, so the audit measures the
@@ -3895,10 +3912,11 @@ def the_arm_hangs_on_halo_joints(object_data, armature, authored=None):
             weight = 1.0 - smooth(along, ARM_HANG_FULL, length)
             if weight <= 0.0:
                 continue
-            slide = ARM_HANG_LIFT * weight
-            slide += ARM_HANG_COLLAR * (1.0 - smooth(along, ARM_HANG_COLLAR_FULL,
-                                                     ARM_HANG_COLLAR_FADE))
-            local = back @ (-axis * slide)
+            collar = 1.0 - smooth(along, ARM_HANG_COLLAR_FULL,
+                                 ARM_HANG_COLLAR_FADE)
+            slide = ARM_HANG_LIFT * weight + (ARM_HANG_COLLAR + ARM_HANG_YOKE) * collar
+            local = back @ (-axis * slide
+                            + Vector((0.0, sign * ARM_HANG_YOKE_OUT * collar, 0.0)))
             vertex.co = vertex.co + local
             if authored is not None and index < len(authored):
                 authored[index] = tuple(a + b for a, b in

@@ -30,6 +30,9 @@ and exits non-zero if any fails:
     tools/test_arm_seam.py         the sleeve's inboard rim against the chest's
                                    shoulder edge at 90 degrees of shoulder, by
                                    units (v374 lock: at least 0.20 inside it)
+    tools/test_shoulder_socket.py  the front-view gap between the chest's
+                                   shoulder edge and the raised arm at 80/60,
+                                   by units (v382 lock: at most 1.5 wide)
     tools/test_legs.py --fine     the legs are closed at every half unit, and
                                   their shape is pinned
     tools/test_locked.py           the facts in tools/locked-facts.json that were
@@ -135,6 +138,13 @@ def main(argv):
                        arms]))
     steps.append(("the arm seam at 90 degrees",
                   [sys.executable, os.path.join(HERE, "test_arm_seam.py"),
+                   blend]))
+    # The pose the fault was seen in this time: the front view at 80/60, where
+    # v381 left a 3.80-unit wedge of background between the chest's shoulder
+    # edge and the raised arm in rows z 54.0..55.9 (v382 reads 0.30). The bar is
+    # in tools/locked-facts.json.
+    steps.append(("the shoulder socket at 80/60",
+                  [sys.executable, os.path.join(HERE, "test_shoulder_socket.py"),
                    blend]))
     # --fine, not the pinned one-unit grid: the defect v288 had to fix was a
     # window the unit grid stepped over, so the gate that decides whether a
