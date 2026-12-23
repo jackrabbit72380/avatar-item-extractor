@@ -50,7 +50,9 @@ The facts, by kind:
   arm-seam    not measured here - tools/test_arm_seam.py runs in Blender and
               reads its bar from the same file;
   shoulder-socket  the same, measured by tools/test_shoulder_socket.py;
-  arm-bend    the same, measured by tools/test_arm_bend.py.
+  arm-bend    the same, measured by tools/test_arm_bend.py;
+  pad-stays   not measured here either - tools/test_pad_stays.py runs on the
+              .jms and reads its bar from the same file.
 
 The digest blanks the vertex lines that stand in one box, and nothing else: the
 right-thigh plug pass does not repeat point for point between runs (v372 and
@@ -554,7 +556,8 @@ def main(argv):
         if kind not in HANDLED:
             tool = {"arm-seam": "tools/test_arm_seam.py",
                     "shoulder-socket": "tools/test_shoulder_socket.py",
-                    "arm-bend": "tools/test_arm_bend.py"}.get(
+                    "arm-bend": "tools/test_arm_bend.py",
+                    "pad-stays": "tools/test_pad_stays.py"}.get(
                         kind, "a Blender check")
             print("  NOTE  since %-5s %s - measured by %s"
                   % (lock["since"], lock["name"], tool))

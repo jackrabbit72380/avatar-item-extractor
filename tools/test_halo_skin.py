@@ -71,16 +71,17 @@ PIECE_GAP_BAR = 2.0
 SEAM_OPEN_BAR = 0.05
 
 # How far the pieces that stand inside a shoulder pad may travel away from it.
-# A pauldron ships in pieces: on v261 the left pad's own plate rides the arm and
-# three further pieces of the same pad - 132 points - ride spine1, so an 80
-# degree shoulder draws them 8.22 units from the plate, 6.97 further than they
-# stood: three shards left hanging over the chest while the pad goes with the
+# A pauldron ships in pieces: on v261 the left pad's own plate rode the arm and
+# three further pieces of the same pad - 132 points - rode spine1, so an 80
+# degree shoulder drew them 8.22 units from the plate, 6.97 further than they
+# stood: three shards left hanging over the chest while the pad went with the
 # arm. No edge count sees that (each shard is rigid) and no piece-gap count sees
 # it either (each shard keeps a neighbour well inside that bar while it travels).
 # This is measured as GROWTH, not distance, because the pieces stand 1.25 and
 # 2.36 from their pads at rest - inside the plate, out of sight - and a pad that
-# is whole keeps exactly the gap it shipped with. v261 grows 6.97; a pad whose
-# pieces ride it grows only by the little its blend shears.
+# is whole keeps exactly the gap it shipped with. Since v384 the pad rides the
+# chest bone whole, so a piece left on an arm while the plate stays on the
+# chest grows by the arm's whole travel; a whole pad grows 0.00.
 PAD_SPLIT_BAR = 1.0
 
 # A shoulder pad, by position: a plate and not a limb. These same numbers judge a
@@ -459,35 +460,21 @@ def stray_of_pad(landed, members, shell, cell=2.0):
 
 
 def arm_geometry(names, worlds, points, pieces, weights):
-    """What belongs to an arm, decided without looking at a single weight.
+    """What belongs to an arm's own limb, decided without looking at a weight.
 
-    The one rule the whole rig exists for is that only the sleeve and the pad
-    move with an arm. Deciding what the arm IS by reading its weights would be
-    circular: the fault being looked for is body armour that has been given an
-    arm, and a check that asks the weights where the arm ends can never see it.
+    The rule the rig ships since v384 is that only the arm's own limb - the
+    sleeve and the glove - moves with an arm, and a shoulder pad stays on the
+    shoulder on the chest bone. Deciding what the limb IS by reading its
+    weights would be circular: the fault being looked for is body armour that
+    has been given an arm, and a check that asks the weights where the arm ends
+    can never see it.
 
-    So the sleeve is seeded at the elbow joint - the piece holding the point
-    nearest it, which is the arm's own tube and nothing else - and a pad is a
-    plate whose middle stands at the shoulder joint, the same rule the rig
-    uses. A pad used to be required to stand wholly outboard of the chest as
-    well, and that test had to go: measured on the arms-down build, the pads sit
-    at |y| 6.23..10.73 while the chest's own half-width is 7.46, so the
-    reference pose lays the pauldron over the chest's width and no piece is
-    outboard of it. The joint is the separator that survives - the pads' middles
-    stand 5.5 units from their upper-arm joint while the nearest piece that is
-    not a pad stands 10.4 away. Halo's own arm joints stand higher and further
-    out than the avatar's (upper arm at (-0.82, +-9.02, 56.92)), which puts the
-    helmet's cheek plate 7.5 units from the shoulder joint, 3.5 above it; a
-    pauldron caps its joint or hangs below it, so the plate's middle must also
-    stand at or below the joint's head. Returns side -> set of point indices,
-    or None when there is no elbow to seed from.
+    So the limb is seeded at the elbow joint - the piece holding the point
+    nearest it, which is the arm's own tube, glove and all - and nothing else
+    is the arm. A pad is a plate whose middle stands at the shoulder joint; it
+    is shoulder armour and pad_stays() weighs its weights.
     """
     index_of = {name: i for i, name in enumerate(names)}
-
-    def box(members):
-        return [(min(points[i][a] for i in members),
-                 max(points[i][a] for i in members)) for a in range(3)]
-
     arm = {}
     for side in ("l", "r"):
         elbow_name = "bip01 %s forearm" % side
@@ -495,25 +482,10 @@ def arm_geometry(names, worlds, points, pieces, weights):
         if elbow_name not in index_of or joint_name not in index_of:
             continue
         elbow = worlds[index_of[elbow_name]][1]
-        joint = worlds[index_of[joint_name]][1]
         seed = min(pieces.items(),
                    key=lambda kv: min(math.dist(points[i], elbow)
                                       for i in kv[1]))
         arm[side] = set(seed[1])
-        for key, members in pieces.items():
-            if key == seed[0] or not PAD_POINTS[0] <= len(members) <= PAD_POINTS[1]:
-                continue
-            extent = box(members)
-            if math.dist([extent[a][0] for a in range(3)],
-                         [extent[a][1] for a in range(3)]) > PAD_ACROSS:
-                continue
-            spot = [sum(points[i][a] for i in members) / len(members)
-                    for a in range(3)]
-            if spot[1] * (1 if side == "l" else -1) <= 0:
-                continue
-            if math.dist(spot, joint) > PAD_REACH or spot[2] > joint[2]:
-                continue
-            arm[side].update(members)
     return arm or None
 
 
@@ -553,28 +525,31 @@ def body_on_arm(path):
     return on_arm, off_arm, {side: len(members) for side, members in arm.items()}
 
 
-def pad_split(path):
-    """Does each shoulder pad ride the arm it is strapped to?
+def pad_stays(path):
+    """Does each shoulder pad stay on the shoulder, on the chest bone, whole?
 
     A pad is found by WHERE IT IS, never by the bone it rides. Finding it by its
-    weights is circular: a pad that has lost its arm bone would then be invisible
-    instead of broken, and that is the fault itself - a whole left pad moved onto
-    spine1 has to fail this, not vanish from it. A pad is a plate, not a limb: no
-    bigger than a plate, standing wholly outboard of the chest, with its middle
-    within PAD_REACH of an upper-arm joint and at or below the joint's head (the
-    helmet's cheek plate stands 3.5 above Halo's own shoulder joint, 7.5 from it,
-    and is no pauldron).
+    weights is circular: a pad that has lost its place would then be invisible
+    instead of broken. A pad is a plate, not a limb: no bigger than a plate,
+    with its middle within PAD_REACH of an upper-arm joint and at or below the
+    joint's head (the helmet's cheek plate stands 3.5 above Halo's own shoulder
+    joint, 7.5 from it, and is no pauldron).
 
-    For every pad found it reports three things:
+    The rule since v384: a pauldron caps the shoulder from the chest and the arm
+    turns under it. Carried by the upper arm (v371 to v383) the pad swung up
+    beside the neck at 80 degrees of shoulder, its inboard rim left the chest's
+    shoulder edge and the arms read as detached at the shoulder. So for every
+    pad found this reports:
 
-    * the pad's points that take a bone other than that side's upper arm. A rim
-      point may carry 1.7% of the forearm from the chain pass, which turns a plate
-      by under a degree; more than a few percent is the pad not riding the arm.
+    * the pad's points that do not ride the chest bone, bip01 spine1, whole at
+      weight 1.0. Any other bone on a pad point - an upper arm, a collar bone,
+      a second share - is a pad that moves off the shoulder when the game poses
+      the arm.
     * how far the pieces standing inside the pad travel from it over the pose
       battery, as GROWTH: those pieces stand 1.25 and 2.36 from their plates at
-      rest, inside them and out of sight, so only growth says the pad came apart.
-    * how far the pad's closest approach to its own sleeve moves. A pad strapped
-      to an arm keeps that distance however the arm is posed.
+      rest, inside them and out of sight, so only growth says the pad came
+      apart (a piece left on an arm while the plate stayed on the chest grows
+      by the arm's whole travel).
 
     A side with no pad, or with no sleeve, is a failure and not a skip: a check
     that tested nothing has proved nothing.
@@ -591,21 +566,15 @@ def pad_split(path):
         return [sum(points[i][a] for i in members) / len(members)
                 for a in range(3)]
 
-    def dominant(index):
-        return names[max(weights[index], key=weights[index].get)]
-
     def size_of(members):
         extent = box(members)
         return math.dist([extent[a][0] for a in range(3)],
                          [extent[a][1] for a in range(3)])
 
-    # The chest's own half-width used to decide what is a pad, and the
-    # arms-down pose retired it: the reference lays each pauldron over the
-    # chest's width (|y| 6.23..10.73 against a chest 7.46 wide), so no plate is
-    # outboard of the chest any more. What identifies a pauldron now is the
-    # shoulder joint it hangs on, which is geometry and not a weight.
     joints = {name.split()[1]: worlds[index][1]
               for index, name in enumerate(names) if name.endswith("upperarm")}
+    chest = next((index for index, name in enumerate(names)
+                  if name.endswith("spine1")), None)
     if not joints:
         return None
 
@@ -623,9 +592,9 @@ def pad_split(path):
     if not pads:
         return None
 
-    # The sleeve each pad is strapped to: the biggest piece on that side whose
-    # top reaches the shoulder. Found by position too, so a sleeve that lost its
-    # bone is still the thing the pad is measured against.
+    # The sleeve each pad covers: the biggest piece on that side whose top
+    # reaches the shoulder. Found by position too, so a missing sleeve is
+    # reported instead of quietly passing.
     sleeves = {}
     for key, members in pieces.items():
         if any(key == pad[0] for pad in pads):
@@ -652,11 +621,18 @@ def pad_split(path):
             if inside * 10 >= len(shell) * 9:
                 stuck.append((key, other, shell))
 
+    def whole_chest(index):
+        ride = weights[index]
+        other = [node for node, share in ride.items()
+                 if node != chest and share > 0.0005]
+        return chest is not None and ride.get(chest, 0.0) >= 0.9995 and not other
+
     strays = 0
-    for key, members, _extent, side in pads:
-        arm = "bip01 %s upperarm" % side
-        strays += sum(1 for i in members if dominant(i) != arm)
+    for key, members, _extent, _side in pads:
+        strays += sum(1 for i in members if not whole_chest(i))
     missing = []
+    if chest is None:
+        missing.append("no chest bone (bip01 spine1) in this file")
     for side in sorted(joints):
         if not any(pad[3] == side for pad in pads):
             missing.append("no shoulder pad on the %s side" % side)
@@ -666,11 +642,8 @@ def pad_split(path):
     members_of = {key: members for key, members, _e, _s in pads}
     rest = {(key, other): stray_of_pad(points, members_of[key], shell)
             for key, other, shell in stuck}
-    seat_rest = {key: nearest_of(points, members_of[key], sleeves[side])
-                 for key, members, _e, side in pads if side in sleeves}
 
     worst, worst_pose = 0.0, None
-    seat, seat_pose = 0.0, None
     for pose in BODY_POSES:
         landed = moved_points(names, first, sib, turns, spots, points, weights,
                               more=pose_nodes(names, pose))
@@ -678,15 +651,8 @@ def pad_split(path):
             growth = stray_of_pad(landed, members_of[key], shell) - rest[(key, other)]
             if growth > worst:
                 worst, worst_pose = growth, pose
-        for key, members, _extent, side in pads:
-            if key not in seat_rest:
-                continue
-            moved = nearest_of(landed, members, sleeves[side]) - seat_rest[key]
-            if moved > seat:
-                seat, seat_pose = moved, pose
     return (worst, worst_pose, len(pads), max(rest.values(), default=0.0),
-            sum(len(shell) for _k, _o, shell in stuck), strays, seat, seat_pose,
-            max(seat_rest.values(), default=0.0), missing)
+            sum(len(shell) for _k, _o, shell in stuck), strays, missing)
 
 
 def no_invented_shoulder_control(path, bar=0):
@@ -847,16 +813,15 @@ if __name__ == "__main__":
               % ("PASS" if armour_ok else "FAIL", on_arm, off_arm,
                  " + ".join("%d %s" % (sizes[side], side) for side in sorted(sizes))))
         failed += 0 if armour_ok else 1
-    pad = pad_split(path)
+    pad = pad_stays(path)
     if pad is None:
-        print("  FAIL each shoulder pad rides its arm - no pad found in this "
-              "file, so the check tested nothing")
+        print("  FAIL each shoulder pad stays on the shoulder - no pad found in "
+              "this file, so the check tested nothing")
         failed += 1
     else:
         (split, split_pose, pad_count, rest_split, bits, strays,
-         seat, seat_pose, seat_rest, missing) = pad
-        pad_ok = (split <= PAD_SPLIT_BAR and seat <= PAD_SPLIT_BAR
-                  and strays == 0 and not missing)
+         missing) = pad
+        pad_ok = split <= PAD_SPLIT_BAR and strays == 0 and not missing
         if missing:
             inside = "; ".join(missing)
         elif bits:
@@ -866,12 +831,10 @@ if __name__ == "__main__":
                          rest_split))
         else:
             inside = "no piece is left standing inside"
-        print("  %s each shoulder pad rides its arm - %d pad(s), %d of their "
-              "points take another bone, %d piece(s) inside; %s; the pad leaves "
-              "its sleeve by %.2f at %s (rest %.2f); bar %.2f"
-              % ("PASS" if pad_ok else "FAIL", pad_count, strays, bits, inside,
-                 seat, describe_pose(seat_pose) if seat_pose else "rest",
-                 seat_rest, PAD_SPLIT_BAR))
+        print("  %s each shoulder pad stays on the shoulder - %d pad(s), %d of "
+              "their points take another bone than the chest; %s; bar %.2f"
+              % ("PASS" if pad_ok else "FAIL", pad_count, strays, inside,
+                 PAD_SPLIT_BAR))
         failed += 0 if pad_ok else 1
     for shoulder, elbow in POSES:
         stretch, torn, squash, squashed, count, gaps, widest = measure(path, shoulder, elbow)

@@ -37,6 +37,9 @@ and exits non-zero if any fails:
                                    about the hinge its upper arm carries and the
                                    sleeve stays whole (v383 lock: bends 68 from
                                    8, worst edge x2.5)
+    tools/test_pad_stays.py        the shoulder pads ride the chest bone
+                                   bip01 spine1 whole and do not travel when the
+                                   arm is raised (v384 lock: bar 0.5 units)
     tools/test_legs.py --fine     the legs are closed at every half unit, and
                                   their shape is pinned
     tools/test_locked.py           the facts in tools/locked-facts.json that were
@@ -157,6 +160,12 @@ def main(argv):
     steps.append(("the posed arm bend at 80/60",
                   [sys.executable, os.path.join(HERE, "test_arm_bend.py"),
                    blend]))
+    # The pads stay on the shoulder: every pad corner on the chest bone whole,
+    # and none of it travels when the arm is raised (v383 carried the pads on
+    # the upper arm and they swung up beside the neck). Bar in locked-facts.
+    steps.append(("the shoulder pads at 80/60",
+                  [sys.executable, os.path.join(HERE, "test_pad_stays.py"),
+                   jms]))
     # --fine, not the pinned one-unit grid: the defect v288 had to fix was a
     # window the unit grid stepped over, so the gate that decides whether a
     # build ships has to run the sweep that can see it.

@@ -99,14 +99,17 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "383"
-BUILD = ("the posed preview bends each elbow about the hinge the upper arm "
-         "carries, so the sleeve stays whole at 80/60 - the mesh is v382's "
-         "unchanged; the old lateral-axis elbow turn ran along the forearm "
-         "and twisted the sleeve 60 degrees at the elbow ring while the "
-         "skeleton bent 9.3 degrees; the hinge bends it 68 (8 at rest plus "
-         "60), worst edge x2.16, 0 torn, 0 seam splits, and the fp arms, "
-         "scripts, shaders, maps and collision file are v382's")
+VERSION = "384"
+BUILD = ("the shoulder pads stay on the shoulder: every pad point rides the "
+         "chest bone (bip01 spine1) whole at full weight, so the pads keep "
+         "capping the shoulder joint and the arm turns under them - carried "
+         "by the upper arm they swung up beside the neck at 80 degrees of "
+         "shoulder and the arm read as detached; the mesh differs from v383 "
+         "only in the pads (their rear rim comes forward 0.32-0.69 by the "
+         "back bring-in rule, 228 points against 183, and their points are "
+         "no longer nudged 0.09 clear of the chest); the UVW, the sleeve's "
+         "fold and chain, the elbows, the fp arms, scripts, shaders and "
+         "maps are v383's")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -3306,24 +3309,34 @@ def shift_of(matrix, anchor, centre):
                                    for column in range(3)) for row in range(3))
 
 
-def pads_ride_the_arm(object_data, points, spans, when):
-    """A pauldron rides the arm it is strapped to, as one rigid shell.
+def pads_are_carried_by_the_arm(object_data, points, spans, when):
+    """The upper arm carries a pauldron while the body is stood in Halo's pose.
 
     Measured on the built mesh: the shoulder pads are two small closed plates
     standing at the top of the arm, and they ship in pieces - the plate itself,
-    and small shells that stand inside it. The reference has them bolted to the
-    sleeve - they move with the arm and never change shape - so every point of a
-    pad, and of every shell enclosed by it, is put on the one upper arm bone
-    nearest the pad's own middle, at weight 1.0. One node on every point of a
-    closed plate leaves the engine nothing to blend, so no animation Halo plays
-    can bend, shear or twist a pad.
+    and small shells that stand inside it. While the body is stood from the
+    T-pose it was drawn in to Halo's arms-down pose the arm must carry the pad:
+    a pad left on the chest stays where the horizontal arm left it, a plate
+    standing on edge beside the shoulder. So every point of a pad, and of every
+    shell enclosed by it, is put on the one upper arm bone nearest the pad's
+    own middle, at weight 1.0, and turns with that arm, whole: one node on
+    every point of a closed plate leaves the engine nothing to blend, so no
+    pose can bend, shear or twist a pad.
 
-    What this rules out is the half-and-half case: a pad whose points straddle
-    the clavicle and the upper arm, or a pad blended between them, is a pad that
-    comes apart and is smeared, because those two bones turn eighty degrees
-    apart. It is also the pass that stops a plate being handed to the girdle by
-    the nearest-bone rule above: the collar bone barely turns, so a pad left on
-    it stays on the shoulder while the arm swings away underneath.
+    That is not the bone the pad ships on. The weights that ship are made at
+    the end, after the body is stood, by the arm's own skinning pass
+    (the_arm_is_skinned_along_its_chain): every pad point is put on the chest
+    bone, bip01 spine1, whole at full weight, and stays on the shoulder while
+    the arm turns under it. A pad carried by the upper arm in the shipped
+    weights swung up beside the neck at 80 degrees of shoulder and left the
+    shoulder bare - the user saw the arms come away from the torso there.
+
+    What this rules out at the stand is the half-and-half case: a pad whose
+    points straddle the clavicle and the upper arm, or a pad blended between
+    them, is a pad that comes apart and is smeared, because those two bones
+    turn eighty degrees apart. It is also the pass that stops a plate being
+    handed to the girdle by the nearest-bone rule above: the collar bone barely
+    turns, so a pad left on it stays where the T-pose put it.
     """
     mesh = object_data.data
     parent = list(range(len(mesh.vertices)))
@@ -3513,12 +3526,13 @@ def pads_ride_the_arm(object_data, points, spans, when):
             break
     object_data["pad_points"] = sorted(pads)
     if moved:
-        log("%s: %d point(s) of the shoulder pads ride one upper arm whole, at "
-            "full weight, and move with it (%s)" % (object_data.name, moved, when))
+        log("%s: %d point(s) of the shoulder pads are carried by one upper arm "
+            "whole, at full weight, while the body is stood (%s)"
+            % (object_data.name, moved, when))
     if mended:
         log("%s: %d point(s) stand inside a shoulder pad and ride its arm too, "
-            "so the pad cannot come apart into pieces that stay on the chest "
-            "when the arm lifts (%s)" % (object_data.name, mended, when))
+            "so the pad is carried whole and comes apart into no piece that "
+            "stays behind (%s)" % (object_data.name, mended, when))
     return moved
 
 
@@ -3952,6 +3966,12 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
       Cloth that stretches smoothly is cloth; a cliff of weight on one edge is a
       tear, whatever the numbers say.
 
+    * A shoulder pad is not skinned along the chain: every point of it is put
+      on the chest bone, bip01 spine1, whole at full weight, so it stays on the
+      shoulder and caps the joint while the arm turns under it. A pad carried
+      by the upper arm swung up beside the neck at 80 degrees of shoulder and
+      left the shoulder bare.
+
     Nothing outside an arm's own pieces is touched, so the chest plate cannot
     deform and the legs, head and straps keep what they had.
     """
@@ -4036,19 +4056,25 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
     # its larger share (tools/test_halo_skin.py reads 0 arm points on the body
     # with it: at 0.60 the ring read spine1 0.58 and the gate counted 44).
     #
-    # The pauldron is not folded and not blended: it is one closed plate
-    # strapped over the joint, and pads_ride_the_arm has given it the upper arm
-    # whole. Sharing the fold with it bent the plate (measured on v371: the pad
-    # read as a crumpled lump at 80 degrees), so it rides the arm at full weight.
+    # The pauldron is not folded and not blended: it is one closed plate that
+    # caps the shoulder from the chest, and every point of it is put on the
+    # chest bone, bip01 spine1, whole at full weight. Carried by the upper arm
+    # (the stand above carried it there) it swung up beside the neck at 80
+    # degrees of shoulder and left the shoulder bare, which the user saw as
+    # arms detached at the shoulder; on the chest it stays capping the joint
+    # while the sleeve turns under it. Sharing the fold with it bent the plate
+    # (measured on v371: the pad read as a crumpled lump at 80 degrees).
     SOCKET_HOLD = 0.48
     SOCKET_START = 2.0
     SOCKET_SPAN = 5.5
     pads = set(object_data.get("pad_points") or ())
+    chest_bone = "bip01 spine1" if "bip01 spine1" in truth else None
+    pad_count = 0
 
     def shares(index, chain):
         """The blend one point earns from where it lies along the chain."""
         if index in pads:
-            return [(chain[0][0], 1.0)]
+            return [(chest_bone or chain[0][0], 1.0)]
         spans = []
         total = 0.0
         for name, head, tail in chain:
@@ -4181,9 +4207,12 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
             continue
         chain = chains[limb]
         for index in members:
-            side_of[index] = limb
+            if index not in pads:
+                side_of[index] = limb
             if apply_shares(index, shares(index, chain)):
                 skinned += 1
+                if index in pads:
+                    pad_count += 1
         taken.append((side, len(members)))
 
     if not skinned:
@@ -4286,6 +4315,10 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
         "different share so the compiler's weld cannot join two bones; %d held "
         "0.09 clear of the chest (%s)"
         % (object_data.name, skinned, len(taken), agreed, changed, nudged, when))
+    if pad_count:
+        log("%s: %d point(s) of the shoulder pads ride the chest bone %s whole, "
+            "at full weight, and stay on the shoulder while the arm turns "
+            "under them (%s)" % (object_data.name, pad_count, chest_bone, when))
     return skinned
 
 
@@ -5439,10 +5472,9 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
                                   legs_only=own_legs)
         the_chest_is_not_the_collar(object_data, points, rest_spans,
                                     "before the pose")
-    # The pads' ownership is an invariant, not a re-skin step: the repairs made
-    # after the pose hand them back to the arm, and the stand at the end of the
-    # build re-reads whatever the weights say - so it has to be enforced there
-    # too, or the shoulder the user keeps pointing at never arrives.
+    # The arm carries the pads while the body is stood; the skinning pass at
+    # the end puts them on the chest bone, where they ship, so both passes
+    # have to agree or the pads end up half on the arm and half on the chest.
     the_seam_folds_at_the_shoulder(object_data, points, rest_spans,
                                   "before the pose")
     # The plate's flank is arm-weighted in the file, and the arm swings
@@ -5453,7 +5485,7 @@ def stand_in_halo_pose(object_data, armature, fit=1.0, limbs=False,
     # piece of armour, so the box the plate occupies is taken onto the chest
     # bone whole. The pads are re-hung on the arm first and are skipped here, so
     # they keep travelling with it.
-    pads_ride_the_arm(object_data, points, rest_spans, "before the pose")
+    pads_are_carried_by_the_arm(object_data, points, rest_spans, "before the pose")
     held = the_chest_plate_is_one_piece(object_data, rest_spans)
     if held:
         log("    %d point(s) of the chest plate, the straps and the "
@@ -11588,16 +11620,17 @@ def shader_gaps(object_data, most=48):
     return gaps
 
 
-def hang_the_pads_in_jms(path, armature, object_data=None):
-    """Hang every shoulder pad on its arm in the exported .jms.
+def pads_stay_on_the_shoulder_in_jms(path, armature, object_data=None):
+    """Keep every shoulder pad on the chest bone in the exported .jms.
 
     The pad is found the way the skin gate finds one - by where it stands, not
     by the bone it already rides - because the Blender mesh and the exported
     triangle list do not always agree about which faces join a pad to the
-    chest. A pad whose outer plate is fused to the chest here and free there
-    stays on spine1, and the gate (rightly) calls that an arm's geometry riding
-    the body. Doing the same search on the file the game reads settles it in
-    the only place that matters.
+    chest. A pad that the blend hands to the chest and the triangles here draw
+    on an arm rides the arm in game, and a pad on the upper arm swings up
+    beside the neck at 80 degrees of shoulder. The skin pass has already put
+    every pad on bip01 spine1 at full weight; this is the same rule said once
+    more on the file the game reads, the only place that matters.
     """
     try:
         with open(path, "r", encoding="latin-1") as handle:
@@ -11638,7 +11671,10 @@ def hang_the_pads_in_jms(path, armature, object_data=None):
         triangles.append((int(field[2]), int(field[3]), int(field[4])))
     joints = {}
     arm_nodes = {}
+    chest_node = None
     for index, name in enumerate(nodes):
+        if name.endswith("spine1"):
+            chest_node = index
         if not name.endswith("upperarm"):
             continue
         side = name.split()[1]
@@ -11647,7 +11683,7 @@ def hang_the_pads_in_jms(path, armature, object_data=None):
             continue
         joints[side] = armature.matrix_world @ bone.head_local
         arm_nodes[side] = index
-    if not joints:
+    if not joints or chest_node is None:
         return 0
 
     # Points at one 4-decimal position are one point, and points joined by a
@@ -11694,15 +11730,10 @@ def hang_the_pads_in_jms(path, armature, object_data=None):
         if (side not in joints or math.dist(middle, joints[side]) > 9.0
                 or middle[2] > joints[side][2]):
             continue
-        node = arm_nodes[side]
-        # A pad the chain pass already put on its arm - its upper-arm share the
-        # larger one, spine1 holding the rest so the shoulder folds instead of
-        # tearing away - is hung; re-hanging it here at weight 1.0 would take
-        # that fold away (measured: with the fold on the sleeve only the
-        # shoulder gap reads 14,258 clear pixels at 80/60; with the pads
-        # folded too it reads 9,877, so the rigid hang puts 4,381 of them
-        # back). What is left here is the pad the arriving weights left on
-        # the body.
+        node = chest_node
+        # A pad already on the chest bone for most of its corners - the skin
+        # pass's own rule - is left alone; what is left here is a pad the
+        # exported triangles hand to an arm.
         riding = 0
         for index in members:
             field = lines[spots[index]].split("\t")
@@ -11718,9 +11749,9 @@ def hang_the_pads_in_jms(path, armature, object_data=None):
             for index, vertex in enumerate(object_data.data.vertices):
                 tree.insert(object_data.matrix_world @ vertex.co, index)
             tree.balance()
-            group = object_data.vertex_groups.get("bip01 %s upperarm" % side)
+            group = object_data.vertex_groups.get("bip01 spine1")
             if group is None:
-                group = object_data.vertex_groups.new(name="bip01 %s upperarm" % side)
+                group = object_data.vertex_groups.new(name="bip01 spine1")
             for index in members:
                 _co, at, distance = tree.find(Vector(points[index]))
                 if distance > 0.002:
@@ -13187,11 +13218,11 @@ def export_jms(object_data, armature, path, arms=False, two_weights=True):
     log("wrote %s (%d verts, %d tris, %d markers)"
         % (os.path.basename(path), len(corners) * 3, len(faces), len(markers)))
     if biped:
-        hung = hang_the_pads_in_jms(path, armature, object_data)
+        hung = pads_stay_on_the_shoulder_in_jms(path, armature, object_data)
         if hung:
-            log("%s: %d point(s) of shoulder pads stood on their arm in the .jms "
-                "and the .blend - a pad the Blender mesh joins to the chest but "
-                "the exported triangles do not"
+            log("%s: %d point(s) of shoulder pads stood on the chest bone in the "
+                ".jms and the .blend - a pad the skin pass put on the shoulder "
+                "but the exported triangles handed to an arm"
                 % (os.path.basename(path), hung))
     errors, notes, stats = check_jms(path)
     if errors:
@@ -15073,10 +15104,11 @@ def main():
                                          "was drawn on, at the weights it was "
                                          "drawn with" % drawn)
                         # The pads are the one thing the item's own weights
-                        # leave half on the collar and half on the arm, and a
-                        # pad is metal: it rides the arm it is strapped to,
-                        # whole, at full weight, and never changes shape.
-                        pads = pads_ride_the_arm(merged, before_pose,
+                        # leave half on the collar and half on the arm: the arm
+                        # carries them while the body is stood, and the skin
+                        # pass at the end puts them on the chest bone, where
+                        # they ship.
+                        pads = pads_are_carried_by_the_arm(merged, before_pose,
                                                  stood.get("joints") or {},
                                                  "after the item's own weights")
             if standing and stood:

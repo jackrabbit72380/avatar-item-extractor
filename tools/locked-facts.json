@@ -27,11 +27,11 @@
       "value": "7bb4480ff8621d3b874b4149885d2267"
     },
     {
-      "name": "the collision model is the pinned v382 file (the spine and spine1 boxes' side faces follow the raised sleeve mouth from y 5.94 to 6.81 and the left upper-arm box's face from 5.96 to 6.83, the head box's floor and the arm boxes' tops move 0.003; the back and helmet faces still follow v378 and v381)",
-      "since": "v382",
+      "name": "the collision model is the pinned v384 file (the shoulder pads move onto the chest bone: the spine1 box takes their width from y 6.81 to 10.96, the arm boxes' tops come down from the pads' top z 56.93 to the sleeve's top 50.58, the upper-arm boxes' inner faces move from y 6.83 and -7.11 to 5.93 and -6.72, the spine box's side faces and top and the head box's floor move with the sleeve mouth and the pads' edge by up to 0.26 and 0.02; the back and helmet faces still follow v378 and v381)",
+      "since": "v384",
       "kind": "file-md5",
       "suffix": "collision.jms",
-      "value": "6801991453bb207d5b3c7b991c3fd28f"
+      "value": "8fb42855b5d7bcb5432a6717ab879263"
     },
     {
       "name": "the chest front keeps the container's own plate and inset paint and the sternum panel upright on the sheet's own shield patch",
@@ -106,7 +106,7 @@
     },
     {
       "name": "the body mesh is frozen: nothing moves, re-weights or re-maps unless it is re-locked",
-      "since": "v382",
+      "since": "v384",
       "kind": "jms-digest",
       "skip": [
         3.0,
@@ -117,14 +117,14 @@
         31.0
       ],
       "value": {
-        "chest": "175dc96af5da/1734",
+        "chest": "07023d8383c0/2550",
         "faces": "55abc6c1b707/11771",
         "head": "8b9ba4a48892/8496",
-        "left arm": "c5d52ac7f420/5316",
+        "left arm": "54cdf0c4b34a/4908",
         "left leg": "4e0e9164e045/5348",
         "nodes": "3df7e4e8a855/20",
         "pelvis": "ed9240dd2b95/1378",
-        "right arm": "245ad80840da/5292",
+        "right arm": "b696d598825e/4884",
         "right leg": "3b72bf4533e3/5682",
         "skipped": 248,
         "tables": "f306e38211cc/4",
@@ -148,6 +148,12 @@
       "since": "v383",
       "kind": "arm-bend",
       "bar": 2.5
+    },
+    {
+      "name": "the shoulder pads stay on the shoulder: every pad corner rides the chest bone bip01 spine1 whole at weight 1.0 and none of it travels when the arm is raised to 80/60 (v383 carried the pads on the upper arm: 816 corners off the chest, worst corner travels 8.794 units)",
+      "since": "v384",
+      "kind": "pad-stays",
+      "bar": 0.5
     }
   ]
 }
