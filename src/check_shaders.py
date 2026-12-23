@@ -251,9 +251,10 @@ def main():
             print("  no shader folder in this build: H1A Tool writes an empty tag there")
             print("  when a name is missing, and fp sorts before shaders, so tool.exe")
             print("  bakes this path into the gbxmodel instead of the real tag. Run the")
-            print("  compile script again: it moves a lone fp copy into the main shaders")
-            print("  folder or renames a stale fp copy out of the way by itself, then")
-            print("  compiles the models against the tags\\<item>\\shaders\\ tag.")
+            print("  compile script again: it moves every tag out of tags\\<item>\\")
+            print("  fp\\shaders\\ into tags\\<item>\\shaders\\ and removes that folder by")
+            print("  itself, then compiles the models against the tags\\<item>\\shaders\\")
+            print("  tag - the fp arms read the same shaders folder as the body.")
         rel_stem = os.path.splitext(rel_model)[0] if os.path.splitext(rel_model)[1] else rel_model
         chosen[name.lower()] = rel_stem.replace(os.sep, "\\").lower()
         # The name inside the tag file and the spelling of its file both answer
@@ -361,8 +362,9 @@ def main():
                 print("       folder in this build. H1A Tool writes an empty tag there when a")
                 print("       name is missing, and fp sorts before shaders, so tool.exe")
                 print("       bakes it into the model instead of the real tag. Run the compile")
-                print("       script again: it moves or renames any fp shader tag by itself")
-                print("       and compiles the models against tags\\<item>\\shaders\\, then")
+                print("       script again: it moves every tag out of tags\\<item>\\fp\\")
+                print("       shaders\\ into tags\\<item>\\shaders\\, removes that folder and")
+                print("       compiles the models against tags\\<item>\\shaders\\, then")
                 print("       rebuild the map.")
             elif target is not None and expected and key != expected:
                 worst = max(worst, 1)

@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v378.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v379.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1089,6 +1089,104 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v379: the fp folder keeps no shaders folder of its own - the fp arms read the same shaders as the body
+
+The fp folder holds the first-person arms' model tag and nothing else: no
+`tags\<item>\fp\shaders\` folder, one shaders folder for the item
+(`tags\<item>\shaders\`), used by the body and the fp arms alike. H1A Tool
+writes a missing shader tag into a `shaders\` folder beside the model tag it
+is compiling - for the fp arms that is `tags\<item>\fp\shaders\` - and a tag
+there sorts before `tags\<item>\shaders\`, wins over the real tag and bakes
+the fp path into the model.
+
+`Compile <item> Avatar.bat` (`src/hek_scripts.py`) now keeps that folder
+empty and removes it:
+
+  * before anything is compiled, every file in `tags\<item>\fp\shaders\` is
+    moved out and the folder is removed (`:clean_fp_shaders`, `:fp_tag`). A
+    `.shader_model` is moved into `tags\<item>\shaders\` when it is the only
+    copy of that name (the folder is made if it is not there), or moved there
+    as `<name>.shader_model.notused` when a real tag of that name sits
+    elsewhere - the fp copy is the stale one, because fp sorts first. Any
+    other file tool.exe wrote there (it asks for a shader type, and a wrong
+    answer writes `shader_environment` and the like) is moved there as
+    `<name>.notused`. Each file moved is printed. A file that cannot be moved
+    (read-only) stops the script before anything is compiled, and the message
+    names it;
+  * after the fp arms are compiled, the same check runs again (`:fp_after`).
+    If tool.exe wrote a tag into `tags\<item>\fp\shaders\` during the
+    compile, the tag is moved out, the folder is removed and the fp arms are
+    compiled again, so they bake the `tags\<item>\shaders\` path. A
+    wrong-type file is moved out as `.notused` and the script names what to
+    make instead of compiling again;
+  * the check before compiling the body model (`:needs`) now only looks for
+    each name in the kit's tags (`:tag_index`); the fp folder is emptied
+    first, so a tag there no longer counts as found.
+
+`src/check_shaders.py` and `report.txt` say the same: the compile script
+moves every tag out of `tags\<item>\fp\shaders\` into
+`tags\<item>\shaders\` and removes that folder.
+
+Tested under wine with H1A `tool.exe` in a throwaway kit (the `for /d` loop
+line replaced by `call :build "UNSC Marine Armor"`, as in the earlier kit
+tests; the shader tags are the 504-byte tags the earlier tests used):
+
+  * clean kit, three tags in `tags\<item>\shaders\`: compiles; no
+    `fp\shaders\` folder; body gbxmodel bakes `unsc marine armor\shaders\`
+    for base map, body and face, fp.gbxmodel bakes
+    `unsc marine armor\shaders\unsc marine armor base map`;
+  * the face tag only in `tags\<item>\fp\shaders\`: moved to
+    `tags\<item>\shaders\`, folder removed, compiles, both gbxmodels bake
+    the `shaders\` paths;
+  * a stale copy of the base map tag in `tags\<item>\fp\shaders\` beside
+    the real tag: moved to
+    `tags\<item>\shaders\unsc marine armor base map.shader_model.notused`,
+    folder removed, both gbxmodels bake the `shaders\` paths;
+  * a tag there that is not in the item's list (`stale thing.shader_model`):
+    moved into `tags\<item>\shaders\`, folder removed, compiles;
+  * the face tag missing everywhere: refused ("needs a shader tag: unsc
+    marine armor face"), nothing compiled, no folder made;
+  * the fp arms model naming a fourth material (not in the list), `tool.exe`
+    asked for its type and was answered `2` (shader_model): tool wrote the
+    tag into `tags\<item>\fp\shaders\`, the script moved it into
+    `tags\<item>\shaders\`, removed the folder and compiled the fp arms
+    again; fp.gbxmodel bakes `unsc marine armor\shaders\unsc marine armor
+    fp extra`; `fp\` holds only `fp.gbxmodel`;
+  * the same with a wrong answer (`1`, shader_environment): the file is moved
+    to `tags\<item>\shaders\unsc marine armor fp extra.shader_environment.notused`,
+    the folder is removed, the fp arms are not compiled again, and the script
+    says to make a shader_model tag of that name.
+
+The `Compile UNSC Marine Armor Avatar.bat` the v379 build writes, run on a
+clean kit the same way, compiles and leaves `fp\` holding `fp.gbxmodel` only,
+with `fp.gbxmodel` baking `unsc marine armor\shaders\unsc marine armor base
+map`.
+
+The model is v378's: no geometry, UVW, weight or texture change. Body `.jms`
+35,310 corners, 11,770 faces, 3 materials, zero-area UV triangles 0 / 506 /
+0; fp arms 10,158 corners, 3,386 faces, 1 material, zero-area UV 0; fp arms
+md5 ceff2470cd74607d1e4ac7a35bc84567; collision md5
+3fe9be9434e838cf602a3dd1f7449e6b; the chest 100 of 100 faces (60 plate, 40
+inset), 16 shield + 16 fan triangles on the v377 boxes; every lock holds
+unchanged - none was re-made.
+
+  * `python3 tools/test_locked.py /tmp/v379`: every locked fact holds;
+  * `python3 tools/test_uvw.py` on the body and the fp arms passes;
+  * `python3 tools/release-check.py /tmp/v379`: all release checks pass on
+    this build; `tools/test_all.py` on the packed carrier exits 0.
+
+Not checked here: a real Windows `cmd.exe` (the script was run under wine
+only) and Halo CE, which does not run on this machine.
+
+Renders: `docs/shots/v379-front.png`, `docs/shots/v379-back.png`,
+`docs/shots/v379-quarter.png`, `docs/shots/v379-chest.png`,
+`docs/shots/v379-pad-045.png`, `docs/shots/v379-pad-315.png`,
+`docs/shots/v379-figure-front.png`, `docs/shots/v379-figure-quarter.png`,
+`docs/shots/v379-posed-front.png`, `docs/shots/v379-posed-quarter.png`,
+`docs/shots/v379-posed-side.png`, `docs/shots/v379-fp-arms.png` and
+`docs/shots/v379-fp-arms-fist.png` (the first-person arms are unchanged from
+v369, so those two pictures are v369's).
 
 ### v378: the back is brought in to a straight back - a weapon stowed on the back clears it, and the compile script clears the fp shader trap itself
 
@@ -3385,13 +3483,19 @@ models, and logs everything to a `.log` of the same name beside it. Passing
    folder in this build: the arms name only `unsc marine armor base map`, the
    same material as the body. Delete any tag under `tags\<item>\fp\shaders\`,
    keep the real shaders in `tags\<item>\shaders\` (or another folder outside
-   `fp\`), and compile both models again. Since v378 the compile script does
-   this itself before it compiles: a needed shader tag found under
-   `tags\<item>\fp\shaders\` is moved into `tags\<item>\shaders\` when it is
-   the only copy, or renamed `<name>.shader_model.notused` when a real tag of
-   that name sits outside `fp\` (the fp copy is the stale one - fp sorts
-   first); it prints which file it moved or renamed, and it stops and names
-   the file only when the fp copy cannot be moved or renamed.
+   `fp\`), and compile both models again. Since v379 the compile script does
+   this itself: before anything is compiled it moves every file out of
+   `tags\<item>\fp\shaders\` and removes that folder - the fp arms read the
+   same `tags\<item>\shaders\` as the body, one shaders folder and not two. A
+   `.shader_model` goes into `tags\<item>\shaders\` when it is the only copy
+   of that name, or in as `<name>.shader_model.notused` when a real tag of
+   that name sits elsewhere (the fp copy is the stale one - fp sorts first);
+   any other file tool.exe wrote there goes in as `<name>.notused`. It prints
+   which file it moved, and it stops and names the file only when the fp copy
+   cannot be moved. The same check runs straight after the fp arms compile: a
+   tag tool.exe wrote into `tags\<item>\fp\shaders\` is moved out, the folder
+   is removed and the fp arms are compiled again so they bake the
+   `tags\<item>\shaders\` path.
 5. **Map.** `tool build-cache-file "<scenario>" classic`, which packs the tags
    and the bitmap pixels into the map file.
 
@@ -3524,7 +3628,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v378.bat` and
+`Extract UNSC Marine Armor Avatar-v379.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -3670,7 +3774,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v378.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v379.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -3811,9 +3915,9 @@ was measured on. A new fault fixed adds its own fact here in the same build.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v378.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v379.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v378.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v379.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

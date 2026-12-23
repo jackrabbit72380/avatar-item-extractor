@@ -99,16 +99,15 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "378"
-BUILD = ("bring the back in to match the biped a backpack-weapons mod stows a weapon "
-         "on: the spine / spine1 back plate no longer humps out 6.0 units behind "
-         "the spine1 axis - every back point behind the pivot plane keeps 0.35 of "
-         "its depth, so the back stands 4.4 units behind the axis at its deepest "
-         "and the back line is straight; the compile script also clears the fp "
-         "shader trap itself (a needed shader tag found in tags\\<item>\\fp\\"
-         "shaders\\ is moved into tags\\<item>\\shaders\\ when it is the only "
-         "copy, or renamed out of the way when a tag of that name sits outside "
-         "fp) so tool.exe bakes the main shaders\\ path; UVWs and maps are v377's")
+VERSION = "379"
+BUILD = ("the fp folder keeps no shaders folder of its own: the compile script moves "
+         "every tag out of tags\\<item>\\fp\\shaders\\ into tags\\<item>\\"
+         "shaders\\ (a stale copy, where the real tag sits elsewhere, as "
+         "<name>.shader_model.notused) and removes the folder before anything is "
+         "compiled, and does the same straight after the fp arms compile if "
+         "tool.exe wrote a tag there, then compiles the fp arms again - so the fp "
+         "arms read tags\\<item>\\shaders\\ like the body; the model, UVWs, "
+         "maps and collision are v378's")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -14078,10 +14077,14 @@ def report_text(options, records, stems, armature, nxe=None):
                      " first folder in alphabetical order: keep the real tag"
                      " in tags\\%s\\shaders\\ and no tag in"
                      " tags\\%s\\fp\\shaders\\ - H1A Tool writes an empty copy"
-                     " there when a shader tag is missing. The compile script"
-                     " moves a lone fp copy into tags\\%s\\shaders\\ or renames"
-                     " it out of the way before it compiles."
-                     % (stem, stem, stem))
+                     " there when a shader tag is missing. The fp folder has"
+                     " no shaders folder of its own: the compile script moves"
+                     " every tag out of tags\\%s\\fp\\shaders\\ into"
+                     " tags\\%s\\shaders\\ (a stale copy as .notused) and"
+                     " removes that folder before anything is compiled, and"
+                     " again straight after the fp arms compile, so the fp"
+                     " arms read tags\\%s\\shaders\\ like the body."
+                     % (stem, stem, stem, stem, stem))
         if os.path.exists(os.path.join(options["out"], "%s face.png" % stem)):
             lines.append("  face      : the head is material \"%s\", bound to "
                          "%s face.tif" % (tag_name(stem, "face"), stem))
