@@ -99,17 +99,16 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "380"
-BUILD = ("the first-person arm is rigid between its joints and bends only at them: "
-         "the upper arm on the upper arm bone, the forearm on the forearm, each "
-         "joint's turn shared over 0.8 units either side of it, the palm on the "
-         "wrist bone, and every glove finger on its own chain (along the chain "
-         "by where the point sits on it, across the hand by how near it lies to "
-         "that finger, two neighbour-averaging passes over the glove) - before, "
-         "the sleeve kept the avatar's 0.6/0.4 upper-arm/forearm blend to the "
-         "wrist, the glove's cuff still held 0.4-0.6 of the upper arm, and all "
-         "four fused fingers rode the middle finger's chain with the thumb on "
-         "its tip alone")
+VERSION = "381"
+BUILD = ("the helmet's rear rim and dome are brought in by the same rule as "
+         "the straight back, so a weapon that clears the back clears the "
+         "helmet - every point the head carries behind the x -4.4 plane keeps "
+         "0.135 of its depth behind it: the deepest point (x -11.47 at z 64.1) "
+         "goes from 10.64 to 4.52 units behind the spine1 axis, level with the "
+         "back's 4.52, and the whole rear from z 60 to z 77 comes in; nothing "
+         "moves in y or z, no UVW or weight changes, the head collision box "
+         "follows (pinned collision file re-made), and the fp arms, scripts, "
+         "shaders and maps are v380's")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -12790,6 +12789,19 @@ def the_neck_reads_as_the_reference(object_data, pose):
 BACK_PIVOT = -4.4
 BACK_SHARE = 0.35
 
+# The same weapon runs on up the back past the collar: the helmet's own rear
+# rim and dome (bip01 head, z 60..77) stood 4.3..10.6 units behind the spine1
+# node's axis on v380, 6 units deeper than the v378 straight back, so a
+# weapon that clears the back still hit the helmet. The rim is brought in by
+# the same rule: every point the head carries behind the same pivot plane
+# keeps HELMET_REAR_SHARE of its depth behind that plane. The deepest point
+# (x -11.47 at z 64.1) then stands 4.52 units behind the axis, level with the
+# back's own deepest 4.52; no point moves in y or z, no UV or weight changes,
+# the helmet ahead of the plane and every texel stay as they were. The head
+# collision box is built from the head's points, so it follows (the pinned
+# collision file is re-made in this build).
+HELMET_REAR_SHARE = 0.135
+
 
 def the_back_clears_a_holstered_weapon(object_data, armature):
     """Bring the back plate's hump in so a weapon stowed on the back clears it.
@@ -12850,6 +12862,64 @@ def the_back_clears_a_holstered_weapon(object_data, armature):
         "%.2f units behind the spine1 axis (x %.3f), was %.2f. Nothing moves in "
         "y or z, and UVWs, weights, the chest, the arms and the helmet are not "
         "touched" % (object_data.name, moved, BACK_PIVOT, BACK_SHARE,
+                     deepest_after, axis, deepest_before))
+    return moved
+
+
+def the_helmet_clears_a_holstered_weapon(object_data, armature):
+    """Bring the helmet's rear rim and dome in so a weapon on the back clears it.
+
+    Every point carried mainly by ``bip01 head`` that stands behind the pivot
+    plane (x < BACK_PIVOT = -4.4) keeps HELMET_REAR_SHARE (0.135) of its depth
+    behind the plane: x' = PIVOT + (x - PIVOT) * SHARE. The compression starts
+    at the plane, so nothing ahead of it moves and the helmet stays one
+    continuous surface; it keeps its shape, squeezed along x only. Measured
+    on the v380 build, the helmet's rear stood 10.64 units behind the spine1
+    axis (x -11.47 at z 64.1), 10.36 at z 67.9 and 9.73 at z 70.4 - deeper
+    than the v378 straight back (4.52); after the pass the deepest stands
+    4.52 behind the axis, level with the back. The bare head's back under
+    the rim (z 55.8, x -4.84) moves with it by 0.06. Returns the number of
+    points moved.
+    """
+    mesh = object_data.data
+    if not mesh.vertices or armature is None:
+        return 0
+    head = armature.data.bones.get("bip01 head")
+    spine1 = armature.data.bones.get("bip01 spine1")
+    if head is None or spine1 is None:
+        log("%s: no bip01 head / spine1 bone to measure the helmet against, "
+            "so the helmet is left as built" % object_data.name)
+        return 0
+    world = object_data.matrix_world
+    axis = (armature.matrix_world @ spine1.head_local).x
+    names = {group.index: group.name for group in object_data.vertex_groups}
+    inverse = world.inverted()
+    moved = 0
+    deepest_before = 0.0
+    deepest_after = 0.0
+    for vertex in mesh.vertices:
+        if not vertex.groups:
+            continue
+        lead = max(vertex.groups, key=lambda share: share.weight)
+        if names.get(lead.group) != "bip01 head":
+            continue
+        point = world @ vertex.co
+        if point.x >= BACK_PIVOT:
+            continue
+        deepest_before = max(deepest_before, axis - point.x)
+        want = BACK_PIVOT + (point.x - BACK_PIVOT) * HELMET_REAR_SHARE
+        vertex.co = inverse @ Vector((want, point.y, point.z))
+        deepest_after = max(deepest_after, axis - want)
+        moved += 1
+    if not moved:
+        return 0
+    mesh.update()
+    log("%s: the helmet's rear rim and dome are brought in to clear a weapon "
+        "stowed on the back - %d head point(s) behind x %.2f keep %.3f of "
+        "their depth behind that plane; the deepest point of the helmet now "
+        "stands %.2f units behind the spine1 axis (x %.3f), was %.2f. Nothing "
+        "moves in y or z, and UVWs, weights and the helmet's front are not "
+        "touched" % (object_data.name, moved, BACK_PIVOT, HELMET_REAR_SHARE,
                      deepest_after, axis, deepest_before))
     return moved
 
@@ -15324,10 +15394,13 @@ def main():
                 the_sternum_panel_reads_as_the_reference(merged)
             the_neck_reads_as_the_reference(merged, reference_pose)
             # The back plate's hump is brought in to a straight line behind the
-            # spine axis (v378), so a weapon a backpack-weapons mod stows at
-            # Master Chief's offset clears this back. Weights, UVs and the
-            # collision boxes below are built from the points as they stand.
+            # spine axis (v378), and the helmet's rear rim and dome with it
+            # (v381), so a weapon a backpack-weapons mod stows at Master
+            # Chief's offset clears this back and this helmet. Weights, UVs
+            # and the collision boxes below are built from the points as they
+            # stand.
             the_back_clears_a_holstered_weapon(merged, armature)
+            the_helmet_clears_a_holstered_weapon(merged, armature)
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe
                 # compiles: that is the tag. A copy parked in source\ as well

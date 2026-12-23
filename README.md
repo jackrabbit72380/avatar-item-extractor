@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v380.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v381.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1089,6 +1089,97 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v381: the helmet's rear rim and dome come in by the same rule as the straight back
+
+v378 brought the torso's back plate in to a straight line (at most 4.52 units
+behind the spine1 node's axis at x -0.834), but the helmet's rear was left as
+it was. Measured on the v380 build's body `.jms`, with the back lock's own
+measurement (points carried mainly by `bip01 head` on the midline band
+|y| <= 3, against the spine1 node's world x rebuilt from the file's node
+block):
+
+  * the helmet's rear rim stood 6.11 to 10.64 units behind the spine1 axis:
+    x -6.95 at z 62.0, -7.55 at z 62.4, -11.06 at z 63.9 and -11.47 at z 64.1
+    (y 0) - 6.1 units deeper than the back plate's deepest 4.52;
+  * it is not only the rim: the whole rear of the dome stands behind the
+    back's line - 10.36 units behind the axis at z 67.9, 9.73 at z 70.4, 9.45
+    at z 71.3, 8.07 at z 72.9 and 8.02 at z 74.3, with 8.05 at z 69.8.
+
+So yes, the rim needs to come in, and the dome with it: a weapon that clears
+the straight back at 4.52 behind the axis would still run into the helmet at
+10.64, 6.1 units deeper, over the whole rear of the helmet from z 60 up.
+
+`the_helmet_clears_a_holstered_weapon` in `src/rig_items.py` runs right after
+`the_back_clears_a_holstered_weapon` and by the same rule: every point carried
+mainly by `bip01 head` that stands behind the same pivot plane x -4.4 keeps
+`HELMET_REAR_SHARE` 0.135 of its depth behind that plane (x' = -4.4 + (x +
+4.4) * 0.135). 183 head points move forward, by up to 6.12 units; nothing
+moves in y or z; the compression starts at the plane, so the helmet's front
+and its sides ahead of x -4.4 are not touched, the shell stays one continuous
+surface and keeps its shape, squeezed along x only; no UVW, weight, material
+or face changes. The bare head's back under the rim (z 55.8, x -4.84) moves
+with it by 0.06. The deepest point (was x -11.47 at z 64.1) now stands 4.521
+units behind the spine1 axis (x -5.355 at z 64.1), level with the back's own
+4.524 at its widest, over the same 4.7 bar.
+
+Helmet rear, deepest point in each z band over |y| <= 3, depth behind the
+spine1 axis (v380 -> v381): z 60 4.06 -> 3.63; z 61 6.11 -> 3.91; z 62 6.72
+-> 3.99; z 63 10.23 -> 4.47; z 64 10.64 -> 4.52; z 67 10.36 -> 4.48; z 70
+9.73 -> 4.40; z 71 9.45 -> 4.36; z 72 8.07 -> 4.17; z 74 8.02 -> 4.17; z 75
+4.79 -> 3.73; z 76 5.40 -> 3.81. The torso back (z 45..58) is unchanged.
+
+The head collision box is built from the head's points, so it follows: the
+head box's back face moves from x -11.52 to -5.40; the other 15 boxes do not
+move (16 boxes, 576 points, 0.6% of the points stand outside every box, bar
+1.0%). The file is pinned as `tools/fixtures/UNSC Marine Armor collision
+v381.jms` (md5 6fb3609068ef865675d8ac6e510090b6), and
+`tools/test_collision_model.py` reads it.
+
+Locks re-made with `tools/test_locked.py /tmp/v381 --write`, as printed:
+
+  * collision model: md5 3fe9be9434e838cf602a3dd1f7449e6b ->
+    6fb3609068ef865675d8ac6e510090b6 (pinned file v378 -> v381);
+  * new lock `jms-helmet`: the helmet's deepest point 4.521 units behind the
+    spine1 axis at z 64.1, 72 points in the midline band, bar 4.70. On the
+    v380 build it reads 10.636 and fails ("the helmet's rear stands 10.636
+    units behind the spine1 axis, past its bar of 4.70");
+  * body digest: head 3c34eff18860/8496 -> 8b9ba4a48892/8496; the node and
+    table digests, the face block and the chest, waist, pelvis, arms and legs
+    read the same as v380.
+
+The fp arms are v380's (md5 57b6179047da388e6208cd12162adf5c, unchanged);
+the scripts, shaders and maps are v380's. No item script is changed.
+
+Measured on the v381 build: body `.jms` 35,310 corners, 11,770 faces, 3
+materials, zero-area UV triangles 0 / 506 / 0 (md5
+9a0abb18fae51882f36f95c9a138783c, was bde77e94d52f4fe519032c571f334af4);
+fp arms 10,158 corners, 3,386 faces, 1 material, zero-area UV 0;
+
+  * `python3 tools/test_uvw.py` on the body and the fp arms: every corner has
+    w = 0 and finite u, v on the sheet (0..1), 0 faces on the atlas corner, 0
+    zero-area UV triangles on the base map and the arms (the avatar's face
+    sheet keeps its 506), the chest keeps its v377 readings - 100 of 100 chest
+    faces (60 plate, 40 inset), the 16 shield triangles inside px 220.6..240.5,
+    rows 53.7..94.4 and the 16 fan triangles inside the bottom rivet column;
+  * `python3 tools/test_locked.py /tmp/v381`: every locked fact holds;
+  * `python3 tools/release-check.py /tmp/v381`: all release checks pass on
+    this build; `tools/test_all.py` on the packed carrier exits 0.
+
+Not checked here: Halo CE does not run on this machine, so the in-game pose
+and whether a backpack-weapons mod's weapon now clears the helmet were not
+seen. The depth is measured against the spine1 node the Chimera
+backpack-weapons script attaches to, the same axis the back lock uses; other
+mods' offsets were not available to measure.
+
+Renders (Cycles, Blender): `docs/shots/v381-front.png`,
+`docs/shots/v381-back.png`, `docs/shots/v381-quarter.png`,
+`docs/shots/v381-chest.png`, `docs/shots/v381-pad-045.png`,
+`docs/shots/v381-pad-315.png`, `docs/shots/v381-figure-front.png`,
+`docs/shots/v381-figure-quarter.png`, `docs/shots/v381-posed-front.png`,
+`docs/shots/v381-posed-quarter.png`, `docs/shots/v381-posed-side.png` are
+v381's; `docs/shots/v381-fp-arms.png`, `docs/shots/v381-fp-arms-fist.png` and
+`docs/shots/v381-fp-arms-bent.png` are v380's (the fp arms are unchanged).
 
 ### v380: the first-person arm bends only at its joints, and each glove finger rides its own finger bone
 
@@ -3716,7 +3807,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v380.bat` and
+`Extract UNSC Marine Armor Avatar-v381.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -3862,7 +3953,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v380.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v381.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -3935,13 +4026,17 @@ What is locked:
   * **the item's paint** is the container's, unrepainted: `base map.png` md5
     abdfe35bd0d0421937044404f27ebc0f and `base map + decal.png` md5
     7bb4480ff8621d3b874b4149885d2267;
-  * **the collision model** is the pinned v378 file (md5
-    3fe9be9434e838cf602a3dd1f7449e6b; v374's file, md5
-    cdef132cea6aea36458bb255c353330f, until v378 brought the back in): its
-    two boxes built from the back follow it - the spine box's back face moves
-    from x -6.82 to -5.28, the spine1 box's from -7.19 to -5.41 - and the left
-    upper-arm box's inner face follows the spine1 box's right face from y 6.03
-    to 5.96; 0.6% of the points stand outside every box (bar 1.0%);
+  * **the collision model** is the pinned v381 file (md5
+    6fb3609068ef865675d8ac6e510090b6; v374's file, md5
+    cdef132cea6aea36458bb255c353330f, until v378 brought the back in, and
+    v378's, md5 3fe9be9434e838cf602a3dd1f7449e6b, until v381 brought the
+    helmet rim in): its two boxes built from the back follow the back - the
+    spine box's back face moves from x -6.82 to -5.28, the spine1 box's from
+    -7.19 to -5.41 - and the left upper-arm box's inner face follows the
+    spine1 box's right face from y 6.03 to 5.96; the one box built from the
+    head's points follows the helmet rim (v381): its back face moves from
+    x -11.52 to -5.40; the other 15 boxes do not move; 0.6% of the points
+    stand outside every box (bar 1.0%);
   * **the chest front** keeps the container's own plate and inset paint and
     the sternum panel upright on the sheet's own shield patch (v377; first
     locked v375): 100 faces, 60 plate, 40 inset, the 16 shield triangles (8
@@ -3961,9 +4056,13 @@ What is locked:
     match line for line. Nothing moves, re-weights or re-maps unless it is
     re-locked (v375 re-locked the chest and waist entries for the sternum
     panel, v376 for the fan faces' UVWs, v377 again for the panel faces' new
-    UVWs, and v378 for the back brought in: 183 back points move forward, 8
+    UVWs, v378 for the back brought in: 183 back points move forward, 8
     pelvis corner normals change by 0.001 where a grid face they smooth with
-    moved - the head, the arms and the legs read the same digest as v377). The
+    moved - the head, the arms and the legs read the same digest as v377 -
+    and v381 for the helmet rim brought in: the head entry moves from
+    3c34eff18860/8496 to 8b9ba4a48892/8496; the node and table digests, the
+    face block and the chest, waist, pelvis, arms and legs read the same as
+    v380). The
     digest blanks the
     vertex lines that stand in one box (x
     3...6.5, y -9...-2.5, z 25...31) and nothing else: the right-thigh plug pass
@@ -3978,6 +4077,14 @@ What is locked:
     the depth must not pass, 4.7 units: v378 reads 4.524 at z 51.1 (57 points
     in the band) and passes; v377 reads 6.303 and fails ("the back stands
     6.303 units behind the spine1 axis, past its bar of 4.70");
+  * **the helmet clears a weapon stowed on the back** (v381): the deepest
+    point of the helmet behind the spine1 node's own axis, read from the
+    `.jms`'s node block and vertex lines the same way as the back - points
+    carried mainly by `bip01 head` on the midline band |y| <= 3, from 8.4
+    units above the spine1 node (the back lock's ceiling, z 58.98) to z 80.
+    The same bar: 4.7 units. v381 reads 4.521 at z 64.1 (72 points in the
+    band) and passes; v380 reads 10.636 and fails ("the helmet's rear stands
+    10.636 units behind the spine1 axis, past its bar of 4.70");
   * **the sleeve seam at 90 degrees of shoulder** (v374): `tools/test_arm_seam.py`
     opens the built `.blend`, puts it in the pose the posed previews use (each
     upper arm 90 degrees about the model's forward axis, each forearm 90 about
@@ -4005,9 +4112,9 @@ was measured on. A new fault fixed adds its own fact here in the same build.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v380.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v381.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v380.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v381.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

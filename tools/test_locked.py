@@ -40,6 +40,13 @@ The facts, by kind:
               carries a bar the depth must not pass - the back a weapon
               stowed on the back clears (v378 brought it in from 6.02 to 4.43
               units behind the axis);
+  jms-helmet  the helmet's rear behind the spine1 node's own axis: the deepest
+              distance of the points carried mainly by bip01 head on the
+              midline band, from the torso back's ceiling up (z 59..80), the
+              height it stands at and how many points were measured. The same
+              bar as the back: a weapon stowed on the back clears the helmet
+              too (v381 brought the rim from 10.64 to 4.52 units behind the
+              axis);
   arm-seam    not measured here - tools/test_arm_seam.py runs in Blender and
               reads its bar from the same file.
 
@@ -75,7 +82,8 @@ LOCKED = os.path.join(HERE, "locked-facts.json")
 # The digest replaces the vertex lines that stand here with nothing.
 SKIP_BOX = (3.0, 6.5, -9.0, -2.5, 25.0, 31.0)
 
-HANDLED = ("file-md5", "jms-chest", "jms-counts", "jms-digest", "jms-back")
+HANDLED = ("file-md5", "jms-chest", "jms-counts", "jms-digest", "jms-back",
+           "jms-helmet")
 
 
 class Setup(Exception):
@@ -391,6 +399,66 @@ def measure_back(path):
             "at_z": round(deepest[1], 1), "points": len(points)}
 
 
+def measure_helmet(path):
+    """How far the helmet's rear stands behind the spine1 node's own axis.
+
+    Points carried mainly by bip01 head with |y| <= 3, above the torso back's
+    measured band (from 8.4 units above the spine1 node - z 59 on this suit -
+    to z 80), are measured against the world x of the spine1 node, rebuilt
+    from the file's own node block. Returns the deepest distance in units, the
+    z it stands at, and how many points were measured.
+    """
+    with open(path, encoding="latin-1", newline="") as handle:
+        lines = [line.rstrip("\r\n") for line in handle]
+    head = lines[0].split("\t")
+    if len(head) < 3 or head[0] != "8200":
+        raise Setup("not a .jms: %r" % (lines[0][:40],))
+    count = int(head[2])
+    spots = node_positions(lines)
+    if "bip01 spine1" not in spots or "bip01 head" not in spots:
+        raise Setup("the .jms has no bip01 spine1 / head node")
+    axis = spots["bip01 spine1"][0][0]
+    floor = spots["bip01 spine1"][0][2] + 8.4
+    ceiling = 80.0
+    names = []
+    for k in range(count):
+        parts = lines[1 + k].split("\t")
+        if len(parts) < 10:
+            parts = lines[1 + k].split()
+        names.append(" ".join(parts[:-9]))
+    at = 1 + count
+    at += 1 + int(lines[at])                  # materials
+    at += 1 + int(lines[at])                  # markers
+    at += 1 + int(lines[at])                  # regions
+    vertex_count = int(lines[at])
+    at += 1
+    wanted = {index for index, name in enumerate(names)
+              if name == "bip01 head"}
+    points = set()
+    deepest = None
+    for k in range(vertex_count):
+        field = lines[at + k].split("\t")
+        if len(field) < 12:
+            field = lines[at + k].split()
+        node0, second = int(field[0]), int(field[7])
+        weight = float(field[8])
+        dominant = second if second >= 0 and weight > 0.5 else node0
+        if dominant not in wanted:
+            continue
+        x, y, z = float(field[1]), float(field[2]), float(field[3])
+        if abs(y) > 3.0 or not (floor <= z <= ceiling) or x > axis - 0.5:
+            continue
+        # .jms stores a vertex per face corner; one position is one point.
+        points.add((round(x, 4), round(y, 4), round(z, 4)))
+        depth = axis - x
+        if deepest is None or depth > deepest[0]:
+            deepest = (depth, z)
+    if deepest is None:
+        raise Setup("no helmet rear points behind the spine1 axis")
+    return {"deepest_behind_spine1": round(deepest[0], 3),
+            "at_z": round(deepest[1], 1), "points": len(points)}
+
+
 def measure(lock, build, cache):
     kind = lock["kind"]
     if kind == "file-md5":
@@ -417,6 +485,14 @@ def measure(lock, build, cache):
         if bar is not None and value["deepest_behind_spine1"] > bar:
             raise Setup("the back stands %.3f units behind the spine1 axis, "
                         "past its bar of %.2f"
+                        % (value["deepest_behind_spine1"], bar))
+        return value, (["bar %.2f" % bar]) if bar is not None else []
+    if kind == "jms-helmet":
+        value = measure_helmet(paths[0])
+        bar = lock.get("bar")
+        if bar is not None and value["deepest_behind_spine1"] > bar:
+            raise Setup("the helmet's rear stands %.3f units behind the spine1 "
+                        "axis, past its bar of %.2f"
                         % (value["deepest_behind_spine1"], bar))
         return value, (["bar %.2f" % bar]) if bar is not None else []
     raise Setup("unknown lock kind %r" % kind)

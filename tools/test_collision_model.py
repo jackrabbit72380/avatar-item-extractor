@@ -43,6 +43,11 @@ What is asserted, and only the last one depends on a stored file:
     the spine1 box from -7.19 to -5.41, and the left upper-arm box's inner
     face follows the spine1 box's right face from y 6.03 to 5.96. 0.6% of the
     points stand outside every box, and the file is pinned as v378.
+    v381 brings the helmet's rear rim and dome in by the same rule (10.64 to
+    4.52 units behind the spine1 axis), so the one box built from the head's
+    points follows it: the head box's back face moves from x -11.52 to -5.40,
+    the other 15 boxes and the 0.6% outside every box stay as they were, and
+    the file is pinned as v381.
   * the named parts of a body that must be solid each have their own box, read
     from the file's own node block.
   * the file is byte for byte the one pinned in tools/fixtures. A difference is
@@ -53,7 +58,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v378.jms")
+FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v381.jms")
 
 # The parts of a body a shot has to stop at, by the node that carries them. The
 # collar bones are not here: the armour has no plate of its own there, and a box
