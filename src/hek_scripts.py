@@ -83,9 +83,15 @@ rem  writes a missing shader tag inside a shaders\ folder next to the model tag
 rem  it is compiling. For the fp arms that is tags\<item>\fp\shaders\ - a folder
 rem  this build does not ship, and one that sorts before tags\<item>\shaders\,
 rem  so a copy there wins over the real tag and its path is baked into the
-rem  .gbxmodel. The script therefore refuses to compile while a needed tag sits
-rem  in tags\<item>\fp\shaders\ and names the file: delete it (or move the real
-rem  tag out of the fp folder), then run the script again.
+rem  .gbxmodel (that is how a model came to point at fp\shaders\ while the real
+rem  shader sat in shaders\). The script now deals with such copies itself,
+rem  before it compiles: a needed tag found in tags\<item>\fp\shaders\ is moved
+rem  into tags\<item>\shaders\ when it is the only copy (the folder is made if
+rem  it is not there), and renamed to <name>.shader_model.notused when a tag of
+rem  that name already sits outside the fp folder - the fp copy is the stale
+rem  one, because fp sorts first. Either way the file is named in the output and
+rem  the compile then bakes the tags\...\shaders\ path. Only when the fp file
+rem  cannot be moved or renamed (read-only) does the script stop and ask.
 rem
 rem  Usage: "Compile <item> Avatar.bat" [pc|xbox]     (pc when nothing is given)
 rem ===========================================================================
@@ -215,16 +221,16 @@ if defined NEEDSHADER (
 if not defined FPNEED goto no_fp_shader
 echo.
 echo   Nothing was compiled for %BUILD%, on purpose. A shader tag this model
-echo   needs sits in the fp folder:
+echo   needs sits in the fp folder and could not be moved out of the way:
 echo     %HEK%\tags\%BUILD%\fp\shaders\%FPLIST%
 echo   tool.exe scans the folders under tags\ in alphabetical order and bakes
 echo   the first tag with the name into the .gbxmodel. tags\%BUILD%\fp\shaders\
 echo   sorts before tags\%BUILD%\shaders\, so the model would point at the fp
-echo   copy - and the fp folder has no shader folder in this build. H1A Tool
-echo   writes an empty tag there when a name is missing. Delete the copy under
-echo   tags\%BUILD%\fp\shaders\ (or move the real tag to tags\%BUILD%\shaders\),
-echo   then run this file again.
-echo not compiled - a shader tag sits in the fp folder >>"%LOG%"
+echo   copy - and the fp folder has no shader folder in this build. Delete or
+echo   move the copy under tags\%BUILD%\fp\shaders\ by hand (it may be
+echo   read-only), keep the real tag in tags\%BUILD%\shaders\, then run this
+echo   file again.
+echo not compiled - a shader tag in the fp folder could not be moved >>"%LOG%"
 exit /b 0
 :no_fp_shader
 echo -- model "%BUILD%" >>"%LOG%"
@@ -301,13 +307,34 @@ exit /b 0
 
 :needs
 rem  %~1 is a shader tag name from "shaders to make.txt", %~2 the bitmap behind
-rem  it. A name in the index is a tag tool.exe will find, wherever it sits.
+rem  it. A name in the index is a tag tool.exe will find, wherever it sits -
+rem  except inside tags\<item>\fp\shaders\, which is no place for a shader in
+rem  this build: a tag there is either the only copy (H1A Tool wrote it there
+rem  when the name was missing, or it was put there) or a stale copy that
+rem  outranks the real tag. It is moved to tags\<item>\shaders\ or renamed out
+rem  of the way before anything is compiled.
 set "FOUND="
-for /f "usebackq delims=" %%F in ("%TAGINDEX%") do if /i "%%~nxF"=="%~1.shader_model" set "FOUND=1"
-if exist "%HEK%\tags\%BUILD%\fp\shaders\%~1.shader_model" (
-  set "FPNEED=1"
-  set "FPLIST=%FPLIST%%~1.shader_model "
-)
+for /f "usebackq delims=" %%F in ("%TAGINDEX%") do if /i "%%~nxF"=="%~1.shader_model" if /i not "%%~dpF"=="%HEK%\tags\%BUILD%\fp\shaders\" set "FOUND=1"
+set "FPFILE=%HEK%\tags\%BUILD%\fp\shaders\%~1.shader_model"
+if not exist "%FPFILE%" goto needs_clean
+if defined FOUND goto needs_fp_copy
+if not exist "%HEK%\tags\%BUILD%\shaders" mkdir "%HEK%\tags\%BUILD%\shaders" >>"%LOG%" 2>&1
+move /Y "%FPFILE%" "%HEK%\tags\%BUILD%\shaders\%~1.shader_model" >>"%LOG%" 2>&1
+if exist "%FPFILE%" goto needs_fp_stuck
+echo   moved the shader tag out of the fp folder: tags\%BUILD%\fp\shaders\%~1.shader_model  to  tags\%BUILD%\shaders\%~1.shader_model
+echo moved fp shader tag to tags\%BUILD%\shaders: %~1.shader_model >>"%LOG%"
+exit /b 0
+:needs_fp_copy
+ren "%FPFILE%" "%~1.shader_model.notused" >>"%LOG%" 2>&1
+if exist "%FPFILE%" goto needs_fp_stuck
+echo   renamed the stale fp copy: tags\%BUILD%\fp\shaders\%~1.shader_model  to  %~1.shader_model.notused
+echo renamed stale fp shader copy: %~1.shader_model >>"%LOG%"
+exit /b 0
+:needs_fp_stuck
+set "FPNEED=1"
+set "FPLIST=%FPLIST%%~1.shader_model "
+exit /b 0
+:needs_clean
 if defined FOUND exit /b 0
 echo   needs a shader tag: %~1    base map: %~2
 echo shader missing: %~1    base map: %~2 >>"%LOG%"

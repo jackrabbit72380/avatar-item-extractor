@@ -27,11 +27,11 @@
       "value": "7bb4480ff8621d3b874b4149885d2267"
     },
     {
-      "name": "the collision model is the pinned v374 file",
-      "since": "v374",
+      "name": "the collision model is the pinned v378 file (the spine and spine1 boxes follow the back brought in in v378)",
+      "since": "v378",
       "kind": "file-md5",
       "suffix": "collision.jms",
-      "value": "cdef132cea6aea36458bb255c353330f"
+      "value": "3fe9be9434e838cf602a3dd1f7449e6b"
     },
     {
       "name": "the chest front keeps the container's own plate and inset paint and the sternum panel upright on the sheet's own shield patch",
@@ -83,8 +83,19 @@
       }
     },
     {
+      "name": "the back stands at most 4.7 units behind the spine1 axis, where a weapon stowed on the back clears it (v377: 6.30)",
+      "since": "v378",
+      "kind": "jms-back",
+      "bar": 4.7,
+      "value": {
+        "deepest_behind_spine1": 4.524,
+        "at_z": 51.1,
+        "points": 57
+      }
+    },
+    {
       "name": "the body mesh is frozen: nothing moves, re-weights or re-maps unless it is re-locked",
-      "since": "v377",
+      "since": "v378",
       "kind": "jms-digest",
       "skip": [
         3.0,
@@ -95,18 +106,18 @@
         31.0
       ],
       "value": {
-        "chest": "8d501a882925/1734",
+        "chest": "e421d36c1e66/1734",
         "faces": "55abc6c1b707/11771",
         "head": "3c34eff18860/8496",
         "left arm": "aaaf5e3567d4/5316",
         "left leg": "4e0e9164e045/5348",
         "nodes": "3df7e4e8a855/20",
-        "pelvis": "500fe52c6497/1378",
+        "pelvis": "ed9240dd2b95/1378",
         "right arm": "6778d02f6425/5292",
         "right leg": "3b72bf4533e3/5682",
         "skipped": 248,
         "tables": "f306e38211cc/4",
-        "waist": "6f4a8f083629/1816"
+        "waist": "88da5b8312f0/1816"
       }
     },
     {

@@ -34,6 +34,12 @@ The facts, by kind:
               the vertices of each limb, chest, head, waist and pelvis), cut
               down to a short digest: nothing moves, re-weights or re-maps
               unless the lock is deliberately re-made;
+  jms-back    the torso's back behind the spine1 node's own axis: the deepest
+              distance of the spine / spine1 back on the midline band, the
+              height it stands at and how many points were measured. The lock
+              carries a bar the depth must not pass - the back a weapon
+              stowed on the back clears (v378 brought it in from 6.02 to 4.43
+              units behind the axis);
   arm-seam    not measured here - tools/test_arm_seam.py runs in Blender and
               reads its bar from the same file.
 
@@ -69,7 +75,7 @@ LOCKED = os.path.join(HERE, "locked-facts.json")
 # The digest replaces the vertex lines that stand here with nothing.
 SKIP_BOX = (3.0, 6.5, -9.0, -2.5, 25.0, 31.0)
 
-HANDLED = ("file-md5", "jms-chest", "jms-counts", "jms-digest")
+HANDLED = ("file-md5", "jms-chest", "jms-counts", "jms-digest", "jms-back")
 
 
 class Setup(Exception):
@@ -260,6 +266,131 @@ def measure_digest(path, box):
     return dict(sorted(out.items()))
 
 
+def quat_turn(q, v):
+    """Rotate a 3-vector by a quaternion (x, y, z, w)."""
+    x, y, z, w = q
+    cx, cy, cz = y * v[2] - z * v[1], z * v[0] - x * v[2], x * v[1] - y * v[0]
+    ccx = y * cz - z * cy
+    ccy = z * cx - x * cz
+    ccz = x * cy - y * cx
+    return (v[0] + 2.0 * (w * cx + ccx), v[1] + 2.0 * (w * cy + ccy),
+            v[2] + 2.0 * (w * cz + ccz))
+
+
+def quat_mul(a, b):
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return (aw * bx + ax * bw + ay * bz - az * by,
+            aw * by - ax * bz + ay * bw + az * bx,
+            aw * bz + ax * by - ay * bx + az * bw,
+            aw * bw - ax * bx - ay * by - az * bz)
+
+
+def node_positions(lines):
+    """World position and rotation of every node, from the .jms node block.
+
+    Each node's translation is in its parent's space and its quaternion turns
+    world vectors into the node's own frame (the inverse of the turn the node
+    stands in), so the parent's turn is conjugated to carry the translation
+    into the world and the node's own turn is that, then its quaternion
+    conjugated. The block names no parent: the children are followed from
+    first_child through next_sibling instead, starting at the one node no
+    other node lists.
+    """
+    count = int(lines[0].split("\t")[2])
+    names, rows = [], []
+    for k in range(count):
+        parts = lines[1 + k].split("\t")
+        if len(parts) < 10:
+            parts = lines[1 + k].split()
+        names.append(" ".join(parts[:-9]))
+        rows.append(parts[-9:])
+    children = {index: [] for index in range(count)}
+    child_of = {}
+    for index, row in enumerate(rows):
+        child = int(row[0])
+        while child >= 0:
+            children[index].append(child)
+            child_of[child] = index
+            child = int(rows[child][1])
+    out = {}
+    todo = [(root, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))
+            for root in range(count) if root not in child_of]
+    while todo:
+        index, place, turn = todo.pop()
+        row = rows[index]
+        q = tuple(float(value) for value in row[2:6])
+        t = tuple(float(value) for value in row[6:9])
+        local = quat_turn(turn, t)
+        position = (place[0] + local[0], place[1] + local[1],
+                    place[2] + local[2])
+        facing = quat_mul((-q[0], -q[1], -q[2], q[3]), turn)
+        out[names[index]] = (position, facing)
+        for child in children[index]:
+            todo.append((child, position, facing))
+    return out
+
+
+def measure_back(path):
+    """How far the torso's back stands behind the spine1 node's own axis.
+
+    Points carried mainly by bip01 spine or bip01 spine1 with |y| <= 3, from
+    the spine node's height to 8.4 units above the spine1 node (the torso back,
+    z 43..59 on this suit), are measured against the world x of the spine1
+    node, rebuilt from the file's own node block. Returns the deepest distance
+    in units, the z it stands at, and how many points were measured.
+    """
+    with open(path, encoding="latin-1", newline="") as handle:
+        lines = [line.rstrip("\r\n") for line in handle]
+    head = lines[0].split("\t")
+    if len(head) < 3 or head[0] != "8200":
+        raise Setup("not a .jms: %r" % (lines[0][:40],))
+    count = int(head[2])
+    spots = node_positions(lines)
+    if "bip01 spine" not in spots or "bip01 spine1" not in spots:
+        raise Setup("the .jms has no bip01 spine / spine1 node")
+    axis = spots["bip01 spine1"][0][0]
+    floor = spots["bip01 spine"][0][2]
+    ceiling = spots["bip01 spine1"][0][2] + 8.4
+    names = []
+    for k in range(count):
+        parts = lines[1 + k].split("\t")
+        if len(parts) < 10:
+            parts = lines[1 + k].split()
+        names.append(" ".join(parts[:-9]))
+    at = 1 + count
+    at += 1 + int(lines[at])                  # materials
+    at += 1 + int(lines[at])                  # markers
+    at += 1 + int(lines[at])                  # regions
+    vertex_count = int(lines[at])
+    at += 1
+    wanted = {index for index, name in enumerate(names)
+              if name in ("bip01 spine", "bip01 spine1")}
+    points = set()
+    deepest = None
+    for k in range(vertex_count):
+        field = lines[at + k].split("\t")
+        if len(field) < 12:
+            field = lines[at + k].split()
+        node0, second = int(field[0]), int(field[7])
+        weight = float(field[8])
+        dominant = second if second >= 0 and weight > 0.5 else node0
+        if dominant not in wanted:
+            continue
+        x, y, z = float(field[1]), float(field[2]), float(field[3])
+        if abs(y) > 3.0 or not (floor <= z <= ceiling) or x > axis - 0.5:
+            continue
+        # .jms stores a vertex per face corner; one position is one point.
+        points.add((round(x, 4), round(y, 4), round(z, 4)))
+        depth = axis - x
+        if deepest is None or depth > deepest[0]:
+            deepest = (depth, z)
+    if deepest is None:
+        raise Setup("no torso back points behind the spine1 axis")
+    return {"deepest_behind_spine1": round(deepest[0], 3),
+            "at_z": round(deepest[1], 1), "points": len(points)}
+
+
 def measure(lock, build, cache):
     kind = lock["kind"]
     if kind == "file-md5":
@@ -280,6 +411,14 @@ def measure(lock, build, cache):
         return measure_counts(paths[0]), []
     if kind == "jms-digest":
         return measure_digest(paths[0], lock.get("skip", SKIP_BOX)), []
+    if kind == "jms-back":
+        value = measure_back(paths[0])
+        bar = lock.get("bar")
+        if bar is not None and value["deepest_behind_spine1"] > bar:
+            raise Setup("the back stands %.3f units behind the spine1 axis, "
+                        "past its bar of %.2f"
+                        % (value["deepest_behind_spine1"], bar))
+        return value, (["bar %.2f" % bar]) if bar is not None else []
     raise Setup("unknown lock kind %r" % kind)
 
 

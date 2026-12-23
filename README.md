@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v377.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v378.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1089,6 +1089,110 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v378: the back is brought in to a straight back - a weapon stowed on the back clears it, and the compile script clears the fp shader trap itself
+
+v377's back plate humped out behind the spine: at z 49..55 the back surface
+stood at x -6.4..-6.8 on the midline (x -6.84 at z 51) and -7.1 at the widest,
+6.02 units behind the spine axis (the spine1 node at x -0.833) and 6.30 behind
+it over the |y| <= 3 band. The skeleton itself is straight - pelvis, spine,
+spine1 and neck all stand at x -0.83, and the spine is vertical in the rest
+pose - so the hunched side silhouette was the armour's back plate, not the
+rig. A backpack-weapons mod stows the second weapon without touching the
+biped: it copies the biped's `spine1` node matrix and adds a fixed offset
+tuned on Master Chief's flatter back, and that offset cannot be changed from
+this item. So the back was brought in to a straight back.
+
+`the_back_clears_a_holstered_weapon` in `src/rig_items.py` runs before the
+`.jms` and the collision model are written: every point carried mainly by
+`bip01 spine` or `bip01 spine1` that stands behind the pivot plane x -4.4
+keeps 0.35 of its depth behind that plane (x' = -4.4 + (x + 4.4) * 0.35). The
+compression starts at the plane, so nothing ahead of it moves and the surface
+stays continuous; the plate keeps its shape, squeezed along x only. 183
+points moved forward, by up to 1.78 units. No point moves in y or z; no UVW,
+weight, material or face changes; the chest, the arms, the helmet, the belt
+and the legs are not touched.
+
+Back surface at y = 0 (Blender units, from a ray cast from behind; v377 ->
+v378): z 45 -4.51 -> -4.44; z 47 -4.96 -> -4.60; z 48 -5.40 -> -4.75; z 49
+-6.47 -> -5.13; z 50 -6.72 -> -5.21; z 51 -6.84 -> -5.25; z 52 -6.63 ->
+-5.18; z 53 -6.36 -> -5.09; z 54 -6.61 -> -5.17; z 55 -6.23 -> -5.04; z 56
+-5.60 -> -4.82; z 57 -5.55 -> -4.80; z 58 -5.48 -> -4.78. The back line is
+straight from z 47 to z 58, 3.6 to 4.4 units behind the spine axis; the
+deepest point is 4.43 units behind it on the midline (x -5.25 at z 51) and
+4.52 at the widest over |y| <= 3. The helmet's own rear rim (z 59..64, x
+-3.9..-11.3) is left as it was.
+
+The collision model is built from the points that ride each bone, so the two
+boxes built from the back follow it: the spine box's back face moves from
+x -6.82 to -5.28 and the spine1 box's from -7.19 to -5.41; the left upper-arm
+box's inner face follows the spine1 box's right face from y 6.03 to 5.96.
+0.6% of the points stand outside every box (bar 1.0%), 16 boxes, 15 of 15
+required parts have one. The file is pinned as
+`tools/fixtures/UNSC Marine Armor collision v378.jms` (md5
+3fe9be9434e838cf602a3dd1f7449e6b), and `tools/test_collision_model.py` reads
+it.
+
+Locks re-made with `tools/test_locked.py /tmp/v378 --write`, as printed:
+
+  * collision model: md5 cdef132cea6aea36458bb255c353330f -> 3fe9be9434e838cf602a3dd1f7449e6b
+    (pinned file v374 -> v378);
+  * body digest: chest 8d501a882925/1734 -> e421d36c1e66/1734, waist
+    6f4a8f083629/1816 -> 88da5b8312f0/1816, pelvis 500fe52c6497/1378 ->
+    ed9240dd2b95/1378; the node and table digests, the face block and the
+    head, arms and legs read the same as v377. The pelvis lines that moved
+    are 8 corners at one point (-3.82, 0.003, 42.19) whose smoothed normal
+    changed by 0.001, because a back face it averages with moved;
+  * new lock `jms-back`: the back's deepest point 4.524 units behind the
+    spine1 axis at z 51.1, 57 points in the midline band, bar 4.70. On the
+    v377 build it reads 6.303 and fails.
+
+The same build carries the compile-script fix prepared before this request:
+`Compile <item> Avatar.bat` no longer stops when a needed shader tag sits in
+`tags\<item>\fp\shaders\`. Before it compiles, it moves that tag into
+`tags\<item>\shaders\` when it is the only copy (making the folder if it is
+not there), or renames a stale fp copy to
+`<name>.shader_model.notused` when a real tag of that name sits outside `fp\`
+(the fp copy is the stale one, because fp sorts first), prints which file it
+moved or renamed, writes it to the log, and compiles against
+`tags\<item>\shaders\`. Only when the fp copy cannot be moved or renamed does
+it stop, with the message "A shader tag this model needs sits in the fp folder
+and could not be moved out of the way". `src/check_shaders.py` and
+`report.txt` say the same. Tested under wine earlier: a lone fp copy is moved
+and the build compiles clean to the `shaders\` path, a duplicate fp copy is
+renamed and the build compiles clean, and a missing tag is still refused
+("needs a shader tag: unsc marine armor face").
+
+Measured on the v378 build: body `.jms` 35,310 corners, 11,770 faces, 3
+materials, zero-area UV triangles 0 / 506 / 0; fp arms 10,158 corners, 3,386
+faces, 1 material, zero-area UV 0; the fp arms' file is the same (md5
+ceff2470cd74607d1e4ac7a35bc84567); the base maps are the same (md5
+abdfe35bd0d0421937044404f27ebc0f, 7bb4480ff8621d3b874b4149885d2267);
+
+  * `python3 tools/test_uvw.py` on the body and the fp arms: every corner has
+    w = 0 and finite u, v on the sheet (0..1), 0 faces on the atlas corner, 0
+    zero-area UV triangles on the base map and the arms (the avatar's face
+    sheet keeps its 506), the chest keeps its v377 readings - 100 of 100 chest
+    faces (60 plate, 40 inset), the 16 shield triangles inside px 220.6..240.5,
+    rows 53.7..94.4 and the 16 fan triangles inside the bottom rivet column;
+  * `python3 tools/test_locked.py /tmp/v378`: every locked fact holds;
+  * `python3 tools/release-check.py /tmp/v378`: all release checks pass on
+    this build; `tools/test_all.py` on the packed carrier exits 0.
+
+Not checked here: Halo CE does not run on this machine, so the in-game pose
+and whether a backpack-weapons mod's weapon now clears the back were not
+seen. The back depth is measured against the spine1 node the Chimera
+backpack-weapons script attaches to; other mods' offsets were not available
+to measure.
+
+Renders: `docs/shots/v378-front.png`, `docs/shots/v378-back.png`,
+`docs/shots/v378-quarter.png`, `docs/shots/v378-chest.png`,
+`docs/shots/v378-pad-045.png`, `docs/shots/v378-pad-315.png`,
+`docs/shots/v378-figure-front.png`, `docs/shots/v378-figure-quarter.png`,
+`docs/shots/v378-posed-front.png`, `docs/shots/v378-posed-quarter.png`,
+`docs/shots/v378-posed-side.png`, `docs/shots/v378-fp-arms.png` and
+`docs/shots/v378-fp-arms-fist.png` (the first-person arms are unchanged from
+v369, so those two pictures are v369's).
 
 ### v377: the panel around the grey shield reads clean - flat-bottomed window, four whole rivets, no dark wedge
 
@@ -3281,7 +3385,13 @@ models, and logs everything to a `.log` of the same name beside it. Passing
    folder in this build: the arms name only `unsc marine armor base map`, the
    same material as the body. Delete any tag under `tags\<item>\fp\shaders\`,
    keep the real shaders in `tags\<item>\shaders\` (or another folder outside
-   `fp\`), and compile both models again.
+   `fp\`), and compile both models again. Since v378 the compile script does
+   this itself before it compiles: a needed shader tag found under
+   `tags\<item>\fp\shaders\` is moved into `tags\<item>\shaders\` when it is
+   the only copy, or renamed `<name>.shader_model.notused` when a real tag of
+   that name sits outside `fp\` (the fp copy is the stale one - fp sorts
+   first); it prints which file it moved or renamed, and it stops and names
+   the file only when the fp copy cannot be moved or renamed.
 5. **Map.** `tool build-cache-file "<scenario>" classic`, which packs the tags
    and the bitmap pixels into the map file.
 
@@ -3414,7 +3524,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v377.bat` and
+`Extract UNSC Marine Armor Avatar-v378.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -3560,7 +3670,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v377.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v378.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -3612,7 +3722,7 @@ that were true on the build that fixed each fault, with the version that fixed
 it, and every build measures them again:
 
 ```sh
-python3 tools/test_locked.py "/tmp/v377"                 # the facts, from the build folder
+python3 tools/test_locked.py "/tmp/v378"                 # the facts, from the build folder
 python3 tools/test_arm_seam.py "…/UNSC Marine Armor - halo.blend"   # the seam, in Blender
 ```
 
@@ -3631,8 +3741,13 @@ What is locked:
   * **the item's paint** is the container's, unrepainted: `base map.png` md5
     abdfe35bd0d0421937044404f27ebc0f and `base map + decal.png` md5
     7bb4480ff8621d3b874b4149885d2267;
-  * **the collision model** is the pinned v374 file (md5
-    cdef132cea6aea36458bb255c353330f);
+  * **the collision model** is the pinned v378 file (md5
+    3fe9be9434e838cf602a3dd1f7449e6b; v374's file, md5
+    cdef132cea6aea36458bb255c353330f, until v378 brought the back in): its
+    two boxes built from the back follow it - the spine box's back face moves
+    from x -6.82 to -5.28, the spine1 box's from -7.19 to -5.41 - and the left
+    upper-arm box's inner face follows the spine1 box's right face from y 6.03
+    to 5.96; 0.6% of the points stand outside every box (bar 1.0%);
   * **the chest front** keeps the container's own plate and inset paint and
     the sternum panel upright on the sheet's own shield patch (v377; first
     locked v375): 100 faces, 60 plate, 40 inset, the 16 shield triangles (8
@@ -3645,19 +3760,30 @@ What is locked:
   * **the body's counts** (v371): 11,770 faces, 35,310 corners, 3 materials
     (10,018 base map, 60 body, 1,692 face), zero-area UV triangles 0 / 506 / 0 -
     no custom geometry can appear without failing this;
-  * **the body mesh is frozen** (v375; first locked v374): a short digest of
+  * **the body mesh is frozen** (v378; first locked v374): a short digest of
     the `.jms` - the node
     block, the tables, the face block and the vertex lines of each region
     (head, chest, waist, pelvis, left and right arm, left and right leg) - must
     match line for line. Nothing moves, re-weights or re-maps unless it is
     re-locked (v375 re-locked the chest and waist entries for the sternum
-    panel, v376 for the fan faces' UVWs and v377 again for the panel faces'
-    new UVWs). The digest blanks the
+    panel, v376 for the fan faces' UVWs, v377 again for the panel faces' new
+    UVWs, and v378 for the back brought in: 183 back points move forward, 8
+    pelvis corner normals change by 0.001 where a grid face they smooth with
+    moved - the head, the arms and the legs read the same digest as v377). The
+    digest blanks the
     vertex lines that stand in one box (x
     3...6.5, y -9...-2.5, z 25...31) and nothing else: the right-thigh plug pass
     does not repeat point for point between runs (v372 and v372b, two builds of
     the same code, differ in 48 vertex lines there and are identical everywhere
     else), and the 248 skipped lines are counted in the digest;
+  * **the back clears a weapon stowed on the back** (v378): the deepest point
+    of the torso's back behind the spine1 node's own axis, read from the
+    `.jms`'s node block and vertex lines - points carried mainly by `bip01
+    spine` or `bip01 spine1` on the midline band |y| <= 3, from the spine
+    node's height to 8.4 units above the spine1 node. The lock carries a bar
+    the depth must not pass, 4.7 units: v378 reads 4.524 at z 51.1 (57 points
+    in the band) and passes; v377 reads 6.303 and fails ("the back stands
+    6.303 units behind the spine1 axis, past its bar of 4.70");
   * **the sleeve seam at 90 degrees of shoulder** (v374): `tools/test_arm_seam.py`
     opens the built `.blend`, puts it in the pose the posed previews use (each
     upper arm 90 degrees about the model's forward axis, each forearm 90 about
@@ -3685,9 +3811,9 @@ was measured on. A new fault fixed adds its own fact here in the same build.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v377.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v378.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v377.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v378.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

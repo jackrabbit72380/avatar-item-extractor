@@ -99,14 +99,16 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "377"
-BUILD = ("close the sternum panel cleanly: the 8 shield faces read the sheet's own "
-         "grey window with its dark frame and flat dark bottom line at z 51.0, and "
-         "the 5 fan faces read the bezel's round bottom rivet column, so the grey "
-         "window ends flat (no V-shaped bottom, no dark band or speckled wedge), "
-         "the two round bottom rivets stand under its corners and all four "
-         "decals' rivets are whole inside the panel; no vertex moves, no texel "
-         "is painted")
+VERSION = "378"
+BUILD = ("bring the back in to match the biped a backpack-weapons mod stows a weapon "
+         "on: the spine / spine1 back plate no longer humps out 6.0 units behind "
+         "the spine1 axis - every back point behind the pivot plane keeps 0.35 of "
+         "its depth, so the back stands 4.4 units behind the axis at its deepest "
+         "and the back line is straight; the compile script also clears the fp "
+         "shader trap itself (a needed shader tag found in tags\\<item>\\fp\\"
+         "shaders\\ is moved into tags\\<item>\\shaders\\ when it is the only "
+         "copy, or renamed out of the way when a tag of that name sits outside "
+         "fp) so tool.exe bakes the main shaders\\ path; UVWs and maps are v377's")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -12896,6 +12898,83 @@ def the_neck_reads_as_the_reference(object_data, pose):
     return moved
 
 
+# A backpack-weapons mod does not stow the second weapon with a marker: it
+# copies the biped's spine1 node matrix and adds a fixed offset tuned on
+# Master Chief's back, which is flat. This item's back plate humps out behind
+# the spine's own line to x -6.5..-7.1 at z 48..55 - 6.0 units behind the
+# spine1 node at x -0.83 - so the same offset puts the weapon inside the
+# armour. The offset cannot be changed from here, so the back is brought in to
+# a straight line: every point the spine and spine1 carry behind the pivot
+# plane keeps BACK_SHARE of its depth behind that plane. The deepest point
+# then stands 4.4 units behind the spine1 axis instead of 6.0, level with the
+# rest of the torso's back; no point moves in y or z, no UV or weight changes.
+BACK_PIVOT = -4.4
+BACK_SHARE = 0.35
+
+
+def the_back_clears_a_holstered_weapon(object_data, armature):
+    """Bring the back plate's hump in so a weapon stowed on the back clears it.
+
+    Every point carried mainly by ``bip01 spine`` or ``bip01 spine1`` that
+    stands behind the pivot plane (x < BACK_PIVOT = -4.4) keeps BACK_SHARE
+    (0.35) of its depth behind the plane: x' = PIVOT + (x - PIVOT) * SHARE.
+    The compression starts at the plane, so nothing ahead of it moves and the
+    surface stays continuous: the plate keeps its shape, squeezed along x
+    only. Measured on the v377 build, the back stood 6.02 units behind the
+    spine1 axis (x -0.833) at z 51; after the pass it stands 4.43 there, and
+    the whole torso back from z 45 to z 58 sits 3.6 to 4.4 units behind the
+    axis, a straight back line. The flanks, the chest, the arms, the helmet
+    and every UV and weight are left as they were. A collision box is built
+    from the points on its bone, so the spine and spine1 boxes follow the new
+    back (the pinned collision file is re-made in this build).
+
+    Returns the number of points moved.
+    """
+    mesh = object_data.data
+    if not mesh.vertices or armature is None:
+        return 0
+    spine = armature.data.bones.get("bip01 spine")
+    spine1 = armature.data.bones.get("bip01 spine1")
+    if spine is None or spine1 is None:
+        log("%s: no bip01 spine / spine1 bone to measure the back against, "
+            "so the back is left as built" % object_data.name)
+        return 0
+    world = object_data.matrix_world
+    axis = (armature.matrix_world @ spine1.head_local).x
+    floor = (armature.matrix_world @ spine.head_local).z
+    ceiling = (armature.matrix_world @ spine1.tail_local).z + 0.6
+    names = {group.index: group.name for group in object_data.vertex_groups}
+    inverse = world.inverted()
+    moved = 0
+    deepest_before = 0.0
+    deepest_after = 0.0
+    for vertex in mesh.vertices:
+        if not vertex.groups:
+            continue
+        lead = max(vertex.groups, key=lambda share: share.weight)
+        if names.get(lead.group) not in ("bip01 spine", "bip01 spine1"):
+            continue
+        point = world @ vertex.co
+        if point.x >= BACK_PIVOT or point.z < floor or point.z > ceiling:
+            continue
+        deepest_before = max(deepest_before, axis - point.x)
+        want = BACK_PIVOT + (point.x - BACK_PIVOT) * BACK_SHARE
+        vertex.co = inverse @ Vector((want, point.y, point.z))
+        deepest_after = max(deepest_after, axis - want)
+        moved += 1
+    if not moved:
+        return 0
+    mesh.update()
+    log("%s: the back plate's hump is brought in to clear a weapon stowed on "
+        "the back - %d spine / spine1 point(s) behind x %.2f keep %.2f of their "
+        "depth behind that plane; the deepest point of the back now stands "
+        "%.2f units behind the spine1 axis (x %.3f), was %.2f. Nothing moves in "
+        "y or z, and UVWs, weights, the chest, the arms and the helmet are not "
+        "touched" % (object_data.name, moved, BACK_PIVOT, BACK_SHARE,
+                     deepest_after, axis, deepest_before))
+    return moved
+
+
 def export_jms(object_data, armature, path, arms=False, two_weights=True):
     """Halo CE's text model format, laid out the way tool.exe reads it.
 
@@ -13997,10 +14076,12 @@ def report_text(options, records, stems, armature, nxe=None):
                             os.path.splitext(os.path.basename(sheet))[0]))
         lines.append("              If two tags share a name, tool.exe takes the"
                      " first folder in alphabetical order: keep the real tag"
-                     " outside the fp folder (e.g. tags\\%s\\shaders\\) and"
-                     " delete any empty copy inside tags\\%s\\fp\\shaders\\ -"
-                     " H1A Tool writes one there when a shader tag is missing."
-                     % (stem, stem))
+                     " in tags\\%s\\shaders\\ and no tag in"
+                     " tags\\%s\\fp\\shaders\\ - H1A Tool writes an empty copy"
+                     " there when a shader tag is missing. The compile script"
+                     " moves a lone fp copy into tags\\%s\\shaders\\ or renames"
+                     " it out of the way before it compiles."
+                     % (stem, stem, stem))
         if os.path.exists(os.path.join(options["out"], "%s face.png" % stem)):
             lines.append("  face      : the head is material \"%s\", bound to "
                          "%s face.tif" % (tag_name(stem, "face"), stem))
@@ -15359,6 +15440,11 @@ def main():
                     "ships the container sheet" % merged.name)
                 the_sternum_panel_reads_as_the_reference(merged)
             the_neck_reads_as_the_reference(merged, reference_pose)
+            # The back plate's hump is brought in to a straight line behind the
+            # spine axis (v378), so a weapon a backpack-weapons mod stows at
+            # Master Chief's offset clears this back. Weights, UVs and the
+            # collision boxes below are built from the points as they stand.
+            the_back_clears_a_holstered_weapon(merged, armature)
             if options["jms"]:
                 # Straight into models\, which is the one folder tool.exe
                 # compiles: that is the tag. A copy parked in source\ as well
