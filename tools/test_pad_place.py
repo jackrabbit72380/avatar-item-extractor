@@ -1,43 +1,59 @@
 #!/usr/bin/env python3
-"""Where each shoulder pad stands at 80/60, against the item's own arms-out model.
+"""Where each shoulder pad stands at rest, against the item's own arms-down export.
 
 Usage:
     python3 tools/test_pad_place.py "<blend>" [--bar 1.2]
 
-Why this exists. The item ships two exports of one armour mesh: MyAvatar.glb
-with its arms out (the T-pose it was drawn in) and MyAvatar_arms_down.glb with
-its arms down (the pose the built model stands in at rest). tools/
-render_pose.py lifts the built shoulders 80 degrees and bends the elbows 60 to
-compare it with the item's own arms-out model, and until v388 the shoulder
-pads did not match. The pads ride the upper arms whole, and the arms-down
-export draws them on the arms, five units down the bone from Halo's shoulder
-joint - so when the arm lifts 80 degrees about that joint the plate swings out
-with it. Measured on the v387 build at 80/60, the left pad's middle stood at
-y 14.31, z 56.49 and the right at y -14.33, z 56.54, against the item's own
-arms-out pad middle at y 8.34, z 56.36 (95 built pad points matched to the
-T-pose export, scaled to the build's units, left arm): 5.97 units outboard,
-with the sleeve drawn out under the plate as a flat black wing from the chest
-to the arm. The user: fix the arms properly.
+Why this exists. The look authority for this armour is the site's own
+arms-down export, ``artifacts/input/MyAvatar_arms_down.glb``: the picture the
+user compares every build against. It draws the two shoulder pads on the arms
+at the shoulder corners (welded 102-point pieces: left middle y 8.87, z 51.64;
+right middle y -10.19, z 51.59, in the build's units, scaled x52.034 and
+floor-aligned; the export is hand-posed, so the two sides are not mirror
+numbers). The built rest model must stand on that export's points, and the
+pads must stand there too. tools/test_export_identity.py was the gate for that
+picture until v384; the mirror check replaced it and nothing measured the pads
+against the arms-down export any more.
+
+v388 slid every pad rigidly 1.43 units inboard and 5.14 up Halo's upper-arm
+bone, to the rest place from which an 80-degree shoulder turn lands its middle
+on the item's arms-out (T-pose) pad middle (y 8.34, z 56.36). That rest place
+is beside the collar, a full pad height (5.1 units) above the arms-down
+export's pads: at rest the pads stood up beside the neck and in the game's own
+arm poses they hung off the shoulders, and the user compared the model with
+the original and said it must look exactly like the original. The T-pose pad
+middle was measured in the arms-down export's frame, but the fit onto Halo's
+skeleton moves the shoulder joint 2.5 units outboard and 2.8 up, so a pad at
+the arms-down place can not also land on the T-pose export's absolute middle
+when it turns 80 degrees - the two targets cannot both hold. The user's look
+authority, the arms-down export, wins: v390 removes the v388 slide and the
+pads stand where the original draws them.
 
 What it measures, on the built .blend through tools/pose_arms.py (the same
 turn tools/render_pose.py draws and tools/test_shoulder_socket.py measures):
 
   * the pad: the small pieces standing at the top of each arm, whole on that
-    side's upper arm bone at weight 1.0 (four to thirty points each, 12 pieces
-    a side, 95 and 96 points on the built model - found by where they stand
-    and what they ride, never by the pad_points tag),
-  * the pad's middle: the mean of its posed points at 80/60,
-  * the distance in the y-z plane (lateral, up) from that middle to the
-    item's own arms-out pad middle, mirrored on the right: y 8.34, z 56.36.
+    side's upper arm bone at weight 1.0 (25 to 1200 welded points, at most 18
+    units across, middle within 9 units of the joint and at or under its
+    head - the rule tools/test_pad_stays.py and tools/test_halo_skin.py find a
+    pauldron by, never the pad_points tag),
+  * at rest: the pad middle's distance in the y-z plane from the item's own
+    arms-down pad middle (the plane across the body; the model stands 1.709
+    units forward of the export along x),
+  * at 80/60: the pad middle must be the rest middle turned 80 degrees about
+    Halo's shoulder joint (-0.82, +-9.02, 56.92) - the plate turns with its
+    arm and is not left standing on the chest.
 
-The bar is the "bar" of the pad-place entry in tools/locked-facts.json, so
-the lock and this check cannot drift apart. v387 reads 5.97 and fails; v388
-slides the pad rigidly to the shoulder corner beside the collar and reads
-0.77 (pad points: 95 left, 96 right).
+The bar is the "bar" of the pad-place entry in tools/locked-facts.json, so the
+lock and this check cannot drift apart. v389 reads 5.18 left / 5.58 right from
+the original pad place and fails; v390 reads 0.64 left / 0.62 right. The v388
+check compared the pad middle at 80/60 with the arms-out export's absolute
+middle (y 8.34, z 56.36); v389 read 0.77 there and v390 reads 5.97, and that
+target is the one v390 retires with the slide it asked for.
 
-Exit 0 when both pads are at or under the bar, 1 when one is over it, 2 on a
-setup error (no .blend, no armature or mesh, no pad found, no lock, Blender
-failed to report).
+Exit 0 when both pads stand at the original's place at rest and turn with the
+arm, 1 when one is over a bar, 2 on a setup error (no .blend, no armature or
+mesh, no pad found, no lock, Blender failed to report).
 """
 
 import json
@@ -51,11 +67,18 @@ LOCKED = os.path.join(HERE, "locked-facts.json")
 
 SHOULDER = 80.0
 ELBOW = 60.0
-# The item's own arms-out (T-pose) pad middle in the build's frame: MyAvatar.glb
-# has the pad at y 6.01..10.82, z 53.22..57.77, middle y 8.34, z 56.36 (left
-# side, 95 points matched to the built pad, scaled x51.312 to the build).
-TPOSE_PAD_Y = 8.34
-TPOSE_PAD_Z = 56.36
+# The item's own arms-down export pad middle in the build's frame and axes:
+# artifacts/input/MyAvatar_arms_down.glb, mat mesh, welded pieces of 102 points
+# on shape_27/shape_29/shape_30 (the pauldrons), evaluated at SCALE 52.034 and
+# floor-aligned: left bounds y 6.226..10.726, z 48.829..54.826, middle
+# (-1.752, 8.871, 51.638); right bounds y -11.916..-7.900, z 48.266..54.870,
+# middle (-2.741, -10.185, 51.594).
+ORIGINAL_PAD = {"l": (8.87, 51.64), "r": (-10.19, 51.59)}
+# The pad middle at 80/60 must be its rest middle turned the shoulder turn about
+# the joint: a rigid plate on the upper arm lands within a hundredth of it; a
+# plate held on the chest (v384, v385) stays put and reads about 0.9 here at
+# the v389 rest place and more than 6 at the arms-down place.
+TURN_BAR = 0.1
 
 
 def lock_bar():
@@ -68,9 +91,9 @@ def lock_bar():
 
 
 def inside_blender(argv):
-    """The half that runs in Blender: pose, evaluate, find the pads, measure."""
+    """The half that runs in Blender: find the pads at rest, pose, measure."""
     import bpy
-    from mathutils import Euler, Vector
+    from mathutils import Euler, Matrix, Vector
 
     args = dict(zip(argv[::2], argv[1::2]))
     blend = args["--blend"]
@@ -88,14 +111,17 @@ def inside_blender(argv):
         bone.rotation_euler = Euler((0.0, 0.0, 0.0))
         bone.location = (0.0, 0.0, 0.0)
         bone.scale = (1.0, 1.0, 1.0)
-    sys.path.insert(0, HERE)
-    from pose_arms import turn_arms
-    turn_arms(armature, SHOULDER, ELBOW)
     bpy.context.view_layer.update()
 
+    joints = {}
+    for side in ("l", "r"):
+        bone = armature.data.bones.get("bip01 %s upperarm" % side)
+        if bone is None:
+            raise SystemExit("no upper arm bone for the %s side" % side)
+        joints[side] = armature.matrix_world @ bone.head_local
+
     rest = {}
-    posed = {}
-    graph = bpy.context.evaluated_depsgraph_get()
+    indices = {}
     for item in meshes:
         names = {group.index: group.name for group in item.vertex_groups}
         mesh = item.data
@@ -125,11 +151,10 @@ def inside_blender(argv):
         pieces = {}
         for index in range(len(mesh.vertices)):
             pieces.setdefault(find(index), []).append(index)
-        evaluated = item.evaluated_get(graph)
-        drawn = evaluated.to_mesh()
         for side in ("l", "r"):
             bone = "bip01 %s upperarm" % side
-            joint = item.matrix_world @ armature.data.bones[bone].head_local
+            joint = joints[side]
+            sign = 1.0 if side == "l" else -1.0
             for members in pieces.values():
                 if not 25 <= len(members) <= 1200:
                     continue
@@ -148,37 +173,55 @@ def inside_blender(argv):
                         break
                 if not whole:
                     continue
-                sign = 1.0 if side == "l" else -1.0
-                # Where the piece stands at rest decides whether it is a pad:
-                # a plate of 25 to 1200 welded points, whole on that upper arm,
-                # with its middle within 9 units of the joint and at or under
-                # its head (the rule tools/test_pad_stays.py and
-                # tools/test_halo_skin.py find a pauldron by). Where it is
-                # posed is what is measured.
-                rest_points = [item.matrix_world @ mesh.vertices[index].co
-                               for index in members]
-                middle_rest = sum(rest_points, Vector()) / len(rest_points)
-                if (sign * middle_rest.y <= 0.0
-                        or (middle_rest - joint).length > 9.0
-                        or middle_rest.z > joint.z):
+                corners = [item.matrix_world @ mesh.vertices[index].co
+                           for index in members]
+                low = Vector([min(point[step] for point in corners)
+                              for step in range(3)])
+                high = Vector([max(point[step] for point in corners)
+                               for step in range(3)])
+                if (high - low).length > 18.0:
                     continue
-                rest.setdefault(side, []).extend(rest_points)
-                posed.setdefault(side, []).extend(
-                    evaluated.matrix_world @ drawn.vertices[index].co
-                    for index in members)
-        evaluated.to_mesh_clear()
-    del rest
+                middle = sum(corners, Vector()) / len(corners)
+                if (sign * middle.y <= 0.0
+                        or (middle - joint).length > 9.0
+                        or middle.z > joint.z):
+                    continue
+                rest.setdefault(side, []).extend(corners)
+                indices.setdefault(side, []).append((item, members))
+
+    sys.path.insert(0, HERE)
+    from pose_arms import turn_arms
+    turn_arms(armature, SHOULDER, ELBOW)
+    bpy.context.view_layer.update()
+    graph = bpy.context.evaluated_depsgraph_get()
+    posed = {}
+    for side, entries in indices.items():
+        points = []
+        for item, members in entries:
+            evaluated = item.evaluated_get(graph)
+            drawn = evaluated.to_mesh()
+            points.extend(evaluated.matrix_world @ drawn.vertices[index].co
+                          for index in members)
+            evaluated.to_mesh_clear()
+        posed[side] = points
+
     for side, sign in (("l", 1.0), ("r", -1.0)):
-        points = posed.get(side) or []
+        points = rest.get(side) or []
         if not points:
             print("PADPLACE %s none" % side)
             continue
         middle = sum(points, Vector()) / len(points)
-        off_y = middle.y - sign * TPOSE_PAD_Y
-        off_z = middle.z - TPOSE_PAD_Z
-        print("PADPLACE %s %d %.4f %.4f %.4f %.4f %.4f" % (
+        want_y, want_z = ORIGINAL_PAD[side]
+        off_y = middle.y - want_y
+        off_z = middle.z - want_z
+        joint = joints[side]
+        spin = Matrix.Rotation(math.radians(SHOULDER * sign), 3, "X")
+        turned = joint + spin @ (middle - joint)
+        shown = sum(posed.get(side) or [], Vector()) / max(1, len(posed.get(side) or []))
+        turn = math.hypot(shown.y - turned.y, shown.z - turned.z)
+        print("PADPLACE %s %d %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f" % (
             side, len(points), middle.y, middle.z, off_y, off_z,
-            math.hypot(off_y, off_z)))
+            math.hypot(off_y, off_z), shown.y, shown.z, turn))
 
 
 def main(argv):
@@ -226,15 +269,21 @@ def main(argv):
         sys.stderr.write("the pose did not report both pads\n")
         return 2
     worst = 0.0
+    worst_turn = 0.0
     lines = []
     for side in ("l", "r"):
-        count, my, mz, off_y, off_z, distance = found[side]
+        (count, my, mz, off_y, off_z, distance,
+         shown_y, shown_z, turn) = found[side]
         worst = max(worst, distance)
-        lines.append("%s pad %d point(s), middle y %.2f, z %.2f, %.2f from the "
-                     "item's own arms-out pad middle" % (side, count, my, mz, distance))
-    passed = worst <= bar
-    print("%s pad place at 80/60 (locked since %s, bar %.2f): %s" % (
-        "PASS" if passed else "FAIL", since, bar, "; ".join(lines)))
+        worst_turn = max(worst_turn, turn)
+        lines.append("%s pad %d point(s), rest middle y %.2f, z %.2f, %.2f from "
+                     "the original's arms-down pad middle; at 80/60 y %.2f, "
+                     "z %.2f, %.3f from its rest turn about the joint"
+                     % (side, count, my, mz, distance, shown_y, shown_z, turn))
+    passed = worst <= bar and worst_turn <= TURN_BAR
+    print("%s pad place (locked since %s, bar %.2f units from the original's "
+          "arms-down pad place; turn bar %.2f): %s" % (
+              "PASS" if passed else "FAIL", since, bar, TURN_BAR, "; ".join(lines)))
     return 0 if passed else 1
 
 

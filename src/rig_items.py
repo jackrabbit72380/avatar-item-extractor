@@ -99,26 +99,24 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "389"
+VERSION = "390"
 BUILD = (
-    "the sleeve's inboard wall under the shoulder is held on the "
-    "chest, so the chest's armhole ring is covered when the arm "
-    "is out 80 degrees: the sleeve's chest hold is graded across "
-    "the whole wall by |y| alone, full 0.48 inboard (|y| 5.8 and "
-    "under, the armpit) fading to nothing at |y| 12.5, and no "
-    "longer cut off below z 52.5, and a held point keeps its "
-    "dominant arm bone plus the hold (the other arm bone dropped; "
-    "the hold is never the larger share, so no arm point rides "
-    "the body); at 80/60 the side-view hole in the torso under "
-    "the arm, 12.25 square units in v388, closes to 2.90 left / "
-    "2.96 right (test_armpit_close, bar 3.0); the armpit cloth "
-    "stretches up to x5.63 (its own lock, armpit-bend, bar 6.0) "
-    "while the rest of the posed arm reads x1.109 against the "
-    "x2.5 bar, and the body battery's bars are raised to x6.0 and "
-    "80 torn for that cloth (v388: x3.02, 4 torn); the sleeve's "
-    "mouth ring still slides 5.1 units up Halo's upper-arm bone "
-    "and 1.2 outboard; the pads, skeleton, UVW, collision boxes, "
-    "fp arms, scripts, shaders and maps are v388's")
+    "the shoulder pads stand where the item's own arms-down export "
+    "draws them - back on the upper arm at the shoulder corner, 5.1 "
+    "units lower and 1.4 outboard of v389's place beside the collar: "
+    "v388 slid each pad rigidly up Halo's arm to the place from which "
+    "an 80-degree shoulder turn lands on the item's arms-out (T-pose) "
+    "pad middle, which stood the pads beside the neck at rest, a full "
+    "pad height above the arms-down original the user compares against; "
+    "the pads stay whole on their own upper arm at weight 1.0 and turn "
+    "with it about Halo's shoulder joint; the armpit's front-lower corner "
+    "keeps the chest hold 15 per cent stronger than the fade gives it so the "
+    "corner's cloth covers the front of the armhole at 80/60: the side-view "
+    "hole reads 2.78 left / 2.84 right, 2.95 / 3.01 before (the pads at rest "
+    "now cover 5 cells the check counts); the armpit cloth worst edge stays "
+    "x5.626 and the body battery x5.98 / 76 torn; v389's sleeve's mouth "
+    "slide, other weights, skeleton, UVW, collision "
+    "boxes, fp arms, scripts, shaders and maps are unchanged")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -3833,24 +3831,17 @@ ARM_HANG_FULL = 4.0
 ARM_HANG_COLLAR_FULL = 5.0
 ARM_HANG_COLLAR_FADE = 8.5
 ARM_HANG_YOKE_OUT = 1.2
-# Where the pad's middle must stand at 80/60: on the shoulder corner beside the
-# collar, where the item's own arms-out (T-pose) export draws it. Measured from
-# artifacts/input/MyAvatar.glb against the same built pad points (95 points on
-# each side): the T-pose pad's middle stands at y 8.34, z 56.36. The pad is
-# whole on its upper arm (the_arm_is_skinned_along_its_chain) and turns about
-# Halo's shoulder joint at (-0.82, +-9.02, 56.92), so the place it must rest at
-# is the T-pose place carried back through that turn, 80 degrees of shoulder:
-# at 80/60 its middle lands at ARM_PAD_MIDDLE_Y, ARM_PAD_MIDDLE_Z - at the
-# T-pose place, a little lower (z 56.0 against 56.36) so that at rest its middle
-# stays at or under the joint's head where tools/test_halo_skin.py and
-# tools/test_pad_stays.py find a pauldron (a plate whose middle stands above
-# the joint is taken for a helmet plate, bar 0). v387 left the pad at the
-# item's arms-down place: at 80/60 its middle stood at y 14.3, z 56.5, 6.0
-# units outboard of the T-pose place, with the sleeve drawn out under it as a
-# flat wing - the user: fix the arms properly.
-ARM_PAD_MIDDLE_Y = 9.0
-ARM_PAD_MIDDLE_Z = 55.98
-ARM_PAD_TURN = 80.0
+# The shoulder pads are not slid: they stay whole on the upper arm where the
+# item's own arms-down export draws them (pad middle y 9.5, z 51.6 on the build,
+# five units down Halo's upper-arm bone from the joint). v388 slid each pad
+# rigidly 1.43 inboard and 5.14 up to the place from which an 80-degree turn
+# about Halo's joint lands its middle on the item's arms-out (T-pose) pad middle
+# (y 9.0, z 55.98) - but that stood the pads beside the collar at rest, a full
+# pad height above the arms-down original the user compares every build against
+# (pad middle y 8.87 / -10.19, z 51.64 / 51.59 on artifacts/input/
+# MyAvatar_arms_down.glb, scaled x52.034, floor-aligned), and with the game's
+# own arm poses they hung off the shoulders. v390 puts them back on the arm at
+# the arms-down place; tools/test_pad_place.py measures that place again.
 
 
 def the_arm_hangs_on_halo_joints(object_data, armature, authored=None):
@@ -3879,21 +3870,17 @@ def the_arm_hangs_on_halo_joints(object_data, armature, authored=None):
     collar to the pad, so v387 slides 5.1 and 1.2 outboard (see the constants
     above).
 
-    The pad is slid too, rigidly, because it rides the upper arm whole: the
-    item's arms-down export draws it on the arm, five units down the bone from
-    Halo's joint, so when the arm lifts 80 degrees about that joint the plate
-    swings out to y 14.3, six units outboard of the shoulder corner where the
-    item's own arms-out (T-pose) model draws it, and the sleeve is left to span
-    the gap as a flat sheet. The plate is found by where it stands - the
-    welded piece of 25 to 1200 points, no bigger than 18 units across, whose
-    middle stands within 9 units of the joint and at or under its head, whole
-    on that upper arm at weight 1.0 - and every point of it moves by one
-    displacement, the one that turns about this joint to the T-pose place
-    (ARM_PAD_MIDDLE_Y, ARM_PAD_MIDDLE_Z). No edge of it changes length and it
-    still turns with the arm about the joint. v372 to v385 held the pad on the
-    chest 2.4 units up instead, where the user saw squished shoulders; v387
-    left it at the arms-down place and the user saw the arms not match the
-    item's own arms-out model.
+    The shoulder pads are not moved here: they stay whole on the upper arm
+    where the item's own arms-down export draws them (five units down Halo's
+    upper-arm bone from the joint), so at rest the shoulder reads as the
+    original does. v388 slid each pad rigidly 1.43 inboard and 5.14 up, to the
+    place from which an 80-degree turn about the joint lands on the item's
+    arms-out (T-pose) pad middle - that put the pads beside the collar at rest,
+    a full pad height above the arms-down original, and the user saw the model
+    no longer match the original (v389 kept v388's slide). v390 removes the
+    slide: the plate keeps the item's own place and still turns with the arm
+    about the joint. v372 to v385 held the pad on the chest 2.4 units up
+    instead, where the user saw squished shoulders.
 
     ``authored`` is the shape audit's list of where each point is meant to
     stand; the moved points are written there too, so the audit measures the
@@ -3917,37 +3904,7 @@ def the_arm_hangs_on_halo_joints(object_data, armature, authored=None):
         share = max(0.0, min(1.0, (where - low) / (high - low)))
         return share * share * (3.0 - 2.0 * share)
 
-    # The pieces of the mesh, welded the way the tag compiler welds them: by
-    # shared edges and by points standing at one place. This is how the pads
-    # were found when they were hung on the arm (pads_are_carried_by_the_arm).
-    welded = list(range(len(mesh.vertices)))
-
-    def weld_root(index):
-        while welded[index] != index:
-            welded[index] = welded[welded[index]]
-            index = welded[index]
-        return index
-
-    def weld(first, second):
-        first, second = weld_root(first), weld_root(second)
-        if first != second:
-            welded[second] = first
-
-    for edge in mesh.edges:
-        weld(edge.vertices[0], edge.vertices[1])
-    spots = {}
-    for vertex in mesh.vertices:
-        key = (round(vertex.co.x, 4), round(vertex.co.y, 4), round(vertex.co.z, 4))
-        if key in spots:
-            weld(spots[key], vertex.index)
-        else:
-            spots[key] = vertex.index
-    pad_pieces = {}
-    for vertex in mesh.vertices:
-        pad_pieces.setdefault(weld_root(vertex.index), []).append(vertex.index)
-
     moved = 0
-    pads_moved = 0
     for side, sign in (("l", 1.0), ("r", -1.0)):
         upper = bones.get("bip01 %s upperarm" % side)
         fore = bones.get("bip01 %s forearm" % side)
@@ -3962,53 +3919,9 @@ def the_arm_hangs_on_halo_joints(object_data, armature, authored=None):
         axis = span / length          # down Halo's upper-arm bone, to the elbow
         arm = ["bip01 %s %s" % (side, part)
                for part in ("upperarm", "forearm", "hand")]
-        # The pad: whole on this upper arm, so it turns about this joint, and
-        # slid rigidly to the place from which that turn lands its middle on
-        # the T-pose place (ARM_PAD_MIDDLE_Y, ARM_PAD_MIDDLE_Z).
-        pad_here = []
-        for members in pad_pieces.values():
-            if not 25 <= len(members) <= 1200:
-                continue
-            corners = [world @ mesh.vertices[index].co for index in members]
-            low = Vector([min(point[step] for point in corners) for step in range(3)])
-            high = Vector([max(point[step] for point in corners) for step in range(3)])
-            if (high - low).length > 18.0:
-                continue
-            middle = sum(corners, Vector()) / len(corners)
-            if (middle - joint).length > 9.0 or middle.z > joint.z:
-                continue
-            whole = True
-            for index in members:
-                vertex = mesh.vertices[index]
-                own = 0.0
-                for entry in vertex.groups:
-                    if names.get(entry.group, "") == arm[0]:
-                        own += entry.weight
-                    elif entry.weight > 1e-6:
-                        whole = False
-                        break
-                if not whole or own < 0.999:
-                    whole = False
-                    break
-            if whole:
-                pad_here.extend(members)
-        if pad_here:
-            middle = sum((world @ mesh.vertices[index].co for index in pad_here),
-                         Vector()) / len(pad_here)
-            turn = math.radians(-ARM_PAD_TURN * sign)
-            dy = ARM_PAD_MIDDLE_Y * sign - joint.y
-            dz = ARM_PAD_MIDDLE_Z - joint.z
-            rest_y = joint.y + math.cos(turn) * dy - math.sin(turn) * dz
-            rest_z = joint.z + math.sin(turn) * dy + math.cos(turn) * dz
-            shift = back @ Vector((0.0, rest_y - middle.y, rest_z - middle.z))
-            for index in pad_here:
-                mesh.vertices[index].co = mesh.vertices[index].co + shift
-                if authored is not None and index < len(authored):
-                    authored[index] = tuple(a + b for a, b in
-                                            zip(authored[index], shift))
-            pads_moved += len(pad_here)
-        # The sleeve's mouth ring and the arm: slid along the bone, skipped
-        # here is the pad, which has just been slid whole.
+        # The sleeve's mouth ring: slid along the bone toward the joint. The
+        # shoulder pads (pad_points) are left where the item's arms-down export
+        # draws them, on the arm at the shoulder corner.
         for vertex in mesh.vertices:
             index = vertex.index
             if index in pads or not vertex.groups:
@@ -4033,9 +3946,9 @@ def the_arm_hangs_on_halo_joints(object_data, armature, authored=None):
                 authored[index] = tuple(a + b for a, b in
                                         zip(authored[index], local))
             moved += 1
-    if moved or pads_moved:
+    if moved:
         mesh.update()
-    return moved, pads_moved
+    return moved
 
 
 def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
@@ -4190,9 +4103,34 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
     # the armpit (|y| 5.8, full) out to |y| 12.5, with no cut-off below
     # z 52.5: the wall below the shoulder was the uncovered half of the
     # armhole and left a see-through hole 12.25 square units at 80/60.
+    # v390: the armpit's front-lower corner. The sleeve's front-inboard corner
+    # in the elbow blend (final rest x 0.76, |y| 8.70, z 46.21; four points, two
+    # on each arm; the arm's largest chain share 0.62) earned only hold 0.288
+    # (spine1 share 0.393) from the fade by |y|, where its cap allows 0.369.
+    # It is the only held point in its band (|y| 8.0..9.5, z 45.5..47.0, chain
+    # share under 0.8), so the band finds it without x: this pass runs before
+    # the model is set 1.709 forward, so its x reads 0.95 less than the rest
+    # place in the built file. The fade is scaled by SOCKET_CORNER_FADE there
+    # (0.85: hold 0.317, share 0.427): at 80/60 the cloth edge from that corner
+    # opens the front of the armpit, and the pads at rest on the arms-down place
+    # now cover the notch in front of the chest (5 cells the armpit-close check
+    # counts, the posed hole itself is v389's). The corner closes 17 cells: the
+    # check reads 2.78 left / 2.84 right (2.95 / 3.01 before, bar 3.00), the
+    # armpit cloth worst edge stays x5.626 and the body battery x5.98 / 76 torn
+    # (squash x3.55 -> x4.16, 4 -> 8 collapsed edges). More on the corner closes
+    # more and costs more: hold 0.346 reads 2.60 / 2.66 but folds one elbow-blend
+    # edge to x21.9 squash; the cap 0.369 reads 2.46 / 2.52 with the battery at
+    # 80 torn on its bar and squash x8.83. Moving the fade's outboard end
+    # instead (SOCKET_OUT 13.0) closes the same 17 cells at armpit cloth x5.887,
+    # and 13.5 reads x6.107 and fails the bar.
     SOCKET_HOLD = 0.48
     SOCKET_IN = 5.8
     SOCKET_OUT = 12.5
+    SOCKET_CORNER_FADE = 0.85
+    SOCKET_CORNER_LEADER = 0.8
+    SOCKET_CORNER_Y = (8.0, 9.5)
+    SOCKET_CORNER_Z = (45.5, 47.0)
+    corner_held = set()
     pads = set(object_data.get("pad_points") or ())
     chest_bone = "bip01 spine1" if "bip01 spine1" in truth else None
     pad_count = 0
@@ -4228,7 +4166,13 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
         # (upperarm, spine1) to (upperarm, forearm) across one 0.38-unit edge
         # and tore it x9.985 (first v389 build).
         if "bip01 spine1" in truth and chain[0][0] in held:
-            hold = SOCKET_HOLD * (1.0 - smooth(abs(point.y), SOCKET_IN, SOCKET_OUT))
+            fade = smooth(abs(point.y), SOCKET_IN, SOCKET_OUT)
+            if (max(held.values()) < SOCKET_CORNER_LEADER
+                    and SOCKET_CORNER_Y[0] < abs(point.y) < SOCKET_CORNER_Y[1]
+                    and SOCKET_CORNER_Z[0] < point.z < SOCKET_CORNER_Z[1]):
+                fade *= SOCKET_CORNER_FADE
+                corner_held.add(index)
+            hold = SOCKET_HOLD * (1.0 - fade)
             if hold > 1e-3:
                 top = sorted(held.items(), key=lambda pair: -pair[1])[0]
                 # The hold may never be the larger share: in the elbow blend
@@ -4458,6 +4402,15 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
         log("%s: %d point(s) of the shoulder pads ride their arm's own upper "
             "arm bone whole, at full weight, and turn with the arm about the "
             "shoulder joint (%s)" % (object_data.name, pad_count, when))
+    if corner_held:
+        log("%s: %d point(s) at the armpit's front-lower corner keep the "
+            "chest hold %.0f%% stronger than the fade gives them (fade x%.2f, "
+            "hold %.3f instead of %.3f) so the corner's cloth covers the front "
+            "of the armhole at 80/60 (%s)"
+            % (object_data.name, len(corner_held),
+               (1.0 - SOCKET_CORNER_FADE) * 100.0, SOCKET_CORNER_FADE,
+               SOCKET_HOLD * (1.0 - SOCKET_CORNER_FADE * smooth(8.70, SOCKET_IN, SOCKET_OUT)),
+               SOCKET_HOLD * (1.0 - smooth(8.70, SOCKET_IN, SOCKET_OUT)), when))
     return skinned
 
 
@@ -15275,23 +15228,20 @@ def main():
             # The game turns each arm about Halo's stock shoulder joint, which
             # stands above and outboard of the shoulder the arms-down reference
             # was drawn on: the sleeve's mouth ring is slid up the bone toward
-            # the joint here (4.5 units, nothing else), before the shape audit
-            # and the arm's own skinning are measured on the pose that ships.
-            hung, pad_hung = the_arm_hangs_on_halo_joints(
+            # the joint here (5.1 units up and 1.2 outboard, nothing else), before
+            # the shape audit and the arm's own skinning are measured on the pose
+            # that ships. The shoulder pads stay at the item's arms-down place.
+            hung = the_arm_hangs_on_halo_joints(
                 merged, armature,
                 authored=authored if len(authored) == len(merged.data.vertices) else None)
-            if hung or pad_hung:
+            if hung:
                 record["hang"] = ("%d shoulder point(s) slid %.1f units up Halo's "
-                                  "upper-arm bone, %d pad point(s) slid rigidly to "
-                                  "the shoulder corner" % (hung, ARM_HANG_LIFT, pad_hung))
+                                  "upper-arm bone" % (hung, ARM_HANG_LIFT))
                 log("%s: %d point(s) of the sleeve's mouth slide %.1f units up "
                     "Halo's upper-arm bone and %.1f outboard onto the shoulder "
-                    "corner; %d point(s) of the shoulder pads slide rigidly to the "
-                    "shoulder corner beside the collar, so at 80/60 each pad turns "
-                    "with its arm to the place the item's own arms-out model draws "
-                    "it (middle y %.2f, z %.2f)"
-                    % (merged.name, hung, ARM_HANG_LIFT, ARM_HANG_YOKE_OUT, pad_hung,
-                       ARM_PAD_MIDDLE_Y, ARM_PAD_MIDDLE_Z))
+                    "corner; the shoulder pads stay at the item's arms-down place "
+                    "on the arm"
+                    % (merged.name, hung, ARM_HANG_LIFT, ARM_HANG_YOKE_OUT))
             if body:
                 folded = the_suit_folds_at_halo_joints(merged, armature)
                 if folded:

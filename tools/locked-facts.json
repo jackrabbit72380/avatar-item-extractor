@@ -27,11 +27,11 @@
       "value": "7bb4480ff8621d3b874b4149885d2267"
     },
     {
-      "name": "the collision model is the pinned v388 file (the shoulder pads slid rigidly 1.4 units inboard and 5.1 up to the shoulder corner beside the collar and the sleeve's hold is graded around the shoulder: the arm boxes' tops move from z 55.084 to 57.737 and the head box's floor from 55.109 to 57.762, the left upper-arm box's inner face from y 6.949 to 6.029 and the right one's from -7.077 to -6.407, the spine and spine1 boxes' side faces to y -6.382 and 6.004; every point of the model is still set 1.709 units forward and every box with it, 0.9% of the points stand outside every box)",
-      "since": "v388",
+      "name": "the collision model is the pinned v387 model again (the shoulder pads back on their upper arms at the item's own arms-down place and the sleeve's mouth slid 5.1 units up Halo's upper-arm bone and 1.2 outboard: the file is byte-for-byte the v387 collision model, md5 b98f3dfedcf8b68ddf24bf70b9f163c7, every point of the model still set 1.709 units forward with every box; the pads' boxes stand back on the arms where the pads are, 15 of 15 parts have a box, 16 boxes, 0.6% of the points stand outside every box)",
+      "since": "v390",
       "kind": "file-md5",
       "suffix": "collision.jms",
-      "value": "4807ca67a6e3a53963a6da7e85e28d3d"
+      "value": "b98f3dfedcf8b68ddf24bf70b9f163c7"
     },
     {
       "name": "the chest front keeps the container's own plate and inset paint and the sternum panel upright on the sheet's own shield patch",
@@ -106,7 +106,7 @@
     },
     {
       "name": "the body mesh is frozen: nothing moves, re-weights or re-maps unless it is re-locked",
-      "since": "v389",
+      "since": "v390",
       "kind": "jms-digest",
       "skip": [
         3.0,
@@ -120,11 +120,11 @@
         "chest": "781a665fabd9/1734",
         "faces": "55abc6c1b707/11771",
         "head": "05a4bc92ed24/8496",
-        "left arm": "5059b91a0434/5316",
+        "left arm": "4c667d74e92f/5316",
         "left leg": "a7180a5a5949/5348",
         "nodes": "3df7e4e8a855/20",
         "pelvis": "00f77ab7e1c5/1378",
-        "right arm": "36634a7fc6ba/5292",
+        "right arm": "020f2fff0587/5292",
         "right leg": "ead197c48fc0/5626",
         "skipped": 304,
         "tables": "f306e38211cc/4",
@@ -162,8 +162,8 @@
       "bar": 6.75
     },
     {
-      "name": "the shoulder pads stand where the item's own arms-out (T-pose) model draws them at 80/60: each pad's middle is at most 1.2 units from the item's own arms-out pad middle (y 8.34, z 56.36, measured from artifacts/input/MyAvatar.glb against the 95 built pad points), so the plate sits on the shoulder corner beside the collar and the sleeve turns under it instead of being drawn out as a flat wing (v387 read 5.97 units outboard at y 14.3, z 56.5 and fails; v388 slides the pad rigidly 1.4 inboard and 5.1 up and reads 0.77)",
-      "since": "v388",
+      "name": "the shoulder pads stand where the item's own arms-down export draws them, the picture the user compares every build against: at rest each pad's middle is at most 1.2 units from the original's arms-down pad middle (y 8.87, z 51.64 left; y -10.19, z 51.59 right, measured on artifacts/input/MyAvatar_arms_down.glb through its 102-point pauldron pieces, scaled x52.034 and floor-aligned, in the y-z plane across the body since the model stands 1.709 units forward), and at 80/60 the pad's middle is its rest middle turned 80 degrees about Halo's shoulder joint (within 0.1 units, so the plate rides its arm whole at the item's own place); v389 read 5.18 left / 5.58 right from the original's place (the pads stood beside the collar, a full pad height above it, after v388 slid them 1.43 inboard and 5.14 up for the T-pose comparison) and fails; v390 removes the slide and reads 0.64 left / 0.62 right, 0.000 from its rest turn (v388's target, the arms-out export's absolute pad middle y 8.34, z 56.36 at 80/60, reads 5.97 on v390 and could not hold together with the arms-down place under Halo's wider, higher shoulder; it is retired with the slide it asked for)",
+      "since": "v390",
       "kind": "pad-place",
       "bar": 1.2
     },

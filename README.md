@@ -1,6 +1,6 @@
 # Avatar Item Extractor
 
-Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v388.bat`
+Put your Xbox 360 avatar items beside `Extract UNSC Marine Armor Avatar-v390.bat`
 - one folder
 per item, named after its container, as they arrive from a download - then
 double-click it. That is the whole procedure: it finds the items itself and
@@ -1089,6 +1089,170 @@ chin within 0.24, and the jaw closes on the collar. The collar's rim is the
 item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
+
+### v390: the shoulder pads stand where the original draws them - back on the upper arm at the shoulder corner, and the armpit's front-lower corner is held more
+
+The user put the v389 picture beside the original - the item's own arms-down
+export, `artifacts/input/MyAvatar_arms_down.glb`, the picture every build is
+compared against - and said: "you have a comparison screen shot right next to
+the one that is messed up can you fix it to look the same? it should look
+exactly like the original." In the original each shoulder pad sits on the
+shoulder corner of the upper arm, its middle below the collar; in v389 the
+pads stood beside the collar, a full pad height too high.
+
+Why: v388's `the_arm_hangs_on_halo_joints` slid each pad rigidly 1.43 units
+inboard and 5.14 up (ARM_PAD_MIDDLE_Y 9.0, ARM_PAD_MIDDLE_Z 55.98,
+ARM_PAD_TURN 80) to the rest place from which the 80-degree turn lands the
+pad's middle on the item's arms-out (T-pose) export's pad middle (y 8.34,
+z 56.36). That T-pose absolute target cannot hold together with the original's
+arms-down place under Halo's shoulder joint (-0.82, +-9.02, 56.92): a rest pad
+middle on the arms-down place (y 8.87, z 51.64 left; y -10.19, z 51.59 right)
+turned 80 degrees about that joint lands at y 14.3, z 56.5, five units
+outboard of the T-pose middle. The look authority is the picture the user
+compares against, so v388's target is retired with the slide it asked for.
+
+What changed in `src/rig_items.py`:
+
+* `the_arm_hangs_on_halo_joints` no longer moves the pads: it slides only the
+  sleeve's mouth ring (139 points, 5.1 units up Halo's upper-arm bone and 1.2
+  outboard, v387's slide). ARM_PAD_MIDDLE_Y, ARM_PAD_MIDDLE_Z and
+  ARM_PAD_TURN are gone; the pads are v387's again, whole on their own upper
+  arm bone at weight 1.0 and turning with the arm about Halo's shoulder joint
+  (2 pads, 816 corners, 0 off, worst travel 11.077 at 80/60). Rest pad middle
+  left y 9.51, z 51.64; right y -9.57, z 51.63;
+* `the_arm_is_skinned_along_its_chain`: the armpit's front-lower corner.
+  With the pads at rest on the arms-down place the armpit-close check read
+  2.95 left / 3.01 right (v389: 2.90 / 2.96): the posed hole was v389's, plus
+  5 cells the test counts because the pads at rest now cover the notch in
+  front of the chest (cells x 1.35..2.15, z 50.25..50.75). The corner that
+  bounds the hole's front edge is the sleeve's front-inboard corner in the
+  elbow blend (final rest x 0.76, |y| 8.70, z 46.21; four points, two on each
+  arm; largest chain share 0.62). The fade by |y| gave it hold 0.288 (spine1
+  share 0.393) where its cap allows 0.369. Its fade is now scaled by
+  SOCKET_CORNER_FADE 0.85 (hold 0.317, spine1 share 0.427): 17 cells close,
+  the check reads **2.78 left / 2.84 right**, the armpit cloth worst edge
+  stays x5.626 and the body battery x5.98 / 76 torn (squash x3.55 -> x4.16,
+  4 -> 8 collapsed edges). More on the corner closes more and costs more:
+  hold 0.346 reads 2.60 / 2.66 but folds one elbow-blend edge to x21.9
+  squash; the cap 0.369 reads 2.46 / 2.52 with the body battery at 80 torn
+  on its bar and squash x8.83; moving the fade's outboard end instead
+  (SOCKET_OUT 13.0) closes the same 17 cells at armpit cloth x5.887, and
+  13.5 reads x6.107 and fails the bar. The corner is found without x (band
+  |y| 8.0..9.5, z 45.5..47.0, chain share under 0.8: the only held point
+  there) because the pass runs before the model is set 1.709 forward, where
+  its x reads 0.95 less. No shape changed, nothing was squished, added or
+  painted: the weights moved. The sleeve's mouth slide, the skeleton, UVW,
+  fp arms, scripts, shaders and maps are v389's.
+
+Check rewritten (in `tools/locked-facts.json`, lock `pad-place`, bar 1.2,
+since v390):
+
+* `tools/test_pad_place.py` now asks the original's place at rest: each pad's
+  middle (y-z plane, measured on the pad points) within 1.2 units of the
+  original's arms-down pad middle (y 8.87, z 51.64 left; y -10.19, z 51.59
+  right, measured on `artifacts/input/MyAvatar_arms_down.glb` through its
+  102-point pauldron pieces, scaled x52.034 and floor-aligned), and at 80/60
+  the pad middle within 0.1 units of its rest middle turned 80 degrees about
+  Halo's shoulder joint. v389 reads 5.18 left / 5.58 right and fails; v387 and
+  v390 pass. v390 reads 0.64 left / 0.63 right; at 80/60 the pad middle is at
+  y 14.31, z 56.49 (left) and y -14.33, z 56.54 (right), 0.000 from the rest
+  turn on both sides.
+
+Locks re-made with `tools/test_locked.py /tmp/v390 --write`, as printed:
+
+  * collision model: md5 4807ca67a6e3a53963a6da7e85e28d3d ->
+    b98f3dfedcf8b68ddf24bf70b9f163c7 - byte for byte the v387 collision model
+    again (the pads' boxes stand back on the arms at the arms-down place); the
+    fixture is `tools/fixtures/UNSC Marine Armor collision v390.jms` (16
+    boxes, 576 points, 192 triangles, 60,937 bytes; 15 of 15 parts have a box,
+    0.6% of the points stand outside every box); the lock's name was re-worded
+    to say what the file is now;
+  * body digest: left arm 5059b91a0434/5316 -> 4c667d74e92f/5316, right arm
+    36634a7fc6ba/5292 -> 020f2fff0587/5292 (the corner's 4 points and the pad
+    points back on the arms); chest 781a665fabd9/1734, waist ca44b20610ac/1816,
+    head, legs, pelvis, faces, nodes, tables and the 304 skipped lines read
+    the same;
+  * `pad-place`: name, bar 1.2 and since v390 as above.
+
+Measured on the v390 build: body `.jms` 35,310 corners, 11,770 faces, 3
+materials, md5 e21edc90be0f9e494f7ebf54fa3407cb (v389
+0bbd7782b5160e02ccdf3b2a6f26c996); fp arms md5
+57b6179047da388e6208cd12162adf5c (unchanged); the base maps are unchanged;
+the scripts, shaders and maps are v389's and no item script is changed;
+
+  * `tools/test_uvw.py` on the body and the fp arms: 35,310 corners w = 0, on
+    the sheet, 0 faces on the atlas corner, zero area 0 / 506 / 0, the chest's
+    100 faces and the sternum panel's 16 shield triangles as locked; fp arms
+    10,158 corners, 3,386 faces (unchanged);
+  * `tools/test_halo_skin.py`: collar 0 / 0 points; joints worst x5.98 at
+    l upperarm 80 / l forearm 60, 76 torn (unchanged); pieces 10, gap x0.63
+    at rest, worst x0.71 (v389 x0.67); 0 body on an arm, 0 arm on the body,
+    arms 5316 l + 5292 r; pads: 2 pads, 0 of their points off the arm's upper
+    arm bone whole, no piece left standing inside; poses 45/45 x3.93 stretch
+    (32 torn), 80/60 x5.98 (72 torn, squash x4.16 with 8 collapsed), 10/10
+    x1.56, 20/20 x2.16, 0 seams open;
+  * `tools/test_armpit_close.py`: 2.78 left / 2.84 right (v389 2.90 / 2.96;
+    bar 3.0);
+  * `tools/test_arm_bend.py`: elbows 67.96 / 67.96 degrees, worst edge x1.109
+    outside the armpit cloth, 0 torn, 0 seam split; armpit cloth x5.626, 23
+    edges over x3.00, 0 over the x6.0 bar (unchanged);
+  * `tools/test_pad_place.py`: 0.64 left / 0.63 right at rest, 0.000 turn at
+    80/60 (v389 5.18 / 5.58; bar 1.2);
+  * `tools/test_pad_stays.py`: 2 pads, 816 corners, 0 off, worst travel 11.077
+    (r side);
+  * shoulder socket at 80/60: 0.90 units at z 54.0, 1.16 square units
+    (v389 0.80, 0.31; bar 1.5);
+  * sleeve mouth outboard at rest: y 6.96 left / -6.96 right at z 57.51, on
+    774 left / 740 right held arm points (unchanged; bar 6.75);
+  * arm seam at 90/90: -0.329 left, -0.329 right (rest -2.175; v389 -2.078 /
+    -2.082; bar -0.20) - the inboard-most arm points there are the pads' edges
+    now that the pads stand on the arms;
+  * shoulder clearance: 0.09 at rest, 0.87 left / 0.87 right at 80/60 (bar
+    6.40; v389 0.74 / 0.69);
+  * shoulder gap pixels at 80/60: 11,561 clear pixels inside the outline (bar
+    15,774; v389 7,926);
+  * mirror: worst vertex 68.60 mm (bar 75 mm);
+  * legs (`--fine`): both legs there (72 and 72 heights), closed at every one,
+    profile within 0.30 units of the pin;
+  * `python3 tools/test_locked.py /tmp/v390`: every locked fact holds;
+  * `python3 tools/release-check.py /tmp/v390`: all release checks pass on
+    this build;
+  * `python3 tools/test_all.py`: unpacks the v390 carrier and runs the suite
+    against it - PASSED 17 of 46, 29 skipped (the Blender-build tests,
+    `test_armpit_close.py` among them: they need a Blender build), no failures.
+
+What the shoulders do now: at rest each pad sits on the shoulder corner of its
+upper arm as the original draws it - `docs/shots/v390-vs-original-front.png`,
+`docs/shots/v390-vs-original-quarter.png`,
+`docs/shots/v390-vs-original-side.png` and
+`docs/shots/v390-vs-original-whole-front.png` put the built model and the
+item's own arms-down export in the same camera, light and framing. Posed at
+80/60 the pads turn with the arms, and the armpit's corner cloth closes 0.49
+more square units of the front-lower armpit: 2.78 / 2.84 against 2.90 / 2.96.
+
+Still open, measured: 2.78 left / 2.84 right square units of the rest-covered
+window still show background at 80/60. Closing more with the corner alone
+folds the cloth (x21.9 squash at hold 0.346) or puts the body battery on its
+torn bar (80 torn at the cap); it was not taken.
+
+Not checked here: Halo CE does not run on this machine, so the in-game look of
+the shoulders in the game's own animations was not seen. The 80/60 preview pose
+is this repo's harness, not a game animation.
+
+Renders (Cycles, Blender): `docs/shots/v390-front.png`,
+`docs/shots/v390-back.png`, `docs/shots/v390-quarter.png`,
+`docs/shots/v390-side.png` are the freshly built figure at rest;
+`docs/shots/v390-posed-front.png`, `docs/shots/v390-posed-quarter.png` and
+`docs/shots/v390-posed-side.png` are fresh whole-figure renders at 80/60;
+`docs/shots/v390-posed-side-armpit.png`,
+`docs/shots/v390-posed-quarter-armpits.png` and
+`docs/shots/v390-posed-front-armpits.png` are fresh 80/60 close-ups of the
+shoulders and armpits; `docs/shots/v390-vs-original-front.png`,
+`docs/shots/v390-vs-original-quarter.png`,
+`docs/shots/v390-vs-original-side.png` and
+`docs/shots/v390-vs-original-whole-front.png` are fresh like-for-like boards
+of the built model at rest against the item's own arms-down export - the
+original the user compares against - same camera, light and framing.
 
 ### v389: the torso under the arm closes at 80/60 - the sleeve's inboard wall is held on the chest, so the armhole ring is covered
 
@@ -4902,7 +5066,7 @@ python3 tools/test_all.py
 ```
 
 `test_all.py` unpacks the payload of the shipped
-`Extract UNSC Marine Armor Avatar-v388.bat` and
+`Extract UNSC Marine Armor Avatar-v390.bat` and
 runs the whole suite against it, so a green run proves the artifact itself is
 intact rather than a copy of it beside the repository.
 
@@ -5051,7 +5215,7 @@ released.
 Rebuilding the shipped `.bat` from the sources needs only Python:
 
 ```sh
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v388.bat" src --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v390.bat" src --rigs src/rig
 ```
 
 `--rigs` is not optional, and `pack` refuses to write unless the rebuild decodes
@@ -5317,9 +5481,9 @@ was measured on. A new fault fixed adds its own fact here in the same build.
 Neither script is needed to run the tool.
 
 ```sh
-python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v388.bat" src/
+python3 tools/payload.py unpack "Extract UNSC Marine Armor Avatar-v390.bat" src/
 # edit src/extract_items.py, then put it back - --rigs is not optional:
-python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v388.bat" src/ --rigs src/rig
+python3 tools/payload.py pack "Extract UNSC Marine Armor Avatar-v390.bat" src/ --rigs src/rig
 ```
 
 `pack` decodes its own output and refuses to write unless it matches the files it

@@ -101,6 +101,15 @@ What is asserted, and only the last one depends on a stored file:
     -6.949 and 6.924 to -6.382 and 6.004 and the spine1 box's from -7.052 and
     6.924 to -6.382 and 6.004, its top from 55.084 to 57.737; 0.9% of the
     points stand outside every box (bar 1.0%), and the file is pinned as v388.
+    v390 puts the shoulder pads back on their upper arms at the item's own
+    arms-down place (1.4 outboard, 5.1 down of v388's place beside the collar)
+    and keeps v387's mouth slide: the pads' boxes stand back on the arms where
+    the pads are, and the file is byte for byte the v387 collision model again
+    (md5 b98f3dfedcf8b68ddf24bf70b9f163c7: the left upper-arm box's inner face
+    back at 6.949 and the right one's at -7.077, the spine box's side face at
+    6.924 and the spine1 box's at -7.052 and 6.924, the arm boxes' tops back at
+    z 55.084 and the head box's floor at 55.109; 15 of 15 parts have a box, 16
+    boxes, 0.6% of the points stand outside every box), pinned as v390.
   * the named parts of a body that must be solid each have their own box, read
     from the file's own node block.
   * the file is byte for byte the one pinned in tools/fixtures. A difference is
@@ -111,7 +120,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v388.jms")
+FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v390.jms")
 
 # The parts of a body a shot has to stop at, by the node that carries them. The
 # collar bones are not here: the armour has no plate of its own there, and a box
