@@ -33,6 +33,9 @@ and exits non-zero if any fails:
     tools/test_shoulder_socket.py  the front-view gap between the chest's
                                    shoulder edge and the raised arm at 80/60,
                                    by units (v382 lock: at most 1.5 wide)
+    tools/test_ring_outboard.py    the sleeve's mouth top corner stands at the
+                                   shoulder corner, not beside the collar, at
+                                   rest (v387 lock: at least 6.75 outboard)
     tools/test_arm_bend.py         the posed arm bends 60 degrees at the elbow
                                    about the hinge its upper arm carries and the
                                    sleeve stays whole (v383 lock: bends 68 from
@@ -153,6 +156,13 @@ def main(argv):
     steps.append(("the shoulder socket at 80/60",
                   [sys.executable, os.path.join(HERE, "test_shoulder_socket.py"),
                    blend]))
+    # Where the sleeve's mouth stands when the arm is down: v386 put its top
+    # corner at y 6.30, beside the collar, and the held rim drew a flat black
+    # wing from the collar to the pad at 80/60; v387 puts it at 6.96, at the
+    # shoulder corner. The bar is in tools/locked-facts.json.
+    steps.append(("the sleeve mouth outboard at rest",
+                  [sys.executable, os.path.join(HERE, "test_ring_outboard.py"),
+                   build]))
     # The pose the preview draws, and the arm inside it: the elbow bends 60
     # degrees about the hinge the upper arm carries (the lateral-axis turn it
     # replaces ran along the forearm and twisted the sleeve at the elbow ring).

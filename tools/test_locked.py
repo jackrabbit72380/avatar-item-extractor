@@ -55,7 +55,11 @@ The facts, by kind:
   shoulder-socket  the same, measured by tools/test_shoulder_socket.py;
   arm-bend    the same, measured by tools/test_arm_bend.py;
   pad-stays   not measured here either - tools/test_pad_stays.py runs on the
-              .jms and reads its bar from the same file.
+              .jms and reads its bar from the same file;
+  ring-outboard  the same, measured by tools/test_ring_outboard.py on the
+              .jms at rest: the sleeve's mouth top corner stands at the
+              shoulder corner, at least 6.75 units outboard of the midline
+              (v386 read 6.30 beside the collar; the bar is 6.75, since v387).
 
 The digest blanks the vertex lines that stand in one box, and nothing else: the
 right-thigh plug pass does not repeat point for point between runs (v372 and
@@ -556,7 +560,8 @@ def main(argv):
             tool = {"arm-seam": "tools/test_arm_seam.py",
                     "shoulder-socket": "tools/test_shoulder_socket.py",
                     "arm-bend": "tools/test_arm_bend.py",
-                    "pad-stays": "tools/test_pad_stays.py"}.get(
+                    "pad-stays": "tools/test_pad_stays.py",
+                    "ring-outboard": "tools/test_ring_outboard.py"}.get(
                         kind, "a Blender check")
             print("  NOTE  since %-5s %s - measured by %s"
                   % (lock["since"], lock["name"], tool))
