@@ -2,7 +2,7 @@
 """The posed arm bends at the elbow about the hinge its upper arm carries, and holds together.
 
 Usage:
-    python3 tools/test_arm_bend.py "<blend>" [--bar 2.5]
+    python3 tools/test_arm_bend.py "<blend>" [--bar 2.5] [--wedge-bar 6.0]
 
 Why this exists. The posed previews at 80 degrees of shoulder and 60 of elbow
 showed the forearms wrenched round at the elbow: the pose tools turned each
@@ -22,10 +22,17 @@ the shoulder checks measure):
     68.0, within 1.5): the lateral-axis turn read 9.3 and fails;
   * the sleeve holds: no edge of the body mesh stretches past the bar (v382
     reads x2.158), no edge stretches past x3.00 (torn), and no two points that
-    sit at one position at rest are drawn apart (seam split 0).
+    sit at one position at rest are drawn apart (seam split 0);
+  * since v389 the armpit cloth is measured apart from the rest. The sleeve's
+    inboard wall under the shoulder is held on the chest so the chest's armhole
+    ring is covered when the arm is out (tools/test_armpit_close.py); that wall
+    stretches with the lift. The armpit cloth is the edges with both ends on
+    arm points and at least one end sharing weight with spine1: the bar 2.5
+    and 0 torn above hold for every other edge, and the armpit cloth has its
+    own bar (the "armpit-bend" entry, 6.0) with 0 edges above it.
 
-The bar is the "bar" of the arm-bend entry in tools/locked-facts.json, so the
-lock and this check cannot drift apart.
+The bars are the "bar" of the arm-bend and armpit-bend entries in
+tools/locked-facts.json, so the lock and this check cannot drift apart.
 
 Exit 0 when both sides bend and the mesh holds, 1 when one does not, 2 on a
 setup error (no .blend, no armature or mesh, no lock, Blender failed to report).
@@ -45,11 +52,11 @@ ELBOW = 60.0
 BEND_TOLERANCE = 1.5
 
 
-def lock_bar():
+def lock_bar(kind="arm-bend"):
     with open(LOCKED, encoding="utf-8") as handle:
         document = json.load(handle)
     for lock in document.get("locks") or []:
-        if lock.get("kind") == "arm-bend":
+        if lock.get("kind") == kind:
             return lock["bar"], lock.get("since", "?")
     return None, None
 
@@ -61,6 +68,7 @@ def inside_blender(argv):
 
     args = dict(zip(argv[::2], argv[1::2]))
     blend = args["--blend"]
+    wedge_bar = float(args["--wedge-bar"])
     bpy.ops.wm.open_mainfile(filepath=blend)
     armature = next((item for item in bpy.data.objects
                      if item.type == "ARMATURE"), None)
@@ -104,15 +112,42 @@ def inside_blender(argv):
     posed = [evaluated.matrix_world @ vertex.co for vertex in drawn.vertices]
     evaluated.to_mesh_clear()
 
+    names = {group.index: group.name for group in body.vertex_groups}
+    on_arm = [False] * len(rest)
+    held_arm = [False] * len(rest)
+    for vertex in body.data.vertices:
+        arm = heavy = chest = False
+        for entry in vertex.groups:
+            bone = names.get(entry.group, "")
+            if bone.endswith((" upperarm", " forearm", " hand")):
+                if entry.weight > 1e-6:
+                    arm = True
+                if entry.weight >= 0.5:
+                    heavy = True
+            if bone == "bip01 spine1" and entry.weight >= 0.01:
+                chest = True
+        on_arm[vertex.index] = arm
+        held_arm[vertex.index] = heavy and chest
     worst = 0.0
     torn = 0
     over = 0
+    wedge_worst = 0.0
+    wedge_over = 0
+    wedge_torn = 0
     for edge in body.data.edges:
         a, b = edge.vertices
         was = (rest[a] - rest[b]).length
         if was < 0.2:
             continue
         ratio = (posed[a] - posed[b]).length / was
+        if on_arm[a] and on_arm[b] and (held_arm[a] or held_arm[b]):
+            if ratio > wedge_worst:
+                wedge_worst = ratio
+            if ratio > 3.0:
+                wedge_over += 1
+            if ratio > wedge_bar:
+                wedge_torn += 1
+            continue
         if ratio > worst:
             worst = ratio
         if ratio > 2.0:
@@ -136,15 +171,19 @@ def inside_blender(argv):
                 if apart > 1e-4:
                     split += 1
     print("ARM %d %.4f %d %d %.4f" % (over, worst, torn, split, widest))
+    print("WEDGE %.4f %d %d" % (wedge_worst, wedge_over, wedge_torn))
 
 
 def main(argv):
     blend = None
     bar = None
+    wedge_bar = None
     while argv:
         word = argv.pop(0)
         if word == "--bar":
             bar = float(argv.pop(0))
+        elif word == "--wedge-bar":
+            wedge_bar = float(argv.pop(0))
         elif not word.startswith("-") and blend is None:
             blend = word
         else:
@@ -157,6 +196,11 @@ def main(argv):
             return 2
     else:
         since = "command line"
+    if wedge_bar is None:
+        wedge_bar, _ = lock_bar("armpit-bend")
+        if wedge_bar is None:
+            sys.stderr.write("no armpit-bend lock in %s\n" % LOCKED)
+            return 2
     if not blend or not os.path.exists(blend):
         sys.stderr.write("no .blend at %r\n" % blend)
         return 2
@@ -167,10 +211,12 @@ def main(argv):
     environment["LD_LIBRARY_PATH"] = os.path.expanduser("~/libs/usr/lib/x86_64-linux-gnu")
     done = subprocess.run(
         [blender, "-b", "--factory-startup", "--python-exit-code", "1",
-         "--python", os.path.abspath(__file__), "--", "--blend", os.path.abspath(blend)],
+         "--python", os.path.abspath(__file__), "--", "--blend", os.path.abspath(blend),
+         "--wedge-bar", str(wedge_bar)],
         capture_output=True, text=True, env=environment)
     elbows = {}
     arm = None
+    wedge = None
     for line in done.stdout.splitlines():
         if line.startswith("ELBOW "):
             _, side, angle, rest_angle = line.split()
@@ -178,9 +224,12 @@ def main(argv):
         elif line.startswith("ARM "):
             _, over, worst, torn, split, widest = line.split()
             arm = (int(over), float(worst), int(torn), int(split), float(widest))
-    if len(elbows) != 2 or arm is None:
+        elif line.startswith("WEDGE "):
+            _, wedge_worst, wedge_over, wedge_torn = line.split()
+            wedge = (float(wedge_worst), int(wedge_over), int(wedge_torn))
+    if len(elbows) != 2 or arm is None or wedge is None:
         sys.stderr.write(done.stdout[-2000:] + done.stderr[-2000:])
-        sys.stderr.write("the blender run did not report both elbows and the arm\n")
+        sys.stderr.write("the blender run did not report both elbows, the arm and the armpit cloth\n")
         return 2
     problems = []
     for side in ("l", "r"):
@@ -190,19 +239,25 @@ def main(argv):
             problems.append("%s elbow reads %.2f, wanted %.2f" %
                             (side, angle, wanted))
     over, worst, torn, split, widest = arm
+    wedge_worst, wedge_over, wedge_torn = wedge
     if worst > bar:
-        problems.append("worst edge x%.3f is over the bar x%.2f" % (worst, bar))
+        problems.append("worst edge x%.3f (outside the armpit cloth) is over the bar x%.2f" % (worst, bar))
     if torn:
-        problems.append("%d torn edge(s)" % torn)
+        problems.append("%d torn edge(s) outside the armpit cloth" % torn)
+    if wedge_worst > wedge_bar:
+        problems.append("worst armpit cloth edge x%.3f is over the bar x%.2f" % (wedge_worst, wedge_bar))
+    if wedge_torn:
+        problems.append("%d armpit cloth edge(s) over x%.2f" % (wedge_torn, wedge_bar))
     if split:
         problems.append("%d seam split(s)" % split)
     passed = not problems
-    print("%s arm bend at %g/%g (locked since %s, bar x%.2f): elbows %.2f / %.2f "
-          "degrees (rest %.2f + %g of bend), worst edge x%.3f, %d edge(s) over "
-          "x2.00, %d torn, %d seam split(s), widest %.4f"
-          % ("PASS" if passed else "FAIL", SHOULDER, ELBOW, since, bar,
+    print("%s arm bend at %g/%g (locked since %s, bar x%.2f; armpit cloth bar x%.2f since v389): "
+          "elbows %.2f / %.2f degrees (rest %.2f + %g of bend), worst edge x%.3f, "
+          "%d edge(s) over x2.00, %d torn, %d seam split(s), widest %.4f; armpit cloth "
+          "x%.3f, %d edge(s) over x3.00, %d over the bar"
+          % ("PASS" if passed else "FAIL", SHOULDER, ELBOW, since, bar, wedge_bar,
              elbows["l"][0], elbows["r"][0], elbows["l"][1], ELBOW,
-             worst, over, torn, split, widest))
+             worst, over, torn, split, widest, wedge_worst, wedge_over, wedge_torn))
     for problem in problems:
         print("  " + problem)
     return 0 if passed else 1

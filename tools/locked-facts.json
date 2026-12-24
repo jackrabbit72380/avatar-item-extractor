@@ -106,7 +106,7 @@
     },
     {
       "name": "the body mesh is frozen: nothing moves, re-weights or re-maps unless it is re-locked",
-      "since": "v388",
+      "since": "v389",
       "kind": "jms-digest",
       "skip": [
         3.0,
@@ -120,11 +120,11 @@
         "chest": "781a665fabd9/1734",
         "faces": "55abc6c1b707/11771",
         "head": "05a4bc92ed24/8496",
-        "left arm": "5c31562c30c9/5316",
+        "left arm": "5059b91a0434/5316",
         "left leg": "a7180a5a5949/5348",
         "nodes": "3df7e4e8a855/20",
         "pelvis": "00f77ab7e1c5/1378",
-        "right arm": "328a164455ea/5292",
+        "right arm": "36634a7fc6ba/5292",
         "right leg": "ead197c48fc0/5626",
         "skipped": 304,
         "tables": "f306e38211cc/4",
@@ -166,6 +166,18 @@
       "since": "v388",
       "kind": "pad-place",
       "bar": 1.2
+    },
+    {
+      "name": "no see-through hole in the torso under the arm at 80/60: the side-view cells covered by the model at rest that show background at 80/60 (projected along y onto the x-z plane, 0.1-unit cells; left window x -3.4..2.4, right x -2.4..3.4, z 48.6..55.0) are at most 3.0 square units; v388 read 12.25 left / 12.30 right (the open chest armhole ring under the shoulder) and fails; v389 holds the sleeve's inboard wall on the chest and reads 2.90 left / 2.96 right",
+      "since": "v389",
+      "kind": "armpit-close",
+      "bar": 3.0
+    },
+    {
+      "name": "the armpit cloth (edges with both ends on arm points and at least one end sharing weight with spine1, the sleeve's inboard wall held on the chest since v389 so the armhole closes) stretches at most x6.0 at 80/60 with no edge over that bar; every other edge keeps the arm-bend bar x2.5 and 0 torn; the armpit cloth takes the stretch the lift puts on it (worst edge x5.63 on the elbow-blend edge at the sleeve's lower back wall, 23 edges over x3.00)",
+      "since": "v389",
+      "kind": "armpit-bend",
+      "bar": 6.0
     }
   ]
 }

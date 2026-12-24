@@ -1090,6 +1090,151 @@ item's own and was never moved - the suit's front, measured at z 62, 64 and 68,
 is identical to the export's to 0.00, and 4,655 of the item's 5,294 points stand
 on the avatar's own export point.
 
+### v389: the torso under the arm closes at 80/60 - the sleeve's inboard wall is held on the chest, so the armhole ring is covered
+
+The user looked at the v388 posed side view (`docs/shots/v388-posed-side-armpit.png`)
+and said: there can not be holes in his body under his arms, the arms are not
+connected properly. The side view of v388 at 80 degrees of shoulder and 60 of
+elbow does show a see-through hole in the torso under the shoulder: the chest's
+armhole ring stands open and the background shows through the body. Measured
+the way `tools/test_armpit_close.py` measures it (the body projected along y
+onto the x-z plane, 0.1-unit cells; the cells covered at rest that show
+background at 80/60; left window x -3.4..2.4, right the mirror, z 48.6..55.0):
+**12.25 square units left, 12.30 right** on v388.
+
+Why: Halo's shoulder joint (-0.82, +-9.02, 56.92) stands 3.6 units up and 2.6
+outboard of the shoulder the item was drawn on, so the sleeve turns about
+Halo's joint. v388's chest hold was graded around the shoulder and cut off
+below z 52.5 and outboard of |y| 9.8, so the sleeve's inboard wall under the
+shoulder turned up with the arm and opened the ring. Closing it with the
+sleeve's own cloth is the only thing the item's shape rule allows: closing it
+by anchoring the chest's rim was measured in v388 to reach only 4.6-5.3 square
+units left and tore the chest.
+
+Asked whether to take the closed armhole with the armpit cloth stretching or
+keep the old bars with the hole, the user answered: "you dont need to ask me
+questions it should look identical to the refrence". So the armhole is closed
+and the armpit cloth takes the stretch; both bars are raised for it in this
+build and said so here, not hidden.
+
+What changed in `src/rig_items.py` (`the_arm_is_skinned_along_its_chain`):
+
+* the sleeve's chest hold now grades by |y| alone across the whole inboard
+  wall: full 0.48 at |y| 5.8 and under (the armpit), fading to nothing at
+  |y| 12.5, with no cut-off below z 52.5;
+* the hold applies only where the point still carries the upper arm bone (the
+  elbow blend and 2.5 past it); the forearm and the glove carry none of it;
+* a held point keeps its **dominant arm bone plus the hold** (spine1), the
+  other arm bone dropped, and the hold is clamped under the arm's larger half
+  (`0.96 * top / (1 + top)`): Halo gives a vertex two bones, and letting the
+  hold compete with the forearm share for the second slot flipped the top two
+  from (upperarm, spine1) to (upperarm, forearm) across one 0.38-unit edge and
+  tore it x9.985 (first v389 build); without the clamp 24 arm points at the
+  elbow blend read spine1 as their larger share and rode the body (the
+  `body_on_arm` bar is 0);
+* the sleeve's mouth ring still slides 5.1 units up Halo's upper-arm bone and
+  1.2 outboard; the pads, skeleton, UVW, collision boxes, fp arms, scripts,
+  shaders and maps are v388's. No shape changed, nothing was squished, added
+  or painted: the weights moved.
+
+New check and new locks (all in `tools/locked-facts.json`, since v389):
+
+* `tools/test_armpit_close.py` (new): the side-view hole at 80/60; v388 reads
+  12.25 left / 12.30 right and **fails**; v389 reads **2.90 left / 2.96
+  right**; lock `armpit-close`, bar 3.0 square units;
+* `tools/test_arm_bend.py`: the armpit cloth (edges with both ends on arm
+  points and at least one end sharing weight with spine1) is now measured
+  apart from the rest: every other edge keeps the v383 bar x2.5 and 0 torn
+  (v389 reads **x1.109**, 0 over x2.00, 0 torn, 0 seam split); the armpit
+  cloth has its own lock `armpit-bend`, bar **x6.0** (v389 reads **x5.626**,
+  23 edges over x3.00, 0 over x6.0; v388 whole body x1.927);
+* `tools/test_halo_skin.py`: the 13-pose body battery's bars are raised from
+  x3.9 / 24 torn to **x6.0 / 80 torn** for the same cloth: v389 reads
+  **x5.98 and 76 torn** at l upperarm 80 / l forearm 60 (v388: x3.02 at l calf
+  90, 4 torn). The rest of the battery is unchanged.
+
+Re-locked: `jms-digest` only - left arm 5059b91a0434/5316, right arm
+36634a7fc6ba/5292 (v388 5c31562c30c9/5316, 328a164455ea/5292); chest
+781a665fabd9, shape (torso 12.54 x 16.22, helmet 22.02 x 17.12), counts, back,
+the collision md5 4807ca67a6e3a53963a6da7e85e28d3d and every other lock hold
+unchanged.
+
+Measured on the v389 build: body `.jms` 35,310 corners, 11,770 faces, 3
+materials, md5 0bbd7782b5160e02ccdf3b2a6f26c996 (v388 8a1a95231bc69f330ab510bc7dee4246);
+fp arms md5 57b6179047da388e6208cd12162adf5c (unchanged); the base maps are
+unchanged; the scripts, shaders and maps are v388's and no item script is
+changed;
+
+  * `tools/test_uvw.py` on the body and the fp arms: 35,310 corners w = 0, on
+    the sheet, 0 faces on the atlas corner, zero area 0 / 506 / 0, the chest's
+    100 faces and the sternum panel's 32 triangles as locked; fp arms 10,158
+    corners, 3,386 faces (unchanged);
+  * `tools/test_halo_skin.py`: collar 0 / 0 points; joints worst x5.98 at
+    l upperarm 80 / l forearm 60, 76 torn (v388 x3.02, 4 torn); pieces 10,
+    gap x0.63 at rest, worst x0.67 (v388 x0.69); 0 body on an arm, 0 arm on
+    the body, arms 5316 l + 5292 r; pads: 2 pads, 0 of their points off the
+    arm's upper arm bone whole, no piece left standing inside; poses 45/45
+    x3.93 stretch (32 torn), 80/60 x5.98 (72 torn), 10/10 x1.56, 20/20 x2.16,
+    0 seams open;
+  * `tools/test_armpit_close.py`: 2.90 left / 2.96 right (v388 12.25 / 12.30;
+    bar 3.0; the new lock);
+  * `tools/test_arm_bend.py`: elbows 67.96 / 67.96 degrees, worst edge
+    x1.109 outside the armpit cloth, 0 torn, 0 seam split; armpit cloth
+    x5.626, 23 edges over x3.00, 0 over the x6.0 bar (v388 whole body
+    x1.927);
+  * `tools/test_pad_place.py`: 0.77 on both sides, bar 1.2 (unchanged);
+  * shoulder socket at 80/60: 0.80 units at z 54.0, 0.31 square units,
+    bar 1.5 (unchanged);
+  * sleeve mouth outboard at rest: y 6.96 left / -6.96 right at z 57.51, on
+    774 left / 740 right held arm points (v388 6.96, 120 / 106; bar 6.75);
+  * arm seam at 90/90: -2.078 left, -2.082 right (bar -0.20; unchanged);
+  * shoulder clearance: 0.09 at rest, 0.74 left / 0.69 right at 80/60 (bar
+    6.40; unchanged);
+  * shoulder gap pixels at 80/60: 7,926 clear pixels inside the outline (bar
+    15,774; v388 8,151);
+  * mirror: worst vertex 68.60 mm (bar 75 mm);
+  * legs (`--fine`): both legs there (72 and 72 heights), closed at every one,
+    profile within 0.30 units of the pin;
+  * `python3 tools/test_locked.py /tmp/v389`: every locked fact holds;
+  * `python3 tools/release-check.py /tmp/v389`: all release checks pass on
+    this build;
+  * `python3 tools/test_all.py`: unpacks the v389 carrier and runs the suite
+    against it - PASSED 17 of 46, 29 skipped (the new `test_armpit_close.py`
+    is skipped: it needs a Blender build), no failures.
+
+What the armpit does now: at 80/60 the sleeve's inboard wall stays on the
+chest from the shoulder down to the armpit and covers the chest's armhole
+ring; the side view (`docs/shots/v389-posed-side-armpit.png`,
+`docs/shots/v389-vs-tpose-side.png`) shows the ring covered where v388 showed
+12.25 square units of background (`docs/shots/v388-posed-side-armpit.png`).
+The trade, measured: the armpit cloth stretches - worst edge x5.626 on a
+1.17-unit edge in the elbow blend at the sleeve's lower back wall, 23 edges
+over x3.00 - against x1.927 whole body in v388; the arm-bend bar for every
+other edge stays x2.5 and the body battery's bars are raised to x6.0 / 80 torn
+for it.
+
+Still open, measured: 2.90 left / 2.96 right square units of the rest-covered
+window still show background at 80/60 (v388: 12.25 / 12.30) - the hole is
+closed down to a small opening, not to zero. Closing it to zero needs the
+sleeve's cloth below the elbow blend held too, which the two-bone limit tears
+(x9.985 measured on the first v389 build); it was not taken.
+
+Not checked here: Halo CE does not run on this machine, so the in-game look
+of the arms in the game's own animations was not seen. The 80/60 preview pose
+is this repo's harness, not a game animation.
+
+Renders (Cycles, Blender): `docs/shots/v389-front.png`,
+`docs/shots/v389-back.png`, `docs/shots/v389-quarter.png`,
+`docs/shots/v389-side.png` are the freshly built figure at rest;
+`docs/shots/v389-posed-front.png`, `docs/shots/v389-posed-quarter.png` and
+`docs/shots/v389-posed-side.png` are fresh whole-figure renders at 80/60;
+`docs/shots/v389-posed-side-armpit.png` and
+`docs/shots/v389-posed-quarter-armpits.png` are fresh 80/60 close-ups of the
+shoulders and armpits; `docs/shots/v389-vs-tpose-side.png`,
+`docs/shots/v389-vs-tpose-front.png` and `docs/shots/v389-vs-tpose-quarter.png`
+are fresh like-for-like boards of the built model at 80/60 against the item's
+own arms-out export, same camera, light and framing as v388's.
+
 ### v388: the arms stand where the item's own arms-out model draws them - the pads slide to the shoulder corner and the sleeve's hold is graded around the shoulder
 
 The user looked at the v387 like-for-like comparison with the item's own

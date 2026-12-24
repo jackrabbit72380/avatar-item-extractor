@@ -42,7 +42,14 @@ and exits non-zero if any fails:
     tools/test_arm_bend.py         the posed arm bends 60 degrees at the elbow
                                    about the hinge its upper arm carries and the
                                    sleeve stays whole (v383 lock: bends 68 from
-                                   8, worst edge x2.5)
+                                   8, worst edge x2.5 outside the armpit cloth;
+                                   since v389 the armpit cloth has its own bar
+                                   x6.0, the armpit-bend lock)
+    tools/test_armpit_close.py     no see-through hole in the torso under the
+                                   arm at 80/60: the side-view cells that were
+                                   covered at rest and show background at 80/60
+                                   (v388 12.25 square units on the left; v389
+                                   lock: at most 3.0, the armpit-close lock)
     tools/test_pad_stays.py        the shoulder pads ride the chest bone
                                    bip01 spine1 whole and do not travel when the
                                    arm is raised (v384 lock: bar 0.5 units)
@@ -180,6 +187,13 @@ def main(argv):
     # The bar is in tools/locked-facts.json.
     steps.append(("the posed arm bend at 80/60",
                   [sys.executable, os.path.join(HERE, "test_arm_bend.py"),
+                   blend]))
+    # The hole the user saw in the side view at 80/60: v388's chest armhole
+    # ring stood open with 12.25 square units of background showing through
+    # the torso under the shoulder; v389 holds the sleeve's inboard wall on the
+    # chest and closes it. The bar is in tools/locked-facts.json.
+    steps.append(("the armpit closes at 80/60",
+                  [sys.executable, os.path.join(HERE, "test_armpit_close.py"),
                    blend]))
     # The pads stay on the shoulder: every pad corner on the chest bone whole,
     # and none of it travels when the arm is raised (v383 carried the pads on

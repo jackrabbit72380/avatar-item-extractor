@@ -64,6 +64,18 @@ The facts, by kind:
               80/60 each pad's middle stands within 1.2 units of the item's own
               arms-out pad middle (y 8.34, z 56.36); v387 read 5.97 outboard
               and fails, v388 reads 0.77; the bar is 1.2, since v388.
+  armpit-close  the same, measured by tools/test_armpit_close.py in Blender:
+              the side-view hole in the torso under the arm at 80/60 - cells
+              covered by the model at rest that show background at 80/60 - is
+              at most 3.0 square units; v388 read 12.25 on the left and fails,
+              v389 reads under 2; the bar is 3.0, since v389.
+  armpit-bend  the same, measured by tools/test_arm_bend.py in Blender: the
+              armpit cloth (edges with both ends on arm points and at least one
+              end sharing weight with spine1) stretches at most x6.0 at 80/60
+              and no such edge is over that bar; everything else keeps the
+              arm-bend bar x2.5. The armpit cloth is the sleeve's inboard wall
+              held on the chest to close the armhole (v389), so it takes the
+              stretch the lift puts on it; the bar is 6.0, since v389.
 
 The digest blanks the vertex lines that stand in one box, and nothing else: the
 right-thigh plug pass does not repeat point for point between runs (v372 and

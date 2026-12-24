@@ -99,21 +99,26 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "388"
-BUILD = ("the arms stand where the item's own arms-out (T-pose) model draws them "
-         "at 80/60: each shoulder pad rides its upper arm whole and is slid "
-         "rigidly from the item's arms-down place to the shoulder corner beside "
-         "the collar (1.4 units inboard, 5.1 up; at 80/60 its middle lands at "
-         "y 9.00, z 55.98 against the item's own T-pose pad middle y 8.34, "
-         "z 56.36, where v387 stood at y 14.3, z 56.5 with the sleeve drawn out "
-         "under it as a flat wing), and the sleeve's chest hold is graded around "
-         "the shoulder instead of by distance down the bone: full where the "
-         "sleeve meets the chest (inboard, |y| at or under 7.2, above z 55.0), "
-         "fading to nothing outboard (|y| 9.8) and below the shoulder (z 52.5), "
-         "capped at 0.48 so the ring keeps its arm bone as its larger share; the "
-         "sleeve's mouth ring still slides 5.1 units up Halo's upper-arm bone "
-         "and 1.2 outboard; every other pass, weight, UVW, skeleton, fp arm, "
-         "script, shader and map is v387's")
+VERSION = "389"
+BUILD = (
+    "the sleeve's inboard wall under the shoulder is held on the "
+    "chest, so the chest's armhole ring is covered when the arm "
+    "is out 80 degrees: the sleeve's chest hold is graded across "
+    "the whole wall by |y| alone, full 0.48 inboard (|y| 5.8 and "
+    "under, the armpit) fading to nothing at |y| 12.5, and no "
+    "longer cut off below z 52.5, and a held point keeps its "
+    "dominant arm bone plus the hold (the other arm bone dropped; "
+    "the hold is never the larger share, so no arm point rides "
+    "the body); at 80/60 the side-view hole in the torso under "
+    "the arm, 12.25 square units in v388, closes to 2.90 left / "
+    "2.96 right (test_armpit_close, bar 3.0); the armpit cloth "
+    "stretches up to x5.63 (its own lock, armpit-bend, bar 6.0) "
+    "while the rest of the posed arm reads x1.109 against the "
+    "x2.5 bar, and the body battery's bars are raised to x6.0 and "
+    "80 torn for that cloth (v388: x3.02, 4 torn); the sleeve's "
+    "mouth ring still slides 5.1 units up Halo's upper-arm bone "
+    "and 1.2 outboard; the pads, skeleton, UVW, collision boxes, "
+    "fp arms, scripts, shaders and maps are v388's")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -4058,9 +4063,12 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
       by a little - which is exactly what the sliver edges in this sleeve need.
       Cloth that stretches smoothly is cloth; a cliff of weight on one edge is a
       tear, whatever the numbers say. The share of spine1 at the shoulder is a
-      function of position too - graded around the shoulder, full where the
-      sleeve meets the chest and nothing outboard or below it - so the sleeve
-      turns with the arm while its inboard wall stays on the chest.
+      function of position too - graded across the sleeve's inboard wall, full
+      at the armpit and nothing outboard - so the sleeve turns with the arm
+      while its inboard wall under the shoulder stays on the chest and
+      covers the chest's armhole ring when the arm is out. A point whose
+      arm bones are split (the elbow blend) keeps its arm bones even if
+      that leaves the hold out: no body point may outweigh the arm.
 
     * A shoulder pad is not skinned along the chain: every point of it is put
       on its own arm's upper arm bone whole at full weight, so the plate turns
@@ -4178,11 +4186,13 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
     # user saw as squished shoulders and arms not connected to the body.
     # Sharing the fold with it bent the plate (measured on v371: the pad read
     # as a crumpled lump at 80 degrees).
+    # v389: the hold grades by |y| alone across the whole inboard wall, from
+    # the armpit (|y| 5.8, full) out to |y| 12.5, with no cut-off below
+    # z 52.5: the wall below the shoulder was the uncovered half of the
+    # armhole and left a see-through hole 12.25 square units at 80/60.
     SOCKET_HOLD = 0.48
-    SOCKET_IN = 7.2
-    SOCKET_OUT = 9.8
-    SOCKET_LOW = 52.5
-    SOCKET_HIGH = 55.0
+    SOCKET_IN = 5.8
+    SOCKET_OUT = 12.5
     pads = set(object_data.get("pad_points") or ())
     chest_bone = "bip01 spine1" if "bip01 spine1" in truth else None
     pad_count = 0
@@ -4207,14 +4217,27 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
             weight = start * finish
             if weight > 1e-4:
                 held[bone] = weight
-        if "bip01 spine1" in truth:
-            hold = SOCKET_HOLD * (1.0 - smooth(abs(point.y), SOCKET_IN, SOCKET_OUT)) \
-                * smooth(point.z, SOCKET_LOW, SOCKET_HIGH)
+        kept = sorted(held.items(), key=lambda pair: -pair[1])[:2]
+        # v389: the hold is the armpit wall's alone: only where the point still
+        # carries the upper arm bone (at most 2.5 past the elbow, the elbow
+        # blend and a little beyond). The forearm below and the glove carry
+        # none of it. The hold keeps the point's DOMINANT arm bone and takes
+        # the second slot itself (spine1), dropping the other arm bone: Halo
+        # gives a vertex two bones, and letting the hold compete with the
+        # forearm share for the second slot flipped the top two from
+        # (upperarm, spine1) to (upperarm, forearm) across one 0.38-unit edge
+        # and tore it x9.985 (first v389 build).
+        if "bip01 spine1" in truth and chain[0][0] in held:
+            hold = SOCKET_HOLD * (1.0 - smooth(abs(point.y), SOCKET_IN, SOCKET_OUT))
             if hold > 1e-3:
-                for bone in held:
-                    held[bone] *= 1.0 - hold
-                held["bip01 spine1"] = held.get("bip01 spine1", 0.0) + hold
-        return sorted(held.items(), key=lambda pair: -pair[1])[:2]
+                top = sorted(held.items(), key=lambda pair: -pair[1])[0]
+                # The hold may never be the larger share: in the elbow blend
+                # the arm's own share is split, and a hold bigger than the
+                # larger half put 24 arm points on the body (test_halo_skin
+                # bar 0) on the first build with this rule.
+                hold = min(hold, 0.96 * top[1] / (1.0 + top[1]))
+                kept = [(top[0], top[1] * (1.0 - hold)), ("bip01 spine1", hold)]
+        return kept
 
     def apply_shares(index, kept):
         size = sum(weight for _, weight in kept)
