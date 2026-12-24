@@ -99,13 +99,14 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "385"
-BUILD = ("the model keeps its own shape: the back plate and the helmet's "
-         "rear are no longer squished (v378, v381); the whole model is set "
-         "1.70 units forward instead, one rigid shift along x, so a weapon "
-         "stowed on the back from the spine1 node clears the back - every "
-         "edge keeps its length; the weights, UVW, skeleton, fp arms, "
-         "scripts, shaders and maps are v384's")
+VERSION = "386"
+BUILD = ("the shoulder pads are back at the item's own place on the arms: every "
+         "pad point rides its own upper arm whole at weight 1.0 and turns with "
+         "the arm about Halo's shoulder joint, capping it when the arm is out; "
+         "v384 and v385 carried the pads on the chest bone 2.4 units higher, "
+         "where the user saw squished shoulders and arms detached from the body; "
+         "the sleeve, its socket slides and fold, every weight outside the pads, "
+         "the UVW, skeleton, fp arms, scripts, shaders and maps are v385's")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -3319,13 +3320,13 @@ def pads_are_carried_by_the_arm(object_data, points, spans, when):
     every point of a closed plate leaves the engine nothing to blend, so no
     pose can bend, shear or twist a pad.
 
-    That is not the bone the pad ships on. The weights that ship are made at
+    That is also the bone the pad ships on. The weights that ship are made at
     the end, after the body is stood, by the arm's own skinning pass
-    (the_arm_is_skinned_along_its_chain): every pad point is put on the chest
-    bone, bip01 spine1, whole at full weight, and stays on the shoulder while
-    the arm turns under it. A pad carried by the upper arm in the shipped
-    weights swung up beside the neck at 80 degrees of shoulder and left the
-    shoulder bare - the user saw the arms come away from the torso there.
+    (the_arm_is_skinned_along_its_chain): every pad point stays on that same
+    upper arm bone whole at full weight, at the place the item drew it, so the
+    plate turns with the arm about Halo's shoulder joint. v384 and v385 put
+    the pads on the chest bone 2.4 units higher instead; the user saw squished
+    shoulders and the arms not connected to the body, and v386 undoes both.
 
     What this rules out at the stand is the half-and-half case: a pad whose
     points straddle the clavicle and the upper arm, or a pad blended between
@@ -3793,8 +3794,9 @@ def the_seam_folds_at_the_shoulder(object_data, points, spans, when):
 # from the joint at the bone's head (-0.82, +-9.02, 56.92) and the pad's middle
 # 4.8, because the reference's skeleton has its own shoulder 5.5 units lower
 # and narrower than Halo's. The lift is whole for the first ARM_HANG_FULL units
-# down the bone (the sleeve's mouth and the pad) and fades to nothing at the
-# elbow, so the forearm, the glove and the body keep the reference's places.
+# down the bone (the sleeve's mouth) and fades to nothing at the
+# elbow, so the forearm, the glove, the pad and the body keep the reference's
+# places.
 ARM_HANG_LIFT = 2.4
 ARM_HANG_FULL = 4.0
 # The mouth ring itself stands 3.8 to 4.9 units down the bone in the reference,
@@ -3834,23 +3836,27 @@ def the_arm_hangs_on_halo_joints(object_data, armature, authored=None):
     drawn on the avatar's own skeleton, whose shoulder is lower and narrower,
     so the sleeve's mouth ring stands 2.4 units down the bone from Halo's joint
     and the pad's middle 4.8. A ring 2.4 units below the pivot swings clear of
-    the chest when the arm lifts: at 90 degrees of shoulder the pad stood 4.9
-    units from the torso and the plate shell's shoulder opening showed as a
-    dark hole in the front view.
+    the chest when the arm lifts: at 90 degrees of shoulder the sleeve stood
+    4.9 units from the torso and the plate shell's shoulder opening showed as
+    a dark hole in the front view.
 
-    So the shoulder end of each arm slides up its own bone onto the joint: the
-    sleeve's mouth ring lands on the joint and wraps it at every angle, and
-    the pad rides the bone whole - one displacement for all of a pad's points,
-    taken at its own middle, so no plate changes shape. The slide is whole for
-    the first ARM_HANG_FULL units down the bone and fades to nothing at the
-    elbow. The mouth ring itself (3.8 to 4.9 units down) then takes a further
+    So the sleeve's mouth ring slides up its own bone onto the joint: it lands
+    on the joint and wraps it at every angle. The slide is whole for the first
+    ARM_HANG_FULL units down the bone and fades to nothing at the elbow. The
+    mouth ring itself (3.8 to 4.9 units down) then takes a further
     ARM_HANG_COLLAR up the bone, fading out by ARM_HANG_COLLAR_FADE, so its
     inboard rim overlaps the chest's shoulder edge at 90 degrees of shoulder
-    as well as at rest. Measured on the built mesh: 81 sleeve points and one
-    pad (99/107 points) per side move; the mouth ring lands on the joint and
-    the pad rides it. The same ring then telescopes ARM_HANG_YOKE further up
-    and ARM_HANG_YOKE_OUT outboard, so at 80 degrees of shoulder the held rim
-    still covers the chest's shoulder edge (see the constants above).
+    as well as at rest. Measured on the built mesh: 81 sleeve points per side
+    move; the mouth ring lands on the joint. The same ring then telescopes
+    ARM_HANG_YOKE further up and ARM_HANG_YOKE_OUT outboard, so at 80 degrees
+    of shoulder the held rim still covers the chest's shoulder edge (see the
+    constants above).
+
+    The pad is not slid. v372 to v385 lifted it 2.4 units with the ring, which
+    stood the pauldron on the shoulder top above the arm - the user saw that
+    as squished shoulders. It stays at the place the item drew it, on the arm,
+    and turns with the arm about the joint: at 80 degrees it caps the shoulder
+    from above, as the item's own arms-down export draws it.
 
     ``authored`` is the shape audit's list of where each point is meant to
     stand; the moved points are written there too, so the audit measures the
@@ -3889,23 +3895,9 @@ def the_arm_hangs_on_halo_joints(object_data, armature, authored=None):
         axis = span / length          # down Halo's upper-arm bone, to the elbow
         arm = ["bip01 %s %s" % (side, part)
                for part in ("upperarm", "forearm", "hand")]
-        # A pad is one plate strapped over the joint: the whole pad takes one
-        # displacement, taken at its own middle, so it slides rigidly and its
-        # pieces stay where they stand on each other.
-        side_pads = [index for index in sorted(pads)
-                     if (world @ mesh.vertices[index].co).y * sign > 0.0]
-        if side_pads:
-            middle = sum((world @ mesh.vertices[index].co
-                          for index in side_pads), Vector()) / len(side_pads)
-            along = (middle - joint).dot(axis)
-            local = back @ (-axis * (ARM_HANG_LIFT *
-                                      (1.0 - smooth(along, ARM_HANG_FULL, length))))
-            for index in side_pads:
-                mesh.vertices[index].co = mesh.vertices[index].co + local
-                if authored is not None and index < len(authored):
-                    authored[index] = tuple(a + b for a, b in
-                                            zip(authored[index], local))
-            moved += len(side_pads)
+        # The pad is left where the item drew it: it rides the upper arm
+        # whole (the_arm_is_skinned_along_its_chain), so it turns about this
+        # same joint with the arm and caps the shoulder at every angle.
         for vertex in mesh.vertices:
             index = vertex.index
             if index in pads or not vertex.groups:
@@ -3963,10 +3955,11 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
       tear, whatever the numbers say.
 
     * A shoulder pad is not skinned along the chain: every point of it is put
-      on the chest bone, bip01 spine1, whole at full weight, so it stays on the
-      shoulder and caps the joint while the arm turns under it. A pad carried
-      by the upper arm swung up beside the neck at 80 degrees of shoulder and
-      left the shoulder bare.
+      on its own arm's upper arm bone whole at full weight, so the plate turns
+      with the arm about Halo's shoulder joint and caps the shoulder when the
+      arm is out, as the item's own arms-down export draws it. Held on the
+      chest bone while the arm lifts (v384, v385), or split between the arm
+      and the chest, it is a pauldron left standing behind the raised arm.
 
     Nothing outside an arm's own pieces is touched, so the chest plate cannot
     deform and the legs, head and straps keep what they had.
@@ -4052,14 +4045,14 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
     # its larger share (tools/test_halo_skin.py reads 0 arm points on the body
     # with it: at 0.60 the ring read spine1 0.58 and the gate counted 44).
     #
-    # The pauldron is not folded and not blended: it is one closed plate that
-    # caps the shoulder from the chest, and every point of it is put on the
-    # chest bone, bip01 spine1, whole at full weight. Carried by the upper arm
-    # (the stand above carried it there) it swung up beside the neck at 80
-    # degrees of shoulder and left the shoulder bare, which the user saw as
-    # arms detached at the shoulder; on the chest it stays capping the joint
-    # while the sleeve turns under it. Sharing the fold with it bent the plate
-    # (measured on v371: the pad read as a crumpled lump at 80 degrees).
+    # The pauldron is not folded and not blended: it is one closed plate on
+    # the arm, and every point of it is put on the arm's own upper arm bone
+    # whole at full weight, so it turns with the arm about the shoulder joint.
+    # Held on the chest bone at the lifted place (v384, v385) it stood 2.4
+    # units above the arms-down place with the arm turning under it, which the
+    # user saw as squished shoulders and arms not connected to the body.
+    # Sharing the fold with it bent the plate (measured on v371: the pad read
+    # as a crumpled lump at 80 degrees).
     SOCKET_HOLD = 0.48
     SOCKET_START = 2.0
     SOCKET_SPAN = 5.5
@@ -4070,7 +4063,7 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
     def shares(index, chain):
         """The blend one point earns from where it lies along the chain."""
         if index in pads:
-            return [(chest_bone or chain[0][0], 1.0)]
+            return [(chain[0][0], 1.0)]
         spans = []
         total = 0.0
         for name, head, tail in chain:
@@ -4312,9 +4305,9 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
         "0.09 clear of the chest (%s)"
         % (object_data.name, skinned, len(taken), agreed, changed, nudged, when))
     if pad_count:
-        log("%s: %d point(s) of the shoulder pads ride the chest bone %s whole, "
-            "at full weight, and stay on the shoulder while the arm turns "
-            "under them (%s)" % (object_data.name, pad_count, chest_bone, when))
+        log("%s: %d point(s) of the shoulder pads ride their arm's own upper "
+            "arm bone whole, at full weight, and turn with the arm about the "
+            "shoulder joint (%s)" % (object_data.name, pad_count, when))
     return skinned
 
 
@@ -11617,16 +11610,15 @@ def shader_gaps(object_data, most=48):
 
 
 def pads_stay_on_the_shoulder_in_jms(path, armature, object_data=None):
-    """Keep every shoulder pad on the chest bone in the exported .jms.
+    """Keep every shoulder pad on its own upper arm whole in the exported .jms.
 
     The pad is found the way the skin gate finds one - by where it stands, not
     by the bone it already rides - because the Blender mesh and the exported
     triangle list do not always agree about which faces join a pad to the
-    chest. A pad that the blend hands to the chest and the triangles here draw
-    on an arm rides the arm in game, and a pad on the upper arm swings up
-    beside the neck at 80 degrees of shoulder. The skin pass has already put
-    every pad on bip01 spine1 at full weight; this is the same rule said once
-    more on the file the game reads, the only place that matters.
+    chest. The skin pass has already put every pad on bip01 l/r upperarm at
+    full weight, one bone whole, so the plate turns with the arm about Halo's
+    shoulder joint and caps it when the arm is out; this is the same rule said
+    once more on the file the game reads, the only place that matters.
     """
     try:
         with open(path, "r", encoding="latin-1") as handle:
@@ -11726,10 +11718,10 @@ def pads_stay_on_the_shoulder_in_jms(path, armature, object_data=None):
         if (side not in joints or math.dist(middle, joints[side]) > 9.0
                 or middle[2] > joints[side][2]):
             continue
-        node = chest_node
-        # A pad already on the chest bone for most of its corners - the skin
+        node = arm_nodes[side] if side in arm_nodes else chest_node
+        # A pad already on its own arm bone for most of its corners - the skin
         # pass's own rule - is left alone; what is left here is a pad the
-        # exported triangles hand to an arm.
+        # exported triangles hand to another bone.
         riding = 0
         for index in members:
             field = lines[spots[index]].split("\t")
@@ -11745,9 +11737,9 @@ def pads_stay_on_the_shoulder_in_jms(path, armature, object_data=None):
             for index, vertex in enumerate(object_data.data.vertices):
                 tree.insert(object_data.matrix_world @ vertex.co, index)
             tree.balance()
-            group = object_data.vertex_groups.get("bip01 spine1")
+            group = object_data.vertex_groups.get("bip01 %s upperarm" % side)
             if group is None:
-                group = object_data.vertex_groups.new(name="bip01 spine1")
+                group = object_data.vertex_groups.new(name="bip01 %s upperarm" % side)
             for index in members:
                 _co, at, distance = tree.find(Vector(points[index]))
                 if distance > 0.002:
@@ -13150,9 +13142,9 @@ def export_jms(object_data, armature, path, arms=False, two_weights=True):
     if biped:
         hung = pads_stay_on_the_shoulder_in_jms(path, armature, object_data)
         if hung:
-            log("%s: %d point(s) of shoulder pads stood on the chest bone in the "
-                ".jms and the .blend - a pad the skin pass put on the shoulder "
-                "but the exported triangles handed to an arm"
+            log("%s: %d point(s) of shoulder pads stood on their own upper arm "
+                "whole in the .jms and the .blend - a pad the skin pass put on "
+                "the arm but the exported triangles handed to another bone"
                 % (os.path.basename(path), hung))
     errors, notes, stats = check_jms(path)
     if errors:
@@ -15141,9 +15133,10 @@ def main():
             if hung:
                 record["hang"] = ("%d shoulder point(s) hung on Halo's own "
                                   "shoulder joint" % hung)
-                log("%s: %d point(s) of the sleeve's mouth and its pad hang on "
-                    "Halo's shoulder joint - the ring wraps the pivot the game "
-                    "turns the arm about" % (merged.name, hung))
+                log("%s: %d point(s) of the sleeve's mouth hang on Halo's "
+                    "shoulder joint - the ring wraps the pivot the game turns "
+                    "the arm about; the pad stays at the item's own place on "
+                    "the arm and turns with it" % (merged.name, hung))
             if body:
                 folded = the_suit_folds_at_halo_joints(merged, armature)
                 if folded:

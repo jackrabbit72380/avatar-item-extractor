@@ -1,31 +1,32 @@
 #!/usr/bin/env python3
-"""Do the shoulder pads stay on the shoulder when the arm is raised?
+"""Does every shoulder pad ride its own arm whole, on the upper arm bone?
 
 Usage:
-    python3 tools/test_pad_stays.py "<path>/... superhigh.jms" [--bar 0.5]
+    python3 tools/test_pad_stays.py "<path>/... superhigh.jms" [--bar 0]
 
-Why this exists. At 80 degrees of shoulder the posed previews of v383 showed
-the shoulder pads swung up beside the neck as loose plates, the chest's
-shoulder edge bare under them, and the arms read as detached at the shoulder.
-The pad was riding the upper arm (v371 to v383). A pauldron caps the shoulder
-from the chest and the arm turns under it: every pad point must ride the chest
-bone, bip01 spine1, whole at weight 1.0, and must not move when the arm is
-posed.
+Why this exists. The item's own arms-down export draws the pauldrons on the
+upper arms: when the arm lifts they turn with it and cap the shoulder, which is
+what the item's own file does with the arms out. v384 and v385 held every pad
+on the chest bone bip01 spine1 instead, 2.4 units higher than the item drew
+them, so the arm turned under the pad; the user looked at that and saw squished
+shoulders and the arms not connected to the body. v386 puts the pads back at
+the item's own place on the arms, and this check guards that.
 
 A pad is found the way tools/test_halo_skin.py finds one - by where it stands
 (100..1200 corners, at most 18 units across, middle within 9 units of an
 upper-arm joint and at or below the joint's head), never by its weights.
 
-Measured on the v383 build at 80 degrees of shoulder / 60 of elbow: every pad
-corner rides l upperarm / r upperarm at weight 1.0 and the worst corner
-travels 8.794 units from its rest place (bar 0.50). On the v384 build every
-pad corner rides bip01 spine1 at 1.0, 0 corners take another bone, and the
-worst corner travels 0.000 units.
+Measured on the v385 build at 80 degrees of shoulder / 60 of elbow: every pad
+corner rides bip01 spine1 at 1.0 and 0 corners ride an upper arm - FAIL. On
+the v386 build every pad corner of both pads rides its own upper arm bone whole
+at weight 1.0, 0 corners take another bone, and the worst corner travels
+8.546 units from its rest place with the arm.
 
-The bar is the "bar" of the pad-stays entry in tools/locked-facts.json, so the
-lock and this check cannot drift apart.
+The bar is the "bar" of the pad-stays entry in tools/locked-facts.json - the
+number of pad corners allowed on any bone other than the arm's own upper arm -
+so the lock and this check cannot drift apart.
 
-Exit 0 when every pad stays on the chest bone whole and within the bar, 1 when
+Exit 0 when every pad rides its own upper arm whole and within the bar, 1 when
 one does not, 2 on a setup error (no file, no lock, no pad found).
 """
 
@@ -70,8 +71,8 @@ def measure(path):
 
     joints = {name.split()[1]: worlds[index][1]
               for index, name in enumerate(names) if name.endswith("upperarm")}
-    chest = next((index for index, name in enumerate(names)
-                  if name.endswith("spine1")), None)
+    arm_bone = {name.split()[1]: index
+                for index, name in enumerate(names) if name.endswith("upperarm")}
     pads = []
     for key, members in pieces.items():
         if (not skin.PAD_POINTS[0] <= len(members) <= skin.PAD_POINTS[1]
@@ -87,11 +88,12 @@ def measure(path):
     if not joints or not pads:
         return None
 
-    def whole_chest(index):
+    def whole_arm(index, side):
         ride = weights[index]
-        other = [node for node, share in ride.items()
-                 if node != chest and share > 0.0005]
-        return chest is not None and ride.get(chest, 0.0) >= 0.9995 and not other
+        node = arm_bone.get(side)
+        other = [bone for bone, share in ride.items()
+                 if bone != node and share > 0.0005]
+        return node is not None and ride.get(node, 0.0) >= 0.9995 and not other
 
     landed = skin.moved_points(names, first, sib, turns, spots, points, weights,
                                SHOULDER, ELBOW)
@@ -100,12 +102,19 @@ def measure(path):
     travel_at = None
     for key, members, side in pads:
         for index in members:
-            if not whole_chest(index):
+            if not whole_arm(index, side):
                 strays += 1
             apart = math.dist(landed[index], points[index])
             if apart > travel:
                 travel, travel_at = apart, (side, index)
-    return (travel, travel_at, strays, len(pads), sum(len(m) for _k, m, _s in pads))
+    missing = []
+    for side in sorted(joints):
+        if side not in arm_bone:
+            missing.append("no upper arm bone for the %s side" % side)
+        if not any(pad[2] == side for pad in pads):
+            missing.append("no shoulder pad on the %s side" % side)
+    return (travel, travel_at, strays, len(pads),
+            sum(len(m) for _k, m, _s in pads), missing)
 
 
 def main(argv):
@@ -120,7 +129,7 @@ def main(argv):
             path = word
         else:
             sys.stderr.write("usage: test_pad_stays.py <model superhigh.jms> "
-                             "[--bar 0.5]\n")
+                             "[--bar 0]\n")
             return 2
     if path is None or not os.path.exists(path):
         sys.stderr.write("no .jms at %r\n" % path)
@@ -137,14 +146,18 @@ def main(argv):
         sys.stderr.write("no shoulder pad found in %s - the check tested "
                          "nothing\n" % path)
         return 2
-    travel, travel_at, strays, pad_count, corners = found
-    ok = strays == 0 and travel <= bar
-    print("%s pad stays (locked since %s, bar %.2f): %d pad(s), %d corner(s); "
-          "%d corner(s) do not ride bip01 spine1 whole at weight 1.0; "
-          "worst travel at 80/60 %.3f unit(s)%s"
-          % ("PASS" if ok else "FAIL", since, bar, pad_count, corners, strays,
-             travel,
-             " (%s side) on the upper arm" % travel_at[0] if travel_at else ""))
+    travel, travel_at, strays, pad_count, corners, missing = found
+    ok = strays <= bar and not missing
+    detail = ("%d pad(s), %d corner(s); %d corner(s) do not ride their own "
+              "upper arm bone whole at weight 1.0; worst travel at 80/60 %.3f "
+              "unit(s)%s"
+              % (pad_count, corners, strays, travel,
+                 " (%s side) on the upper arm" % travel_at[0]
+                 if travel_at else ""))
+    if missing:
+        detail += "; " + "; ".join(missing)
+    print("%s pad stays (locked since %s, bar %.2f): %s"
+          % ("PASS" if ok else "FAIL", since, bar, detail))
     return 0 if ok else 1
 
 

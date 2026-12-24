@@ -27,11 +27,11 @@
       "value": "7bb4480ff8621d3b874b4149885d2267"
     },
     {
-      "name": "the collision model is the pinned v385 file (every point of the model is set 1.709 units forward, so 13 of the 16 boxes move +1.709 on both x faces and every box's front face moves +1.709; the three back faces that followed the squished back and helmet follow the model's own points again: the spine box's back face moves from x -5.281 to -5.115, the spine1 box's from -5.408 to -5.478, the head box's from -5.404 to -9.810; 0.7% of the points stand outside every box)",
-      "since": "v385",
+      "name": "the collision model is the pinned v386 file (the shoulder pads' boxes are back on the arms: the spine1 box gives up the pads' width, its side faces move from y -10.962 and 10.962 to -7.080 and 6.807, the upper-arm boxes take the pads and their top again - left y 5.925..12.129 z 45.026..50.578 to y 6.832..12.129 z 45.026..55.084, right y -12.129..-6.718 to -12.129..-7.105 with the same top; the spine box's side faces move from y -6.693 and 5.900 to -6.949 and 6.807 and its top from 50.578 to 50.528; the spine1 box's floor and top move from 50.603 and 56.910 to 50.553 and 55.084; the head box's floor moves from 56.935 to 55.109; every point of the model is still set 1.709 units forward and every box with it, 0.6% of the points stand outside every box)",
+      "since": "v386",
       "kind": "file-md5",
       "suffix": "collision.jms",
-      "value": "8c42feefe55296bbdb30350a092ec399"
+      "value": "4926b7cd21e0111e258a6cb793b73f9f"
     },
     {
       "name": "the chest front keeps the container's own plate and inset paint and the sternum panel upright on the sheet's own shield patch",
@@ -94,19 +94,19 @@
       }
     },
     {
-      "name": "the model keeps its own shape: the torso is 12.54 units deep and 21.82 wide, the helmet 22.02 deep and 17.12 wide - no squish (v378 squished the back plate along x, v381 squished the helmet's rear: v384 read torso depth 10.77 and helmet depth 15.91 and fails this lock; v385 reads the model's own numbers again and passes)",
-      "since": "v385",
+      "name": "the model keeps its own shape: the torso is 12.54 units deep and 16.22 wide (the chest plate's own edge, 2 x 8.111; the shoulder pads rode spine1 in v384 and v385 and made it 21.82 wide), the helmet 22.02 deep and 17.12 wide - no squish (v378 squished the back plate along x, v381 squished the helmet's rear: v384 read torso depth 10.77 and helmet depth 15.91 and fails; v386 reads the model's own numbers)",
+      "since": "v386",
       "kind": "jms-shape",
       "value": {
         "torso_depth": 12.545,
-        "torso_width": 21.824,
+        "torso_width": 16.222,
         "helmet_depth": 22.025,
         "helmet_width": 17.119
       }
     },
     {
       "name": "the body mesh is frozen: nothing moves, re-weights or re-maps unless it is re-locked",
-      "since": "v385",
+      "since": "v386",
       "kind": "jms-digest",
       "skip": [
         3.0,
@@ -117,14 +117,14 @@
         31.0
       ],
       "value": {
-        "chest": "b0a7926cee0c/2550",
+        "chest": "5b831a9be284/1734",
         "faces": "55abc6c1b707/11771",
         "head": "05a4bc92ed24/8496",
-        "left arm": "f3cf5a441737/4908",
+        "left arm": "8b7f85d18908/5316",
         "left leg": "a7180a5a5949/5348",
         "nodes": "3df7e4e8a855/20",
         "pelvis": "00f77ab7e1c5/1378",
-        "right arm": "2f225ceff158/4884",
+        "right arm": "8a72ff39dd40/5292",
         "right leg": "ead197c48fc0/5626",
         "skipped": 304,
         "tables": "f306e38211cc/4",
@@ -150,10 +150,10 @@
       "bar": 2.5
     },
     {
-      "name": "the shoulder pads stay on the shoulder: every pad corner rides the chest bone bip01 spine1 whole at weight 1.0 and none of it travels when the arm is raised to 80/60 (v383 carried the pads on the upper arm: 816 corners off the chest, worst corner travels 8.794 units)",
-      "since": "v384",
+      "name": "the shoulder pads ride the arm whole, at the place the item drew them: every pad corner rides its own upper arm bone (bip01 l upperarm / bip01 r upperarm) at weight 1.0 and none takes another bone, so the plate turns with the arm about Halo's shoulder joint and caps the shoulder when the arm is out (v384 and v385 held every pad corner on the chest bone bip01 spine1 at weight 1.0, 2.4 units above the arms-down place, where the user saw squished shoulders and arms not connected to the body; v385 reads 792 corners off the arm bone and fails, v386 reads 0)",
+      "since": "v386",
       "kind": "pad-stays",
-      "bar": 0.5
+      "bar": 0
     }
   ]
 }

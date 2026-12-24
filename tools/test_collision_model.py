@@ -73,6 +73,18 @@ What is asserted, and only the last one depends on a stored file:
     face moves from x -5.281 to -5.115, the spine1 box's from -5.408 to
     -5.478 and the head box's from -5.404 to -9.810; 0.7% of the points stand
     outside every box, and the file is pinned as v385.
+    v386 puts every shoulder pad point back on its own upper arm (it rode
+    spine1 in v384 and v385) at the item's own arms-down place, 2.4 units
+    below the lifted one: the spine1 box gives up the pads' width (its side
+    faces move from y -10.962 and 10.962 to -7.080 and 6.807, the chest plate's
+    own edge), the arm boxes take the pads and their top again (left upper-arm
+    box y 5.925..12.129 and z 45.026..50.578 to y 6.832..12.129 and
+    z 45.026..55.084; right y -12.129..-6.718 to -12.129..-7.105 and the same
+    top), the spine box's side faces move from y -6.693 and 5.900 to -6.949 and
+    6.807 and its top from 50.578 to 50.528, the spine1 box's floor and top
+    move from 50.603 and 56.910 to 50.553 and 55.084, and the head box's floor
+    from 56.935 to 55.109; 0.6% of the points stand outside every box, and the
+    file is pinned as v386.
   * the named parts of a body that must be solid each have their own box, read
     from the file's own node block.
   * the file is byte for byte the one pinned in tools/fixtures. A difference is
@@ -83,7 +95,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v385.jms")
+FIXTURE = os.path.join(HERE, "fixtures", "UNSC Marine Armor collision v386.jms")
 
 # The parts of a body a shot has to stop at, by the node that carries them. The
 # collar bones are not here: the armour has no plate of its own there, and a box
