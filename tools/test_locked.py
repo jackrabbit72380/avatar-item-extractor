@@ -60,6 +60,10 @@ The facts, by kind:
               .jms at rest: the sleeve's mouth top corner stands at the
               shoulder corner, at least 6.75 units outboard of the midline
               (v386 read 6.30 beside the collar; the bar is 6.75, since v387).
+  pad-place   the same, measured by tools/test_pad_place.py in Blender: at
+              80/60 each pad's middle stands within 1.2 units of the item's own
+              arms-out pad middle (y 8.34, z 56.36); v387 read 5.97 outboard
+              and fails, v388 reads 0.77; the bar is 1.2, since v388.
 
 The digest blanks the vertex lines that stand in one box, and nothing else: the
 right-thigh plug pass does not repeat point for point between runs (v372 and
@@ -561,7 +565,8 @@ def main(argv):
                     "shoulder-socket": "tools/test_shoulder_socket.py",
                     "arm-bend": "tools/test_arm_bend.py",
                     "pad-stays": "tools/test_pad_stays.py",
-                    "ring-outboard": "tools/test_ring_outboard.py"}.get(
+                    "ring-outboard": "tools/test_ring_outboard.py",
+                    "pad-place": "tools/test_pad_place.py"}.get(
                         kind, "a Blender check")
             print("  NOTE  since %-5s %s - measured by %s"
                   % (lock["since"], lock["name"], tool))

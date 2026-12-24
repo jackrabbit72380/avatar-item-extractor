@@ -36,6 +36,9 @@ and exits non-zero if any fails:
     tools/test_ring_outboard.py    the sleeve's mouth top corner stands at the
                                    shoulder corner, not beside the collar, at
                                    rest (v387 lock: at least 6.75 outboard)
+    tools/test_pad_place.py        each shoulder pad's middle at 80/60 against
+                                   the item's own arms-out pad middle, by units
+                                   (v388 lock: at most 1.2 from it; v387 5.97)
     tools/test_arm_bend.py         the posed arm bends 60 degrees at the elbow
                                    about the hinge its upper arm carries and the
                                    sleeve stays whole (v383 lock: bends 68 from
@@ -155,6 +158,14 @@ def main(argv):
     # in tools/locked-facts.json.
     steps.append(("the shoulder socket at 80/60",
                   [sys.executable, os.path.join(HERE, "test_shoulder_socket.py"),
+                   blend]))
+    # Where the pads stand at 80/60: v387 swung them out with the arm to
+    # y 14.3, 6.0 units outboard of the item's own arms-out pad middle, with
+    # the sleeve drawn out under them as a flat wing; v388 slides the plate
+    # rigidly to the shoulder corner and reads 0.77. The bar is in
+    # tools/locked-facts.json.
+    steps.append(("the pad place at 80/60",
+                  [sys.executable, os.path.join(HERE, "test_pad_place.py"),
                    blend]))
     # Where the sleeve's mouth stands when the arm is down: v386 put its top
     # corner at y 6.30, beside the collar, and the held rim drew a flat black

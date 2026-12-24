@@ -27,11 +27,11 @@
       "value": "7bb4480ff8621d3b874b4149885d2267"
     },
     {
-      "name": "the collision model is the pinned v387 file (the sleeve's mouth ring slid 5.1 units up and 1.2 outboard, was 5.2 and 0.55, and the chest plate's top lip follows it: the left upper-arm box's inner face moves from y 6.832 to 6.949 and the right one's from -7.105 to -7.077, the spine box's side face from y 6.807 to 6.924, the spine1 box's side faces from y -7.080 and 6.807 to -7.052 and 6.924; every point of the model is still set 1.709 units forward and every box with it, 0.6% of the points stand outside every box)",
-      "since": "v387",
+      "name": "the collision model is the pinned v388 file (the shoulder pads slid rigidly 1.4 units inboard and 5.1 up to the shoulder corner beside the collar and the sleeve's hold is graded around the shoulder: the arm boxes' tops move from z 55.084 to 57.737 and the head box's floor from 55.109 to 57.762, the left upper-arm box's inner face from y 6.949 to 6.029 and the right one's from -7.077 to -6.407, the spine and spine1 boxes' side faces to y -6.382 and 6.004; every point of the model is still set 1.709 units forward and every box with it, 0.9% of the points stand outside every box)",
+      "since": "v388",
       "kind": "file-md5",
       "suffix": "collision.jms",
-      "value": "b98f3dfedcf8b68ddf24bf70b9f163c7"
+      "value": "4807ca67a6e3a53963a6da7e85e28d3d"
     },
     {
       "name": "the chest front keeps the container's own plate and inset paint and the sternum panel upright on the sheet's own shield patch",
@@ -106,7 +106,7 @@
     },
     {
       "name": "the body mesh is frozen: nothing moves, re-weights or re-maps unless it is re-locked",
-      "since": "v387",
+      "since": "v388",
       "kind": "jms-digest",
       "skip": [
         3.0,
@@ -120,11 +120,11 @@
         "chest": "781a665fabd9/1734",
         "faces": "55abc6c1b707/11771",
         "head": "05a4bc92ed24/8496",
-        "left arm": "491f609ba1b8/5316",
+        "left arm": "5c31562c30c9/5316",
         "left leg": "a7180a5a5949/5348",
         "nodes": "3df7e4e8a855/20",
         "pelvis": "00f77ab7e1c5/1378",
-        "right arm": "22f9d26d38f9/5292",
+        "right arm": "328a164455ea/5292",
         "right leg": "ead197c48fc0/5626",
         "skipped": 304,
         "tables": "f306e38211cc/4",
@@ -150,16 +150,22 @@
       "bar": 2.5
     },
     {
-      "name": "the shoulder pads ride the arm whole, at the place the item drew them: every pad corner rides its own upper arm bone (bip01 l upperarm / bip01 r upperarm) at weight 1.0 and none takes another bone, so the plate turns with the arm about Halo's shoulder joint and caps the shoulder when the arm is out (v384 and v385 held every pad corner on the chest bone bip01 spine1 at weight 1.0, 2.4 units above the arms-down place, where the user saw squished shoulders and arms not connected to the body; v385 reads 792 corners off the arm bone and fails, v386 reads 0)",
+      "name": "the shoulder pads ride the arm whole: every pad corner rides its own upper arm bone (bip01 l upperarm / bip01 r upperarm) at weight 1.0 and none takes another bone, so the plate turns with the arm about Halo's shoulder joint, and since v388 the plate stands at the shoulder corner beside the collar where the item's own arms-out (T-pose) model draws it (v388 slid it rigidly 1.4 units inboard and 5.1 up from the item's arms-down place; v384 and v385 held every pad corner on the chest bone bip01 spine1 at weight 1.0, 2.4 units above the arms-down place, where the user saw squished shoulders and arms not connected to the body; v385 reads 792 corners off the arm bone and fails, v386 reads 0)",
       "since": "v386",
       "kind": "pad-stays",
       "bar": 0
     },
     {
-      "name": "the sleeve's mouth ring stands at the shoulder corner, not beside the collar: its top corner - the highest arm vertex that shares its weight with spine1 (bip01 spine1) - stands at least 6.75 units outboard of the midline on each side at rest, so at 80/60 the held rim sits over the shoulder like a cap instead of drawing a flat black wing from the collar to the pad (v386 read y 6.30 beside the collar and fails; v387 reads 6.96 and passes)",
+      "name": "the sleeve's mouth ring stands at the shoulder corner, not beside the collar: its top corner - the highest arm vertex that shares its weight with spine1 (bip01 spine1) - stands at least 6.75 units outboard of the midline on each side at rest, so at 80/60 the held rim sits over the shoulder like a cap instead of drawing a flat black wing from the collar to the pad (v386 read y 6.30 beside the collar and fails; v387 and v388 read 6.96 and pass; since v388 the hold is graded around the shoulder - full inboard above z 55.0, nothing outboard of |y| 9.8 or below z 52.5 - so 120 left and 106 right arm points still share spine1, against v387's 338 and 302)",
       "since": "v387",
       "kind": "ring-outboard",
       "bar": 6.75
+    },
+    {
+      "name": "the shoulder pads stand where the item's own arms-out (T-pose) model draws them at 80/60: each pad's middle is at most 1.2 units from the item's own arms-out pad middle (y 8.34, z 56.36, measured from artifacts/input/MyAvatar.glb against the 95 built pad points), so the plate sits on the shoulder corner beside the collar and the sleeve turns under it instead of being drawn out as a flat wing (v387 read 5.97 units outboard at y 14.3, z 56.5 and fails; v388 slides the pad rigidly 1.4 inboard and 5.1 up and reads 0.77)",
+      "since": "v388",
+      "kind": "pad-place",
+      "bar": 1.2
     }
   ]
 }
