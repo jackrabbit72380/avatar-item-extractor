@@ -99,24 +99,20 @@ ARM_WEIGHTS = ARM_BONES + tuple(SHOULDER_BONES)
 ARM_SHARE = 0.5
 # Stamped into the log, report.txt and every READ ME block, so a file on disk
 # can say which build made it instead of being guessed at from its contents.
-VERSION = "390"
+VERSION = "391"
 BUILD = (
-    "the shoulder pads stand where the item's own arms-down export "
-    "draws them - back on the upper arm at the shoulder corner, 5.1 "
-    "units lower and 1.4 outboard of v389's place beside the collar: "
-    "v388 slid each pad rigidly up Halo's arm to the place from which "
-    "an 80-degree shoulder turn lands on the item's arms-out (T-pose) "
-    "pad middle, which stood the pads beside the neck at rest, a full "
-    "pad height above the arms-down original the user compares against; "
-    "the pads stay whole on their own upper arm at weight 1.0 and turn "
-    "with it about Halo's shoulder joint; the armpit's front-lower corner "
-    "keeps the chest hold 15 per cent stronger than the fade gives it so the "
-    "corner's cloth covers the front of the armhole at 80/60: the side-view "
-    "hole reads 2.78 left / 2.84 right, 2.95 / 3.01 before (the pads at rest "
-    "now cover 5 cells the check counts); the armpit cloth worst edge stays "
-    "x5.626 and the body battery x5.98 / 76 torn; v389's sleeve's mouth "
-    "slide, other weights, skeleton, UVW, collision "
-    "boxes, fp arms, scripts, shaders and maps are unchanged")
+    "the armpits have no see-through hole at 80/60: the sleeve's lower "
+    "inboard wall hangs down into the armpit at rest, hidden behind the "
+    "shoulder pad and beside the chest - up to 3.0 units lower, full from "
+    "z 46.0 to 51.5, fading out by z 54.0 and nothing below z 45.2 or "
+    "outboard of |y| 9.5 - so the cloth held on the chest still "
+    "covers the chest's armhole ring when the shoulder is out 80 degrees "
+    "and the elbow bent 60: the side-view hole reads 0.00 left / 0.00 right "
+    "(v390 read 2.78 / 2.84; the armpit-close bar is now 0.00); the armpit "
+    "cloth worst edge stays x5.626 (23 edges over x3.00, 0 over x6.0) and "
+    "every other edge reads x1.109; the sleeve's mouth ring, the pads at "
+    "their arms-down place, the rest of the weights, the skeleton, UVW, fp "
+    "arms, scripts, shaders and maps are v390's")
 
 # Tool reads a model's LOD from the last word of the .jms file name, and only
 # the superhigh LOD's markers reach the compiled gbxmodel. A name with no LOD
@@ -4123,6 +4119,32 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
     # 80 torn on its bar and squash x8.83. Moving the fade's outboard end
     # instead (SOCKET_OUT 13.0) closes the same 17 cells at armpit cloth x5.887,
     # and 13.5 reads x6.107 and fails the bar.
+    # v391: the armpits close at 80/60. The hole left in v390 (2.78 left /
+    # 2.84 right) is the strip between the chest's lower armhole rim, which
+    # stands still, and the lower edge of the sleeve's inboard wall, which
+    # lifts with the arm: the hold can never be more than half (the arm bone
+    # must stay the larger share, test_halo_skin bar 0 on arm points riding the
+    # body), so the wall's lower edge rises 1.3 to 4.9 units when the shoulder
+    # turns 80. At rest the wall hangs in the armpit behind the pad and the
+    # sleeve's own outer wall, hidden from every side. It is let down into the
+    # armpit at rest by ARMPIT_DROP over the band z ARMPIT_DROP_Z (nothing
+    # below 45.2, full from 46.0), fading out by z ARMPIT_DROP_FADE (54.0) and
+    # nothing outboard of |y| 9.5: the wall gains up to 3.0 units, laid 0.57
+    # units down in the 80/60 pose for each unit (the hold's share stays; 0.48
+    # of the point does not move), and its lower edge lands on the chest rim.
+    # The rise is steep on purpose (0.8 units of z): a gradual rise over the
+    # rows z 43.9..46.2 let each row down a different share and shortened the
+    # short edges between them by up to half, and the 13-pose battery then
+    # counted 16 more torn edges at 80/60 (92 against its 80 bar). A row left
+    # standing next to a row let down full only lengthens the edge between
+    # them, and the elbow-blend rows (z 45.1 and under) are not let down at
+    # all: the armpit cloth's worst edge, the 1.17-unit blend edge, stays
+    # x5.626; letting every row down grew it to x6.40. Measured at 80/60: the
+    # side-view hole 0.00 left / 0.00 right (v390 2.78 / 2.84; the bar is 0.00
+    # since v391), the armpit cloth worst edge stays x5.626 (23 edges over
+    # x3.00, 0 over x6.0), every other edge x1.109. Nothing was added, squished or
+    # painted: the wall is the item's own cloth, moved at rest inside the
+    # armpit where no side, front, back or quarter view sees it.
     SOCKET_HOLD = 0.48
     SOCKET_IN = 5.8
     SOCKET_OUT = 12.5
@@ -4130,7 +4152,12 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
     SOCKET_CORNER_LEADER = 0.8
     SOCKET_CORNER_Y = (8.0, 9.5)
     SOCKET_CORNER_Z = (45.5, 47.0)
+    ARMPIT_DROP = 3.0
+    ARMPIT_DROP_Z = (45.2, 46.0)
+    ARMPIT_DROP_FADE = (51.5, 54.0)
+    ARMPIT_DROP_Y = 9.5
     corner_held = set()
+    dropped = 0
     pads = set(object_data.get("pad_points") or ())
     chest_bone = "bip01 spine1" if "bip01 spine1" in truth else None
     pad_count = 0
@@ -4392,6 +4419,26 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
         mesh.vertices[index].co = point - inward.normalized() * 0.09
         nudged += 1
 
+    # v391: the sleeve's lower inboard wall is let down into the armpit at
+    # rest (see the note above the constants). It runs after every weight is
+    # laid, so the weights are the ones the v389-v390 rules gave; only where
+    # the cloth stands changes, and only behind the pad and the sleeve's own
+    # outer wall, where no view from outside reaches it.
+    for index in side_of:
+        if index in pads:
+            continue
+        point = mesh.vertices[index].co
+        if (abs(point.y) > ARMPIT_DROP_Y or point.z <= ARMPIT_DROP_Z[0]
+                or point.z >= ARMPIT_DROP_FADE[1]):
+            continue
+        share = smooth(point.z, ARMPIT_DROP_Z[0], ARMPIT_DROP_Z[1]) * \
+            (1.0 - smooth(point.z, ARMPIT_DROP_FADE[0], ARMPIT_DROP_FADE[1]))
+        if share <= 1e-6:
+            continue
+        mesh.vertices[index].co = Vector((point.x, point.y,
+                                          point.z - ARMPIT_DROP * share))
+        dropped += 1
+
     log("%s: %d point(s) in %d piece(s) skinned along their own arm's chain, by "
         "position along the arm and never by the group they arrived with; %d "
         "coincident point(s) checked against the points they stand on, %d given a "
@@ -4411,6 +4458,15 @@ def the_arm_is_skinned_along_its_chain(object_data, armature, reach=9.0,
                (1.0 - SOCKET_CORNER_FADE) * 100.0, SOCKET_CORNER_FADE,
                SOCKET_HOLD * (1.0 - SOCKET_CORNER_FADE * smooth(8.70, SOCKET_IN, SOCKET_OUT)),
                SOCKET_HOLD * (1.0 - smooth(8.70, SOCKET_IN, SOCKET_OUT)), when))
+    if dropped:
+        log("%s: %d point(s) of the sleeve's lower inboard wall hang %.1f "
+            "units lower at rest, in the armpit behind the pad and beside the "
+            "chest (full from z %.1f to z %.1f, fading out by z %.1f; nothing "
+            "below z %.1f or outboard of |y| %.1f), so the cloth held on the "
+            "chest still covers the chest's armhole ring at 80/60 (%s)"
+            % (object_data.name, dropped, ARMPIT_DROP, ARMPIT_DROP_Z[1],
+               ARMPIT_DROP_FADE[0], ARMPIT_DROP_FADE[1], ARMPIT_DROP_Z[0],
+               ARMPIT_DROP_Y, when))
     return skinned
 
 

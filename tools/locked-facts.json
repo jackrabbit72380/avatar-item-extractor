@@ -27,11 +27,11 @@
       "value": "7bb4480ff8621d3b874b4149885d2267"
     },
     {
-      "name": "the collision model is the pinned v387 model again (the shoulder pads back on their upper arms at the item's own arms-down place and the sleeve's mouth slid 5.1 units up Halo's upper-arm bone and 1.2 outboard: the file is byte-for-byte the v387 collision model, md5 b98f3dfedcf8b68ddf24bf70b9f163c7, every point of the model still set 1.709 units forward with every box; the pads' boxes stand back on the arms where the pads are, 15 of 15 parts have a box, 16 boxes, 0.6% of the points stand outside every box)",
-      "since": "v390",
+      "name": "the collision model stands as v391 leaves it: 16 boxes, 576 points, 192 triangles, 60,937 bytes, md5 42b238959b2dcc2d0635ba5ea7003e0d - the v387 file again except the four arm boxes, whose floors and tops follow the sleeve's lower rows 0.414 units down as v391 lets the armpit cloth hang lower at rest (l and r upperarm box floor 45.026 -> 44.612, l and r forearm box top 45.001 -> 44.587; the other twelve boxes, the spine, spine1, head, pelvis, thigh, calf and foot among them, stand as v387's, byte for byte)",
+      "since": "v391",
       "kind": "file-md5",
       "suffix": "collision.jms",
-      "value": "b98f3dfedcf8b68ddf24bf70b9f163c7"
+      "value": "42b238959b2dcc2d0635ba5ea7003e0d"
     },
     {
       "name": "the chest front keeps the container's own plate and inset paint and the sternum panel upright on the sheet's own shield patch",
@@ -106,7 +106,7 @@
     },
     {
       "name": "the body mesh is frozen: nothing moves, re-weights or re-maps unless it is re-locked",
-      "since": "v390",
+      "since": "v391",
       "kind": "jms-digest",
       "skip": [
         3.0,
@@ -120,11 +120,11 @@
         "chest": "781a665fabd9/1734",
         "faces": "55abc6c1b707/11771",
         "head": "05a4bc92ed24/8496",
-        "left arm": "4c667d74e92f/5316",
+        "left arm": "dde70b3f890d/5316",
         "left leg": "a7180a5a5949/5348",
         "nodes": "3df7e4e8a855/20",
         "pelvis": "00f77ab7e1c5/1378",
-        "right arm": "020f2fff0587/5292",
+        "right arm": "6ad8e58af7df/5292",
         "right leg": "ead197c48fc0/5626",
         "skipped": 304,
         "tables": "f306e38211cc/4",
@@ -168,13 +168,13 @@
       "bar": 1.2
     },
     {
-      "name": "no see-through hole in the torso under the arm at 80/60: the side-view cells covered by the model at rest that show background at 80/60 (projected along y onto the x-z plane, 0.1-unit cells; left window x -3.4..2.4, right x -2.4..3.4, z 48.6..55.0) are at most 3.0 square units; v388 read 12.25 left / 12.30 right (the open chest armhole ring under the shoulder) and fails; v389 holds the sleeve's inboard wall on the chest and reads 2.90 left / 2.96 right",
-      "since": "v389",
+      "name": "no see-through hole in the torso under the arm at 80/60: the side-view cells covered by the model at rest that show background at 80/60 (projected along y onto the x-z plane, 0.1-unit cells; left window x -3.4..2.4, right x -2.4..3.4, z 48.6..55.0) are at most 0.00 square units - none; v388 read 12.25 left / 12.30 right (the open chest armhole ring under the shoulder), v389 read 2.90 / 2.96 and v390 read 2.78 / 2.84 and fail the 0.00 bar; v391 lets the sleeve's lower inboard wall hang 3.0 units lower at rest, hidden in the armpit behind the pad and the sleeve's own outer wall, so the cloth held on the chest still covers the chest's armhole rim at 80/60 and reads 0.00 left / 0.00 right",
+      "since": "v391",
       "kind": "armpit-close",
-      "bar": 3.0
+      "bar": 0.0
     },
     {
-      "name": "the armpit cloth (edges with both ends on arm points and at least one end sharing weight with spine1, the sleeve's inboard wall held on the chest since v389 so the armhole closes) stretches at most x6.0 at 80/60 with no edge over that bar; every other edge keeps the arm-bend bar x2.5 and 0 torn; the armpit cloth takes the stretch the lift puts on it (worst edge x5.63 on the elbow-blend edge at the sleeve's lower back wall, 23 edges over x3.00)",
+      "name": "the armpit cloth (edges with both ends on arm points and at least one end sharing weight with spine1, the sleeve's inboard wall held on the chest since v389 so the armhole closes) stretches at most x6.0 at 80/60 with no edge over that bar; every other edge keeps the arm-bend bar x2.5 and 0 torn; the armpit cloth takes the stretch the lift puts on it (worst edge x5.63 on the elbow-blend edge at the sleeve's lower back wall, 27 edges over x3.00 since v391; 23 in v389 and v390)",
       "since": "v389",
       "kind": "armpit-bend",
       "bar": 6.0

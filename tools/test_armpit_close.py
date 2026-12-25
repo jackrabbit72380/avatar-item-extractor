@@ -23,7 +23,11 @@ background. It is counted in the two armpit windows:
 v388 reads 12.25 square units on the left (x -2.2 .. 1.6, z 49.8 .. 53.0): the
 chest's armhole ring, open from the top of the hanging sleeve's hold down to
 the armpit. v389 holds the sleeve's inboard wall on the chest across the whole
-wall and reads under 2 square units.
+wall and reads under 2 square units; v390 reads 2.78 left / 2.84 right. v391
+lets the sleeve's lower inboard wall hang 3.0 units lower at rest, hidden in
+the armpit behind the pad and the sleeve's own outer wall, so the held cloth
+still covers the chest's armhole rim at 80/60 and reads 0.00 left / 0.00 right:
+the bar is 0.00 since v391.
 
 The bar is the "bar" of the armpit-close entry in tools/locked-facts.json, so
 the lock and this check cannot drift apart.
