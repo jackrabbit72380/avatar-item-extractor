@@ -46,9 +46,17 @@ def find_body(build):
     fallback = None
     for root, _dirs, files in os.walk(build):
         for name in files:
-            if not name.endswith("superhigh.jms") or name.startswith("fp arms"):
+            if not name.endswith("superhigh.jms") or "fp arms" in name:
                 continue
             path = os.path.join(root, name)
+            # The first-person arms stand beside the biped under the same
+            # folder name, fp/models; the old test only skipped a name that
+            # STARTED with "fp arms", so when the walk entered fp/ first it
+            # read the fp arms file and found no arm point on spine1 at all
+            # (exit 2, "the check tested nothing"). The fp folder is skipped
+            # whole.
+            if os.sep + "fp" + os.sep in path:
+                continue
             if os.path.basename(root) == "models":
                 return path
             if fallback is None:

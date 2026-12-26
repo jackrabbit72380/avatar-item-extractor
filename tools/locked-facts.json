@@ -27,11 +27,11 @@
       "value": "7bb4480ff8621d3b874b4149885d2267"
     },
     {
-      "name": "the collision model stands as v391 leaves it: 16 boxes, 576 points, 192 triangles, 60,937 bytes, md5 42b238959b2dcc2d0635ba5ea7003e0d - the v387 file again except the four arm boxes, whose floors and tops follow the sleeve's lower rows 0.414 units down as v391 lets the armpit cloth hang lower at rest (l and r upperarm box floor 45.026 -> 44.612, l and r forearm box top 45.001 -> 44.587; the other twelve boxes, the spine, spine1, head, pelvis, thigh, calf and foot among them, stand as v387's, byte for byte)",
-      "since": "v391",
+      "name": "the collision model stands as v392 leaves it: 16 boxes, 576 points, 192 triangles, 60,937 bytes, md5 86e532462aa4831ac21cc8bcccf603ab - the boxes built from the points that ride each bone follow the shoulders onto Halo's joint: the two upper-arm boxes' tops rise 4.93 and their faces move 1.92 outboard (left) and 2.07 (right), the spine1 box follows 3.62 up and 1.52 out (left) / 2.07 (right), the spine box, the forearm boxes, the head box and one thigh box move 0.80 or less (one face 0.06), the pelvis, the other thigh and the calf, foot and hand boxes stand as v391's; the fixture is tools/fixtures/UNSC Marine Armor collision v392.jms",
+      "since": "v392",
       "kind": "file-md5",
       "suffix": "collision.jms",
-      "value": "42b238959b2dcc2d0635ba5ea7003e0d"
+      "value": "86e532462aa4831ac21cc8bcccf603ab"
     },
     {
       "name": "the chest front keeps the container's own plate and inset paint and the sternum panel upright on the sheet's own shield patch",
@@ -94,19 +94,19 @@
       }
     },
     {
-      "name": "the model keeps its own shape: the torso is 12.54 units deep and 16.22 wide (the chest plate's own edge, 2 x 8.111; the shoulder pads rode spine1 in v384 and v385 and made it 21.82 wide), the helmet 22.02 deep and 17.12 wide - no squish (v378 squished the back plate along x, v381 squished the helmet's rear: v384 read torso depth 10.77 and helmet depth 15.91 and fails; v386 reads the model's own numbers)",
-      "since": "v386",
+      "name": "the model keeps its own shape, no squish: the torso is 12.54 units deep and 20.75 wide, the helmet 22.02 deep and 17.12 wide, in Halo units (v392 carries the chest's armhole corner out and up onto Halo's shoulder joint - the ring 2.76 outboard and 5.17 up - so the torso's width grows from 16.22 to 20.75 by the box; v386 to v391 read torso width 16.222, the chest plate's own edge, with the shoulder pads on the arms; v378 and v381 squished the back plate and the helmet's rear, v384 read torso depth 10.77 and helmet depth 15.91 and fails; the helmet is not moved by v392)",
+      "since": "v392",
       "kind": "jms-shape",
       "value": {
         "torso_depth": 12.545,
-        "torso_width": 16.222,
+        "torso_width": 20.748,
         "helmet_depth": 22.025,
         "helmet_width": 17.119
       }
     },
     {
-      "name": "the body mesh is frozen: nothing moves, re-weights or re-maps unless it is re-locked",
-      "since": "v391",
+      "name": "the body mesh is frozen: nothing moves, re-weights or re-maps unless it is re-locked (v392 re-locks it for the shoulder fit: the sleeve's mouth ring, the sleeve cloth above it, the pads and the chest's armhole corner move onto Halo's shoulder joint, and the sleeve's weights along the chain are re-made with the ring's spine1 hold)",
+      "since": "v392",
       "kind": "jms-digest",
       "skip": [
         3.0,
@@ -117,28 +117,28 @@
         31.0
       ],
       "value": {
-        "chest": "781a665fabd9/1734",
+        "chest": "7494642ec77b/2048",
         "faces": "55abc6c1b707/11771",
         "head": "05a4bc92ed24/8496",
-        "left arm": "dde70b3f890d/5316",
+        "left arm": "8ab9a6a6abc9/5316",
         "left leg": "a7180a5a5949/5348",
         "nodes": "3df7e4e8a855/20",
         "pelvis": "00f77ab7e1c5/1378",
-        "right arm": "6ad8e58af7df/5292",
+        "right arm": "ba9cc53a8529/5292",
         "right leg": "ead197c48fc0/5626",
         "skipped": 304,
         "tables": "f306e38211cc/4",
-        "waist": "ca44b20610ac/1816"
+        "waist": "4b711c6e8303/1502"
       }
     },
     {
-      "name": "the shoulder socket closes at 80/60: the front-view gap between the chest's shoulder edge and the raised arm in rows z 54.0..55.9 is at most 1.5 units wide (v381: 3.80)",
+      "name": "the shoulder socket closes at 80/60: the front-view gap between the chest's shoulder edge and the raised arm in rows z 54.0..55.9 is at most 1.5 units wide (v381: 3.80; v392 reads 1.30 at z 55.5, 0.56 square units, with the sleeve's mouth ring and the chest's armhole corner carried onto Halo's shoulder joint)",
       "since": "v382",
       "kind": "shoulder-socket",
       "bar": 1.5
     },
     {
-      "name": "the sleeve closes on the chest at 90/90: its inboard rim stands inside the chest's shoulder edge",
+      "name": "the sleeve closes on the chest at 90/90: its inboard rim stands inside the chest's shoulder edge (v392 reads -4.397 left, -4.391 right, rest -2.470 / -2.462, with the mouth ring on Halo's shoulder joint; v391 read -0.329)",
       "since": "v374",
       "kind": "arm-seam",
       "bar": -0.2
@@ -150,31 +150,31 @@
       "bar": 2.5
     },
     {
-      "name": "the shoulder pads ride the arm whole: every pad corner rides its own upper arm bone (bip01 l upperarm / bip01 r upperarm) at weight 1.0 and none takes another bone, so the plate turns with the arm about Halo's shoulder joint, and since v388 the plate stands at the shoulder corner beside the collar where the item's own arms-out (T-pose) model draws it (v388 slid it rigidly 1.4 units inboard and 5.1 up from the item's arms-down place; v384 and v385 held every pad corner on the chest bone bip01 spine1 at weight 1.0, 2.4 units above the arms-down place, where the user saw squished shoulders and arms not connected to the body; v385 reads 792 corners off the arm bone and fails, v386 reads 0)",
+      "name": "the shoulder pads ride the arm whole: every pad corner rides its own upper arm bone (bip01 l upperarm / bip01 r upperarm) at weight 1.0 and none takes another bone, so the plate turns with the arm about Halo's shoulder joint; since v392 the pad stands with the sleeve's mouth ring at the shoulder corner (2.76 outboard, 5.17 up from the arms-down place); v392 reads 2 pads, 816 corners, 0 corners off the upper arm bone, worst travel 4.938 at 80/60 (v384 and v385 held every pad corner on the chest bone bip01 spine1 at weight 1.0, 2.4 units above the arms-down place, where the user saw squished shoulders and arms not connected to the body; v385 reads 792 corners off the arm bone and fails, v386 reads 0)",
       "since": "v386",
       "kind": "pad-stays",
       "bar": 0
     },
     {
-      "name": "the sleeve's mouth ring stands at the shoulder corner, not beside the collar: its top corner - the highest arm vertex that shares its weight with spine1 (bip01 spine1) - stands at least 6.75 units outboard of the midline on each side at rest, so at 80/60 the held rim sits over the shoulder like a cap instead of drawing a flat black wing from the collar to the pad (v386 read y 6.30 beside the collar and fails; v387 and v388 read 6.96 and pass; since v388 the hold is graded around the shoulder - full inboard above z 55.0, nothing outboard of |y| 9.8 or below z 52.5 - so 120 left and 106 right arm points still share spine1, against v387's 338 and 302)",
+      "name": "the sleeve's mouth ring stands at the shoulder corner, not beside the collar: its top corner - the highest arm vertex that shares its weight with spine1 (bip01 spine1) - stands at least 6.75 units outboard of the midline on each side at rest, so at 80/60 the rim sits over the shoulder like a cap instead of drawing a flat black wing from the collar to the pad (v392 reads y 10.33 left, z 58.64, and y -10.32 right, z 58.63, on 338 left / 302 right held arm points - the ring's 0.40 spine1 hold is graded out 4.5 units down the bone; v386 read 6.30 beside the collar and fails)",
       "since": "v387",
       "kind": "ring-outboard",
       "bar": 6.75
     },
     {
-      "name": "the shoulder pads stand where the item's own arms-down export draws them, the picture the user compares every build against: at rest each pad's middle is at most 1.2 units from the original's arms-down pad middle (y 8.87, z 51.64 left; y -10.19, z 51.59 right, measured on artifacts/input/MyAvatar_arms_down.glb through its 102-point pauldron pieces, scaled x52.034 and floor-aligned, in the y-z plane across the body since the model stands 1.709 units forward), and at 80/60 the pad's middle is its rest middle turned 80 degrees about Halo's shoulder joint (within 0.1 units, so the plate rides its arm whole at the item's own place); v389 read 5.18 left / 5.58 right from the original's place (the pads stood beside the collar, a full pad height above it, after v388 slid them 1.43 inboard and 5.14 up for the T-pose comparison) and fails; v390 removes the slide and reads 0.64 left / 0.62 right, 0.000 from its rest turn (v388's target, the arms-out export's absolute pad middle y 8.34, z 56.36 at 80/60, reads 5.97 on v390 and could not hold together with the arms-down place under Halo's wider, higher shoulder; it is retired with the slide it asked for)",
-      "since": "v390",
+      "name": "the shoulder pads stand with the sleeve on Halo's shoulder joint: at rest each pad's middle is at most 6.25 units from the original's arms-down pad middle (y 8.87, z 51.64 left; y -10.19, z 51.59 right) - the pads move with the sleeve's mouth ring (2.76 outboard, 5.17 up) so they sit at the shoulder corners and turn about the joint the game turns the arm about - and at 80/60 the pad's middle is its rest middle turned 80 degrees about Halo's shoulder joint (within 0.1 units); v392 reads 6.13 left / 5.59 right at rest, 0.000 from the rest turn; the bar was 1.2 (v390 to v391, pads at the arms-down place with the sleeve's mouth slid off the joint)",
+      "since": "v392",
       "kind": "pad-place",
-      "bar": 1.2
+      "bar": 6.25
     },
     {
-      "name": "no see-through hole in the torso under the arm at 80/60: the side-view cells covered by the model at rest that show background at 80/60 (projected along y onto the x-z plane, 0.1-unit cells; left window x -3.4..2.4, right x -2.4..3.4, z 48.6..55.0) are at most 0.00 square units - none; v388 read 12.25 left / 12.30 right (the open chest armhole ring under the shoulder), v389 read 2.90 / 2.96 and v390 read 2.78 / 2.84 and fail the 0.00 bar; v391 lets the sleeve's lower inboard wall hang 3.0 units lower at rest, hidden in the armpit behind the pad and the sleeve's own outer wall, so the cloth held on the chest still covers the chest's armhole rim at 80/60 and reads 0.00 left / 0.00 right",
+      "name": "no see-through hole in the torso under the arm at 80/60: the side-view cells covered by the model at rest that show background at 80/60 (projected along y onto the x-z plane, 0.1-unit cells; left window x -3.4..2.4, right x -2.4..3.4, z 48.6..55.0) are at most 0.00 square units - none; v392 reads 0.00 left / 0.00 right with no cloth held on the chest and nothing dropped into the armpit (the sleeve's mouth ring now turns about Halo's joint itself); v391 read 0.00 with the sleeve's lower wall hung 3.0 units lower at rest; v388 read 12.25 / 12.30, v389 2.90 / 2.96, v390 2.78 / 2.84",
       "since": "v391",
       "kind": "armpit-close",
       "bar": 0.0
     },
     {
-      "name": "the armpit cloth (edges with both ends on arm points and at least one end sharing weight with spine1, the sleeve's inboard wall held on the chest since v389 so the armhole closes) stretches at most x6.0 at 80/60 with no edge over that bar; every other edge keeps the arm-bend bar x2.5 and 0 torn; the armpit cloth takes the stretch the lift puts on it (worst edge x5.63 on the elbow-blend edge at the sleeve's lower back wall, 27 edges over x3.00 since v391; 23 in v389 and v390)",
+      "name": "the armpit cloth (edges with both ends on arm points and at least one end sharing weight with spine1, the sleeve's mouth ring held 0.40 on the chest so the seam does not open) stretches at most x6.0 at 80/60 with no edge over that bar; every other edge keeps the arm-bend bar x2.5 and 0 torn; v392 reads armpit cloth x2.084 with 0 edges over x3.00 and every other edge x1.758 (v391 read armpit cloth x5.626, 23 edges over x3.00)",
       "since": "v389",
       "kind": "armpit-bend",
       "bar": 6.0
